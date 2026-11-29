@@ -4,10 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../domain/stats.dart';
-import '../../domain/units.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import 'workout_summary.dart';
 
 /// Shows the workouts of [day] from [history] in a sheet.
 /// [workoutPath] builds the detail route inside the current tab, e.g.
@@ -59,11 +59,11 @@ class WorkoutDaySheet extends StatelessWidget {
         ),
         for (final w in workouts)
           ListTile(
-            title: Text(w.name),
-            subtitle: Text(
-              '${fmtDuration(workoutTime(w))} · '
-              '${w.totalSets} ${w.totalSets == 1 ? 'set' : 'sets'}',
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: Space.lg,
+              vertical: Space.sm,
             ),
+            title: WorkoutSummary(workout: w, showTime: true),
             trailing: const AppIcon(AppIcons.chevronRight),
             onTap: () {
               final router = GoRouter.of(context);

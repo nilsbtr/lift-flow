@@ -192,8 +192,9 @@ void main() {
     await tap(tester, tab('History'));
     await tap(tester, find.byTooltip('Search'));
     await tap(tester, find.text('Exercise'));
-    expect(find.text('Bench press'), findsOneWidget);
-    await tap(tester, find.text('Squat'));
+    // The entries behind the sheet name their exercises too.
+    expect(find.widgetWithText(ListTile, 'Bench press'), findsOneWidget);
+    await tap(tester, find.widgetWithText(ListTile, 'Squat'));
     expect(find.text('Leg day'), findsOneWidget);
     expect(find.text('Push day'), findsNothing);
     await close(tester);

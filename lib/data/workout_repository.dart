@@ -74,6 +74,27 @@ class WorkoutRepository {
     return rows.toSet();
   }
 
+  /// Id and name of the exercises of every finished workout, in order and
+  /// without repeats.
+  Future<Map<int, List<(int, String)>>> exercisesByWorkout() async {
+    final e = _db.exercises;
+    final rows =
+        await (_db.selectOnly(_we).join([
+                innerJoin(_w, _w.id.equalsExp(_we.workoutId)),
+                innerJoin(e, e.id.equalsExp(_we.exerciseId)),
+              ])
+              ..addColumns([_we.workoutId, e.id, e.name])
+              ..where(_w.endedAt.isNotNull())
+              ..orderBy([OrderingTerm.asc(_we.position)]))
+            .get();
+    final out = <int, Set<(int, String)>>{};
+    for (final r in rows) {
+      final id = r.read<int>(_we.workoutId)!;
+      (out[id] ??= {}).add((r.read(e.id)!, r.read(e.name)!));
+    }
+    return {for (final w in out.entries) w.key: w.value.toList()};
+  }
+
   Future<LoadedWorkout?> load(int id) async {
     final workout = await (_db.select(
       _w,

@@ -488,25 +488,23 @@ void main() {
     }
 
     testWidgets('set lists show type, effort and note', (tester) async {
-      for (final compact in [false, true]) {
-        await tester.pumpWidget(
-          host(
-            320,
-            2,
-            EffortMode.rir,
-            SetList(
-              exercise: exercise(),
-              sets: sets.sublist(0, 2),
-              unit: WeightUnit.kg,
-              effort: EffortMode.rir,
-              compact: compact,
-            ),
+      await tester.pumpWidget(
+        host(
+          320,
+          2,
+          EffortMode.rir,
+          SetList(
+            exercise: exercise(),
+            sets: sets.sublist(0, 2),
+            unit: WeightUnit.kg,
+            effort: EffortMode.rir,
           ),
-        );
-        expect(tester.takeException(), isNull);
-        expect(find.textContaining(RegExp(r'0\.5\sRIR'), findRichText: true), findsOne);
-        expect(find.textContaining('Paused'), findsOne);
-      }
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('0.5 RIR'), findsOne);
+      expect(find.textContaining('Warm-up'), findsOne);
+      expect(find.textContaining('Paused'), findsOne);
       expect(setLabels(sets.map((s) => s.setType)), ['W', '1', '2']);
     });
   });

@@ -14,7 +14,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/charts/chart_card.dart';
 import '../../widgets/common.dart';
-import '../../widgets/set_list.dart';
+import '../../widgets/exercise_entry_card.dart';
 import 'exercise_editor_sheet.dart';
 import 'exercise_picker_sheet.dart';
 import 'exercise_trend_card.dart';
@@ -71,7 +71,6 @@ class ExerciseDetailScreen extends ConsumerWidget {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final effort = ref.watch(settingsProvider.select((s) => s.effortMode));
     final t = Theme.of(context).textTheme;
-    final text = CardText.of(context);
     final lift = LiftColors.of(context);
     final custom = ref.watch(customEquipmentProvider);
 
@@ -82,6 +81,8 @@ class ExerciseDetailScreen extends ConsumerWidget {
     final facts = sessionFacts(exercise, sessions);
     final bests = ExerciseBests();
     facts.forEach(bests.add);
+    final trends = sessionTrends(facts);
+    final records = sessionRecords(exercise, sessions);
     final repTable = hasRepMaxes(exercise.trackingType, exercise.loadMode)
         ? repMaxes(facts)
         : const <RepMax>[];
@@ -121,6 +122,119 @@ class ExerciseDetailScreen extends ConsumerWidget {
 
     final dateFmt = DateFormat('EEE, d MMM y');
 
+    final header = <Widget>[
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        child: Text(
+          [
+            exercise.muscleGroup.label,
+            exerciseSubtitle(exercise, custom),
+            if (exercise.perSide) 'One side at a time',
+            if (exercise.perDumbbell) 'Two dumbbells',
+            if (exercise.isArchived) 'Archived',
+          ].join(' · '),
+          style: t.bodyMedium?.copyWith(color: lift.muted),
+        ),
+      ),
+      if (exercise.secondaryMuscles.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.lg,
+            Space.xs,
+            Space.lg,
+            0,
+          ),
+          child: Text(
+            'Also works '
+            '${exercise.secondaryMuscles.map((g) => g.label).join(', ')}',
+            style: t.bodyMedium?.copyWith(color: lift.muted),
+          ),
+        ),
+      if (exercise.muscleGroup.isLegacy)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.lg,
+            Space.xs,
+            Space.lg,
+            0,
+          ),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.sm,
+            children: [
+              Text(
+                'Filed under the old ${exercise.muscleGroup.label} group.',
+                style: t.bodyMedium?.copyWith(color: lift.rest),
+              ),
+              TextButton(
+                onPressed: () =>
+                    showExerciseEditor(context, existing: exercise),
+                child: const Text('Refile'),
+              ),
+            ],
+          ),
+        ),
+      if ((exercise.notes ?? '').isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.lg,
+            Space.md,
+            Space.lg,
+            0,
+          ),
+          child: Text(exercise.notes!, style: t.bodyMedium),
+        ),
+      const SizedBox(height: Space.lg),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        child: Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: [
+            for (final (label, value) in stats)
+              StatTile(value, label: label),
+          ],
+        ),
+      ),
+      if (sessions.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.lg,
+            Space.lg,
+            Space.lg,
+            0,
+          ),
+          child: ExerciseCharts(
+            exercise: exercise,
+            sessions: sessions,
+            unit: unit,
+          ),
+        ),
+      if (repTable.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.lg,
+            Space.md,
+            Space.lg,
+            0,
+          ),
+          child: _RepMaxCard(
+            exercise: exercise,
+            rows: repTable,
+            unit: unit,
+          ),
+        ),
+      const SectionLabel('History'),
+      if (sessions.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          child: Text(
+            'No sets logged yet.',
+            style: t.bodyMedium?.copyWith(color: lift.muted),
+          ),
+        ),
+    ];
+
     return Scaffold(
       appBar: AppBar(
         title: Text(exercise.name),
@@ -156,167 +270,33 @@ class ExerciseDetailScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
+      body: ListView.builder(
         padding: const EdgeInsets.only(bottom: Space.xxl),
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-            child: Text(
-              [
-                exercise.muscleGroup.label,
-                exerciseSubtitle(exercise, custom),
-                if (exercise.perSide) 'One side at a time',
-                if (exercise.perDumbbell) 'Two dumbbells',
-                if (exercise.isArchived) 'Archived',
-              ].join(' · '),
-              style: t.bodyMedium?.copyWith(color: lift.muted),
+        itemCount: header.length + sessions.length,
+        itemBuilder: (context, i) {
+          if (i < header.length) return header[i];
+          final s = sessions[i - header.length];
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+            child: ExerciseEntryCard(
+              title: dateFmt.format(s.workout.startedAt),
+              support: s.workout.name,
+              exercise: exercise,
+              sets: s.sets,
+              unit: unit,
+              effort: effort,
+              trend: trends[s.workout.id],
+              records: records,
+              note: s.note,
+              onTap: canOpenWorkouts
+                  ? () => context.go(
+                      '${GoRouterState.of(context).matchedLocation}'
+                      '/workout/${s.workout.id}',
+                    )
+                  : null,
             ),
-          ),
-          if (exercise.secondaryMuscles.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                Space.xs,
-                Space.lg,
-                0,
-              ),
-              child: Text(
-                'Also works '
-                '${exercise.secondaryMuscles.map((g) => g.label).join(', ')}',
-                style: t.bodyMedium?.copyWith(color: lift.muted),
-              ),
-            ),
-          if (exercise.muscleGroup.isLegacy)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                Space.xs,
-                Space.lg,
-                0,
-              ),
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: Space.sm,
-                children: [
-                  Text(
-                    'Filed under the old ${exercise.muscleGroup.label} group.',
-                    style: t.bodyMedium?.copyWith(color: lift.rest),
-                  ),
-                  TextButton(
-                    onPressed: () =>
-                        showExerciseEditor(context, existing: exercise),
-                    child: const Text('Refile'),
-                  ),
-                ],
-              ),
-            ),
-          if ((exercise.notes ?? '').isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                Space.md,
-                Space.lg,
-                0,
-              ),
-              child: Text(exercise.notes!, style: t.bodyMedium),
-            ),
-          const SizedBox(height: Space.lg),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-            child: Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: [
-                for (final (label, value) in stats)
-                  _Stat(label: label, value: value),
-              ],
-            ),
-          ),
-          if (sessions.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                Space.lg,
-                Space.lg,
-                0,
-              ),
-              child: ExerciseCharts(
-                exercise: exercise,
-                sessions: sessions,
-                unit: unit,
-              ),
-            ),
-          if (repTable.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                Space.md,
-                Space.lg,
-                0,
-              ),
-              child: _RepMaxCard(
-                exercise: exercise,
-                rows: repTable,
-                unit: unit,
-              ),
-            ),
-          const SectionLabel('History'),
-          if (sessions.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-              child: Text(
-                'No sets logged yet.',
-                style: t.bodyMedium?.copyWith(color: lift.muted),
-              ),
-            ),
-          for (final s in sessions)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                0,
-                Space.lg,
-                Space.sm,
-              ),
-              child: FlatCard(
-                onTap: canOpenWorkouts
-                    ? () => context.go(
-                        '${GoRouterState.of(context).matchedLocation}'
-                        '/workout/${s.workout.id}',
-                      )
-                    : null,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            dateFmt.format(s.workout.startedAt),
-                            style: text.title,
-                          ),
-                        ),
-                        if (canOpenWorkouts)
-                          AppIcon(AppIcons.chevronRight, color: lift.muted),
-                      ],
-                    ),
-                    const SizedBox(height: Space.xs),
-                    if (s.note case final note?)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: Space.xs),
-                        child: Text(note, style: text.support),
-                      ),
-                    SetList(
-                      exercise: exercise,
-                      sets: s.sets,
-                      unit: unit,
-                      effort: effort,
-                      compact: true,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -391,25 +371,6 @@ class _RepMaxCard extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minWidth: 100),
-      padding: const EdgeInsets.all(Space.md),
-      decoration: BoxDecoration(
-        color: LiftColors.of(context).raised,
-        borderRadius: Radii.mdAll,
-      ),
-      child: StatText(value, label: label),
     );
   }
 }

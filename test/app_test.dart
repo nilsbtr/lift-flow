@@ -2022,10 +2022,18 @@ void main() {
       expect(lift.series, hasLength(2));
       expect(lift.delta!, closeTo(5 * (1 + 5 / 30), 1e-9));
       expect(lift.prs, contains(PrKind.heaviest));
-      expect(
-        await container.read(workoutPrsProvider(second).future),
-        {exId: lift.prs},
-      );
+      expect(i.prs, {exId: lift.prs});
+      expect(i.records, {s2[1].id: lift.prs});
+
+      // The entry in the history: names, and records counted as above.
+      final entries = container.listen(workoutContentProvider, (_, _) {});
+      addTearDown(entries.close);
+      final content = await container.read(workoutContentProvider.future);
+      expect(content[first]!.records, 0);
+      expect(content[second]!.records, lift.prs.length);
+      expect(content[second]!.exercises, [
+        (await repo.load(second))!.exercises.single.exercise.name,
+      ]);
     });
 
     test('rest actions update the persisted rest', () async {

@@ -135,6 +135,7 @@ void main() {
           initialSettingsProvider.overrideWithValue(settings),
           historyProvider.overrideWith((ref) => Stream.value(list)),
           templatesProvider.overrideWith((ref) => Stream.value(const [])),
+          workoutContentProvider.overrideWith((ref) => const {}),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -211,21 +212,43 @@ void main() {
 
   testWidgets('day sheet lists the workouts of a day', (tester) async {
     narrow(tester);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final settings = (await tester.runAsync(
+      () => SettingsRepository(db).get(),
+    ))!;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        home: Scaffold(
-          body: WorkoutDaySheet(
-            day: DateTime(2026, 10, 13),
-            workouts: [
-              workout(1, DateTime(2026, 10, 13, 8), 'Push'),
-              workout(2, DateTime(2026, 10, 13, 18), 'Legs'),
-            ],
-            workoutPath: (id) => '/history/$id',
+      ProviderScope(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(settings),
+          workoutContentProvider.overrideWith(
+            (ref) => {
+              1: const WorkoutContent(['Bench press', 'Dips'], 2),
+            },
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: WorkoutDaySheet(
+              day: DateTime(2026, 10, 13),
+              workouts: [
+                workout(1, DateTime(2026, 10, 13, 8), 'Push'),
+                workout(2, DateTime(2026, 10, 13, 18), 'Legs'),
+              ],
+              workoutPath: (id) => '/history/$id',
+            ),
           ),
         ),
       ),
     );
+    // The count stands in for names that aren't there yet.
+    expect(find.text('4 exercises'), findsWidgets);
+    await tester.pump();
+    expect(find.text('Bench press, Dips'), findsOneWidget);
+    expect(find.text('4 exercises'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('2 records')), findsOneWidget);
+    expect(find.textContaining('08:00 · 1 h'), findsOneWidget);
     expect(find.text('Tue, 13 Oct 2026'), findsOneWidget);
     expect(find.text('Push'), findsOneWidget);
     expect(find.textContaining('12 sets'), findsNWidgets(2));

@@ -109,7 +109,6 @@ class HomeScreen extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: Space.lg),
               child: WorkoutSummaryCard(
                 workout: history.first,
-                unit: ref.watch(settingsProvider.select((s) => s.weightUnit)),
                 onTap: () => context.go('/workouts/${history.first.id}'),
               ),
             ),
