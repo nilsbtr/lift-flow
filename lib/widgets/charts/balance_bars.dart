@@ -43,15 +43,18 @@ class BalanceBars extends StatelessWidget {
         if (_main.contains(g) || (sets[g] ?? 0) > 0) g,
     ];
     final top = math.max(high * 1.2, sets.values.fold(0.0, math.max));
-    // Large text gets the label on its own line so names don't break.
-    final stacked = MediaQuery.textScalerOf(context).scale(10) > 15;
-    return Column(
+    final valueStyle = t.labelMedium?.copyWith(color: lift.muted);
+    String shownOf(MuscleGroup g) =>
+        fmtNum(((sets[g] ?? 0) * 10).roundToDouble() / 10);
+    final labelW = _widest(context, groups.map((g) => g.label), t.bodyMedium);
+    final valueW = _widest(context, groups.map(shownOf), valueStyle);
+    Widget rows({required bool stacked}) => Column(
       children: [
         for (final g in groups)
           Builder(
             builder: (context) {
               final v = sets[g] ?? 0;
-              final shown = fmtNum((v * 10).roundToDouble() / 10);
+              final shown = shownOf(g);
               final color = v < low
                   ? lift.rest
                   : v > high
@@ -61,7 +64,7 @@ class BalanceBars extends StatelessWidget {
               final value = Text(
                 shown,
                 textAlign: TextAlign.end,
-                style: t.labelMedium?.copyWith(color: lift.muted),
+                style: valueStyle,
               );
               final bar = LayoutBuilder(
                 builder: (context, c) {
@@ -114,10 +117,11 @@ class BalanceBars extends StatelessWidget {
                             ],
                           )
                         : Row(
+                            spacing: Space.md,
                             children: [
-                              Expanded(flex: 2, child: label),
-                              Expanded(flex: 5, child: bar),
-                              SizedBox(width: Space.xxl + Space.sm, child: value),
+                              SizedBox(width: labelW, child: label),
+                              Expanded(child: bar),
+                              SizedBox(width: valueW, child: value),
                             ],
                           ),
                   ),
@@ -127,6 +131,36 @@ class BalanceBars extends StatelessWidget {
           ),
       ],
     );
+    // Labels get their own line where they would leave the bar too short.
+    return LayoutBuilder(
+      builder: (context, c) => rows(
+        stacked: c.maxWidth - labelW - valueW - Space.md * 2 < c.maxWidth * 0.4,
+      ),
+    );
+  }
+
+  /// The width that keeps each of [texts] on one line.
+  static double _widest(
+    BuildContext context,
+    Iterable<String> texts,
+    TextStyle? style,
+  ) {
+    var merged = DefaultTextStyle.of(context).style.merge(style);
+    // As Text does for the system's bold text setting.
+    if (MediaQuery.boldTextOf(context)) {
+      merged = merged.copyWith(fontWeight: FontWeight.bold);
+    }
+    var widest = 0.0;
+    for (final text in texts) {
+      final tp = TextPainter(
+        text: TextSpan(text: text, style: merged),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      widest = math.max(widest, tp.width);
+      tp.dispose();
+    }
+    return widest.ceilToDouble();
   }
 }
 
