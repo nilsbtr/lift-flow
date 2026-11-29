@@ -278,6 +278,7 @@ class SetRow extends ConsumerStatefulWidget {
     this.effort = EffortMode.off,
     this.records = const {},
     this.bar,
+    this.pictured = false,
   });
 
   final int workoutId;
@@ -293,6 +294,9 @@ class SetRow extends ConsumerStatefulWidget {
 
   /// The bar of a plate-loaded exercise, to show the plates for a weight.
   final BarSetup? bar;
+
+  /// Whether the picture above the sets already shows those plates.
+  final bool pictured;
 
   @override
   ConsumerState<SetRow> createState() => _SetRowState();
@@ -512,7 +516,7 @@ class _SetRowState extends ConsumerState<SetRow> {
     final label = setLabels(ex.sets.map((s) => s.setType))[widget.index];
     final prev = ex.previousFor(widget.index);
     // While typing in a set on a bar, its plates show under the row.
-    final plates = _typing && !done ? _plates() : null;
+    final plates = _typing && !done && !widget.pictured ? _plates() : null;
 
     final prevText = prev == null
         ? '–'

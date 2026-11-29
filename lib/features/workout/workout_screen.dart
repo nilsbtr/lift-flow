@@ -893,6 +893,7 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                             effort: effort,
                             records: records[ex.sets[i].id] ?? const {},
                             bar: bar,
+                            pictured: live && i == ex.nextOpen,
                           ),
                         ),
                       Padding(

@@ -161,11 +161,13 @@ class _Plates extends StatelessWidget {
           horizontal: Space.lg,
           vertical: Space.xs,
         ),
-        child: BarView(
-          load: bar.load(kg),
-          unit: unit,
-          oneEnd: bar.oneEnd,
-          curved: bar.curved,
+        child: Center(
+          child: BarView(
+            load: bar.load(kg),
+            unit: unit,
+            oneEnd: bar.oneEnd,
+            curved: bar.curved,
+          ),
         ),
       ),
     ],

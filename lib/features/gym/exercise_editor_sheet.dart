@@ -249,7 +249,8 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
             e.perDumbbell != _perDumbbell ||
             (e.plateEntry == PlateEntry.oneSide) !=
                 (entry == PlateEntry.oneSide));
-    final entryChanged = e != null && _typeLocked && e.plateEntry != entry;
+    final entryChanged =
+        e != null && _typeLocked && loadsPlates && e.plateEntry != entry;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

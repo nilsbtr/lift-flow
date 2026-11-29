@@ -56,49 +56,56 @@ class NextLoad extends StatelessWidget {
       if (bar.entry == PlateEntry.oneSide)
         '${fmtWeight(total, unit)} ${unit.label} total',
     ].join(' · ');
+    // The picture says the rest.
+    final detail = switch (load) {
+      _ when left != null => left,
+      _ when load.perSide.isEmpty => plates,
+      _ when bar.entry == PlateEntry.oneSide =>
+        '${fmtWeight(total, unit)} ${unit.label} total',
+      _ => weight,
+    };
     return Semantics(
       container: true,
       label: ['Next: $what', '${plateSide(bar)}: $plates', ?left].join('. '),
       excludeSemantics: true,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(
-          Space.md,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          Space.lg,
           Space.xs,
-          Space.md,
+          Space.lg,
           Space.sm,
         ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.md,
-          vertical: Space.sm,
-        ),
-        decoration: BoxDecoration(
-          color: LiftColors.of(context).raised,
-          borderRadius: Radii.smAll,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Next · $what', style: text.caption),
-            const SizedBox(height: Space.sm),
-            AnimatedSwitcher(
-              duration: Motion.of(context, Motion.medium),
-              child: BarView(
-                key: ValueKey(load.perSide.join(' ')),
-                load: load,
-                unit: unit,
-                oneEnd: bar.oneEnd,
-                curved: bar.curved,
+        child: LayoutBuilder(
+          builder: (context, box) => Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.md,
+            runSpacing: Space.xs,
+            children: [
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Next: $set', style: text.caption),
+                  Text(detail, style: text.item),
+                  // Squeezed plates may be too narrow for their labels.
+                  if (BarView.widthOf(context, load, oneEnd: bar.oneEnd) >
+                      box.maxWidth)
+                    Text(plates, style: text.caption),
+                ],
               ),
-            ),
-            const SizedBox(height: Space.sm),
-            Text(
-              load.perSide.isEmpty || bar.oneEnd ? plates : '$plates each side',
-              textAlign: TextAlign.center,
-              style: text.item,
-            ),
-            if (left != null)
-              Text(left, textAlign: TextAlign.center, style: text.caption),
-          ],
+              AnimatedSwitcher(
+                duration: Motion.of(context, Motion.medium),
+                child: BarView(
+                  key: ValueKey(load.perSide.join(' ')),
+                  load: load,
+                  unit: unit,
+                  oneEnd: bar.oneEnd,
+                  curved: bar.curved,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

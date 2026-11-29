@@ -16,6 +16,7 @@ import 'package:lift_flow/domain/equipment.dart';
 import 'package:lift_flow/domain/loading.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/features/gym/exercise_editor_sheet.dart';
+import 'package:lift_flow/features/workout/next_load.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';
 import 'package:lift_flow/providers.dart';
@@ -142,7 +143,7 @@ void main() {
 
   test('plates keep to their sleeve and grow with their weight', () {
     expect(plateWidth(100, 0), 0);
-    expect(plateWidth(100, 1), 26);
+    expect(plateWidth(100, 1), 15);
     expect(plateWidth(100, 40) * 40, closeTo(100, 1e-9));
     final shares = [
       for (final p in const [1.25, 2.5, 5.0, 10.0, 20.0, 25.0]) plateShare(p),
@@ -362,8 +363,9 @@ void main() {
       await seed(tester, [(Equipment.barbell, PlateEntry.total, 100)]);
       await tester.pumpWidget(app(1));
       await settle(tester);
-      expect(find.text('Next · Set 1 · 100 kg'), findsOneWidget);
-      expect(find.text('25 · 15 each side'), findsOneWidget);
+      expect(find.text('Next: Set 1'), findsOneWidget);
+      expect(find.text('100 kg'), findsOneWidget);
+      expect(tester.getSize(find.byType(NextLoad)).height, lessThan(56));
       expect(
         find.bySemanticsLabel('Next: Set 1 · 100 kg. Per side: 25 · 15'),
         findsOneWidget,
@@ -371,12 +373,16 @@ void main() {
 
       await tester.enterText(find.byType(TextField).first, '60');
       await settle(tester);
-      expect(find.text('Next · Set 1 · 60 kg'), findsOneWidget);
-      expect(find.text('20 each side'), findsOneWidget);
+      expect(find.text('60 kg'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Next: Set 1 · 60 kg. Per side: 20'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byTooltip('Complete set').first);
       await settle(tester);
-      expect(find.text('Next · Set 2 · 110 kg'), findsOneWidget);
+      expect(find.text('Next: Set 2'), findsOneWidget);
+      expect(find.text('110 kg'), findsOneWidget);
       await tester.tap(find.byTooltip('Complete set').first);
       await settle(tester);
       expect(find.byType(BarView), findsNothing);
@@ -388,13 +394,13 @@ void main() {
       await seed(tester, [
         (Equipment.barbell, PlateEntry.total, 101),
         (Equipment.barbell, PlateEntry.oneSide, 21),
+        (Equipment.barbell, PlateEntry.total, 21.5),
       ]);
       await tester.pumpWidget(app(1));
       await settle(tester);
-      expect(find.text('25 · 15 each side'), findsOneWidget);
       expect(find.text('1 kg left over'), findsOneWidget);
-      expect(find.text('20 each side'), findsOneWidget);
       expect(find.text('1 kg left over per side'), findsOneWidget);
+      expect(find.text('1.5 kg left over'), findsOneWidget);
       await close(tester);
     });
 
@@ -408,17 +414,16 @@ void main() {
       ]);
       await tester.pumpWidget(app(1));
       await settle(tester);
-      expect(
-        find.text('Next · Set 1 · 40 kg per side · 100 kg total'),
-        findsOneWidget,
-      );
-      expect(find.text('25 · 15 each side'), findsOneWidget);
-      expect(find.text('Next · Set 1 · 40 kg on one end'), findsOneWidget);
-      expect(find.text('25 · 15'), findsOneWidget);
-      expect(
-        find.text('Next · Set 1 · 60 kg per side · 120 kg total'),
-        findsOneWidget,
-      );
+      for (final label in [
+        'Next: Set 1 · 40 kg per side · 100 kg total. Per side: 25 · 15',
+        'Next: Set 1 · 40 kg on one end. One end: 25 · 15',
+        'Next: Set 1 · 60 kg per side · 120 kg total. Per side: 2 × 25 · 10',
+      ]) {
+        expect(find.bySemanticsLabel(label), findsOneWidget);
+      }
+      for (final detail in ['100 kg total', '40 kg', '120 kg total']) {
+        expect(find.text(detail), findsOneWidget);
+      }
       expect(find.byType(BarView), findsNWidgets(3), reason: 'no dumbbell');
       expect(find.text('KG / SIDE'), findsNWidgets(2));
 
@@ -479,6 +484,8 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Lighter than the bar'), findsOneWidget);
         expect(find.text('Empty bar'), findsOneWidget);
+        // Too many plates for their labels, so they are written out.
+        expect(find.text('9 × 25 · 2.5 · 1.25'), findsOneWidget);
         await close(tester);
       });
     }
