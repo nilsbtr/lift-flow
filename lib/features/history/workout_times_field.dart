@@ -160,7 +160,7 @@ class _TimeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
     return Semantics(
       button: true,
       label: '$label, $value',
@@ -174,15 +174,10 @@ class _TimeTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              style: t.labelSmall?.copyWith(
-                color: LiftColors.of(context).muted,
-              ),
-            ),
+            Text(label, style: text.caption),
             Text(
               value,
-              style: t.bodyLarge?.copyWith(fontFeatures: Fonts.tabular),
+              style: text.item,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

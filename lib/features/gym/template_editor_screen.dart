@@ -315,7 +315,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                             ),
                             child: Text(
                               'Superset',
-                              style: t.labelSmall?.copyWith(
+                              style: CardText.of(context).tag.copyWith(
                                 color: Theme.of(context).colorScheme.primary,
                               ),
                             ),
@@ -351,7 +351,7 @@ class _FolderField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
     final muted = LiftColors.of(context).muted;
     return FlatCard(
       onTap: onTap,
@@ -360,9 +360,15 @@ class _FolderField extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: kMinTap),
         child: Row(
           children: [
-            Text('Folder', style: t.bodyMedium?.copyWith(color: muted)),
+            Text('Folder', style: text.support),
             const SizedBox(width: Space.md),
-            Expanded(child: Text(name ?? 'None', textAlign: TextAlign.end)),
+            Expanded(
+              child: Text(
+                name ?? 'None',
+                style: text.item,
+                textAlign: TextAlign.end,
+              ),
+            ),
             const SizedBox(width: Space.sm),
             AppIcon(AppIcons.chevronRight, color: muted),
           ],
@@ -471,7 +477,7 @@ class _ItemCardState extends State<_ItemCard> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
     final scheme = Theme.of(context).colorScheme;
     final muted = LiftColors.of(context).muted;
     final item = widget.item;
@@ -494,7 +500,7 @@ class _ItemCardState extends State<_ItemCard> {
         children: [
           Row(
             children: [
-              Expanded(child: Text(item.exercise.name, style: t.titleMedium)),
+              Expanded(child: Text(item.exercise.name, style: text.title)),
               IconButton(
                 tooltip: 'Exercise options',
                 onPressed: widget.onOptions,
@@ -516,7 +522,7 @@ class _ItemCardState extends State<_ItemCard> {
                 onTap: widget.onOptions,
                 child: Text(
                   summary,
-                  style: t.bodySmall?.copyWith(color: muted),
+                  style: text.support,
                 ),
               ),
             ),
@@ -544,9 +550,7 @@ class _ItemCardState extends State<_ItemCard> {
                             ? '1 set'
                             : '${item.targetSets} sets',
                         textAlign: TextAlign.center,
-                        style: t.titleMedium?.copyWith(
-                          fontFeatures: Fonts.tabular,
-                        ),
+                        style: text.value,
                       ),
                     ),
                   ),
@@ -573,11 +577,11 @@ class _ItemCardState extends State<_ItemCard> {
                         padding: const EdgeInsets.only(right: Space.xs),
                         child: Text(
                           'Reps',
-                          style: t.bodyMedium?.copyWith(color: muted),
+                          style: text.support,
                         ),
                       ),
                       _repsField('Min', _min),
-                      Text('–', style: t.bodyMedium),
+                      Text('–', style: text.body),
                       _repsField('Max', _max),
                     ],
                   ),
@@ -589,7 +593,7 @@ class _ItemCardState extends State<_ItemCard> {
               padding: const EdgeInsets.fromLTRB(0, Space.xs, Space.md, 0),
               child: Text(
                 _repsError!,
-                style: t.bodySmall?.copyWith(color: scheme.error),
+                style: text.caption.copyWith(color: scheme.error),
               ),
             ),
         ],

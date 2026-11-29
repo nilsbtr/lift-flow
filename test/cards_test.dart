@@ -51,6 +51,48 @@ void main() {
     }
   });
 
+  testWidgets('every card type shows its title and lines in the same styles', (
+    tester,
+  ) async {
+    TextStyle style(String s) => tester.widget<Text>(find.text(s)).style!;
+    await pump(
+      tester,
+      const Column(
+        children: [
+          ChartCard(
+            title: 'Chart',
+            caption: 'Note',
+            child: StatText('80 kg', label: 'Heaviest'),
+          ),
+          CardHeading('Push day', support: 'Bench press', caption: 'Today'),
+        ],
+      ),
+    );
+    final text = CardText.of(tester.element(find.text('Chart')));
+    expect(style('Chart'), text.title);
+    expect(style('Push day'), text.title);
+    expect(style('80 kg'), text.stat);
+    expect(style('Bench press'), text.support);
+    for (final s in ['Note', 'Heaviest', 'Today']) {
+      expect(style(s), text.caption);
+    }
+  });
+
+  test('card text has bundled weights and a clear size order in both themes', () {
+    for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+      final text = theme.extension<CardText>()!;
+      final sizes = [text.stat, text.title, text.item, text.body, text.caption];
+      for (var i = 1; i < sizes.length; i++) {
+        expect(sizes[i].fontSize, lessThan(sizes[i - 1].fontSize!));
+      }
+      for (final s in [...sizes, text.value, text.support, text.label, text.tag]) {
+        expect(s.fontStyle, isNot(FontStyle.italic));
+        expect(s.fontFeatures, Fonts.tabular);
+      }
+      expect(text.support.color, theme.extension<LiftColors>()!.muted);
+    }
+  });
+
   testWidgets('a chart card keeps its title padding with large text', (
     tester,
   ) async {

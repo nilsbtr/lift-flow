@@ -384,7 +384,7 @@ class WorkoutSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
     final muted = LiftColors.of(context).muted;
     final w = workout;
     final duration = (w.endedAt ?? w.startedAt).difference(w.startedAt);
@@ -404,28 +404,15 @@ class WorkoutSummaryCard extends StatelessWidget {
               children: [
                 Text(
                   DateFormat('EEE').format(w.startedAt).toUpperCase(),
-                  style: t.labelSmall?.copyWith(color: muted),
+                  style: text.label,
                 ),
-                Text(
-                  '${w.startedAt.day}',
-                  style: t.headlineSmall?.copyWith(fontFeatures: Fonts.tabular),
-                ),
+                Text('${w.startedAt.day}', style: text.stat),
               ],
             ),
           ),
           const SizedBox(width: Space.md),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(w.name, style: t.titleMedium),
-                const SizedBox(height: 2),
-                Text(
-                  parts.join(' · '),
-                  style: t.bodyMedium?.copyWith(color: muted),
-                ),
-              ],
-            ),
+            child: CardHeading(w.name, support: parts.join(' · ')),
           ),
           AppIcon(AppIcons.chevronRight, color: muted),
         ],

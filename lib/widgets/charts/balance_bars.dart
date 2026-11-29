@@ -34,7 +34,7 @@ class BalanceBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
     final scheme = Theme.of(context).colorScheme;
     final lift = LiftColors.of(context);
     final style = ChartStyle.of(context);
@@ -43,11 +43,10 @@ class BalanceBars extends StatelessWidget {
         if (_main.contains(g) || (sets[g] ?? 0) > 0) g,
     ];
     final top = math.max(high * 1.2, sets.values.fold(0.0, math.max));
-    final valueStyle = t.labelMedium?.copyWith(color: lift.muted);
     String shownOf(MuscleGroup g) =>
         fmtNum(((sets[g] ?? 0) * 10).roundToDouble() / 10);
-    final labelW = _widest(context, groups.map((g) => g.label), t.bodyMedium);
-    final valueW = _widest(context, groups.map(shownOf), valueStyle);
+    final labelW = _widest(context, groups.map((g) => g.label), text.item);
+    final valueW = _widest(context, groups.map(shownOf), text.value);
     Widget rows({required bool stacked}) => Column(
       children: [
         for (final g in groups)
@@ -60,11 +59,11 @@ class BalanceBars extends StatelessWidget {
                   : v > high
                   ? scheme.primary
                   : lift.done;
-              final label = Text(g.label, style: t.bodyMedium);
+              final label = Text(g.label, style: text.item);
               final value = Text(
                 shown,
                 textAlign: TextAlign.end,
-                style: valueStyle,
+                style: text.value,
               );
               final bar = LayoutBuilder(
                 builder: (context, c) {

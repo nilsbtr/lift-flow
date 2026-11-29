@@ -222,24 +222,11 @@ class _Metric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final muted = LiftColors.of(context).muted;
     return Expanded(
       child: Column(
         children: [
-          Text(
-            value,
-            style: t.headlineSmall?.copyWith(fontFeatures: Fonts.tabular),
-          ),
-          Text(label.toUpperCase(), style: t.labelSmall?.copyWith(color: muted)),
-          if (delta case final d?)
-            Text(
-              d,
-              style: t.labelSmall?.copyWith(
-                color: muted,
-                fontFeatures: Fonts.tabular,
-              ),
-            ),
+          StatText(value, label: label, centered: true),
+          if (delta case final d?) Text(d, style: CardText.of(context).caption),
         ],
       ),
     );
@@ -255,7 +242,7 @@ class _LiftRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
     final lift = LiftColors.of(context);
     final m = insight.metric;
     final pr = insight.prs.isNotEmpty;
@@ -268,13 +255,13 @@ class _LiftRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(exercise.name, style: t.bodyLarge),
+                Text(exercise.name, style: text.item),
                 Wrap(
                   spacing: Space.xs,
                   runSpacing: Space.xs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(m.label, style: t.bodySmall?.copyWith(color: lift.muted)),
+                    Text(m.label, style: text.caption),
                     for (final k in PrKind.values)
                       if (insight.prs.contains(k))
                         Tag(
@@ -300,14 +287,13 @@ class _LiftRow extends StatelessWidget {
             children: [
               Text(
                 fmtMetric(m, insight.value, unit, mode: exercise.loadMode),
-                style: t.titleSmall?.copyWith(fontFeatures: Fonts.tabular),
+                style: text.value,
               ),
               if (delta != null)
                 Text(
                   fmtMetricDelta(m, delta, unit, mode: exercise.loadMode),
-                  style: t.bodySmall?.copyWith(
-                    color: delta > 1e-6 ? lift.done : lift.muted,
-                    fontFeatures: Fonts.tabular,
+                  style: text.caption.copyWith(
+                    color: delta > 1e-6 ? lift.done : null,
                   ),
                 ),
             ],

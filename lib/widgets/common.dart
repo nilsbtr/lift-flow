@@ -184,7 +184,6 @@ class Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: 2),
       decoration: BoxDecoration(
@@ -203,11 +202,72 @@ class Tag extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: t.labelSmall?.copyWith(color: color),
+              style: CardText.of(context).tag.copyWith(color: color),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Title of a card with the lines below it.
+class CardHeading extends StatelessWidget {
+  const CardHeading(
+    this.title, {
+    super.key,
+    this.support,
+    this.supportLines,
+    this.caption,
+  });
+  final String title;
+  final String? support;
+
+  /// Cuts [support] off after this many lines.
+  final int? supportLines;
+  final String? caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = CardText.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 2,
+      children: [
+        Text(title, style: text.title),
+        if (support case final s?)
+          Text(
+            s,
+            style: text.support,
+            maxLines: supportLines,
+            overflow: supportLines == null ? null : TextOverflow.ellipsis,
+          ),
+        if (caption case final c?) Text(c, style: text.caption),
+      ],
+    );
+  }
+}
+
+/// A number with what it means below.
+class StatText extends StatelessWidget {
+  const StatText(this.value, {super.key, this.label, this.centered = false});
+  final String value;
+  final String? label;
+  final bool centered;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = CardText.of(context);
+    final align = centered ? TextAlign.center : null;
+    return Column(
+      crossAxisAlignment: centered
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
+      children: [
+        Text(value, style: text.stat, textAlign: align),
+        if (label case final l?)
+          Text(l, style: text.caption, textAlign: align),
+      ],
     );
   }
 }

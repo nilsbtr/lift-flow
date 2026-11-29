@@ -517,7 +517,7 @@ class _NoteLine extends StatelessWidget {
               AppIcon(AppIcons.note, size: IconSizes.xs, color: muted),
               const SizedBox(width: Space.xs),
               Expanded(
-                child: Text(note, style: Theme.of(context).textTheme.bodySmall),
+                child: Text(note, style: CardText.of(context).support),
               ),
             ],
           ),
@@ -669,7 +669,7 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
     }
     final collapsed = _collapsed;
     final records = ex.records(bodyweight);
-    final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
     final lift = LiftColors.of(context);
     final scheme = Theme.of(context).colorScheme;
     final editor = ref.read(provider.notifier);
@@ -712,9 +712,7 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                       children: [
                         Text(
                           ex.exercise.name,
-                          style: t.titleMedium?.copyWith(
-                            color: scheme.primary,
-                          ),
+                          style: text.title.copyWith(color: scheme.primary),
                         ),
                         if (superset != null)
                           Padding(
@@ -726,27 +724,18 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                             ),
                           ),
                         if (meta.isNotEmpty)
-                          Text(
-                            meta,
-                            style: t.bodySmall?.copyWith(color: lift.muted),
-                          ),
+                          Text(meta, style: text.support),
                         if (increase != null)
                           Text(
                             'Every set reached ${ex.repsMax} reps last time. '
                             'Try +${fmtWeight(increase, unit)} ${unit.label}.',
-                            style: t.bodySmall?.copyWith(color: scheme.primary),
+                            style: text.support.copyWith(color: scheme.primary),
                           ),
                         if (ex.exercise.notes case final notes?
                             when notes.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              notes,
-                              style: t.bodySmall?.copyWith(
-                                color: lift.muted,
-                                fontStyle: FontStyle.italic,
-                              ),
-                            ),
+                            child: Text(notes, style: text.support),
                           ),
                         if (ex.note case final note?)
                           _NoteLine(

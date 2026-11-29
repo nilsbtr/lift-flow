@@ -504,7 +504,7 @@ void main() {
           ),
         );
         expect(tester.takeException(), isNull);
-        expect(find.textContaining('0.5 RIR', findRichText: true), findsOne);
+        expect(find.textContaining(RegExp(r'0\.5\sRIR'), findRichText: true), findsOne);
         expect(find.textContaining('Paused'), findsOne);
       }
       expect(setLabels(sets.map((s) => s.setType)), ['W', '1', '2']);
