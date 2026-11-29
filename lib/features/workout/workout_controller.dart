@@ -213,6 +213,15 @@ class DraftExercise {
     return (seconds: seconds, metres: metres);
   }
 
+  /// The load of the set at [index], entered or hinted.
+  double? loadAt(int index) => sets[index].loadKg ?? hintFor(index).load;
+
+  /// Index of the set that is up next. Null once all are done.
+  int? get nextOpen {
+    final i = sets.indexWhere((s) => !s.isCompleted);
+    return i < 0 ? null : i;
+  }
+
   /// Index of the first working set.
   int? get firstWorking {
     final i = sets.indexWhere((s) => !s.setType.isWarmup);
@@ -236,7 +245,17 @@ class DraftExercise {
       case TrackingType.weights:
         final work = sets[at].loadKg ?? hintFor(at).load;
         if (work == null) return const [];
-        return warmupSets(work, step: step, barKg: barKg);
+        // Ramped by the weight of the loaded bar, whatever part is entered.
+        final entry = exercise.plateEntry;
+        final bar = barKg ?? 0;
+        return [
+          for (final w in warmupSets(
+            entry.toTotal(work, bar),
+            step: step * entry.sides,
+            barKg: barKg,
+          ))
+            (loadKg: entry.fromTotal(w.loadKg, bar), reps: w.reps),
+        ];
       case TrackingType.bodyweight:
       case TrackingType.duration:
       case TrackingType.distance:
@@ -890,8 +909,8 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
 
   /// Swaps the exercise of a card and keeps its place, superset, note, rest
   /// and sets. Hints, previous sets and bests come from [e]. Loads carry over
-  /// when both exercises track load the same way. Otherwise they are cleared
-  /// along with what [e] doesn't record (reps, time or distance), and a
+  /// when both exercises track and enter load the same way. Otherwise they are
+  /// cleared along with what [e] doesn't record (reps, time or distance), and a
   /// completed set that now lacks what [e] needs is reopened.
   /// Returns whether loads were cleared.
   Future<bool> replaceExercise(int exerciseId, Exercise e) async {
@@ -916,7 +935,10 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     if (old == null) return false;
     final weights = e.trackingType == TrackingType.weights;
     final same =
-        old.type == e.trackingType && (weights || old.mode == e.loadMode);
+        old.type == e.trackingType &&
+        (weights
+            ? old.exercise.plateEntry == e.plateEntry
+            : old.mode == e.loadMode);
     var changed = false;
     WorkoutSet cleared(WorkoutSet s) {
       final type = e.trackingType;

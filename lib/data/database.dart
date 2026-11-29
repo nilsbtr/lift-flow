@@ -85,6 +85,12 @@ class Exercises extends Table {
     #id,
     onDelete: KeyAction.setNull,
   )();
+
+  /// A machine that is loaded with plates. Bars and custom equipment say so
+  /// themselves.
+  BoolColumn get takesPlates => boolean().withDefault(const Constant(false))();
+  TextColumn get plateEntry =>
+      textEnum<PlateEntry>().withDefault(Constant(PlateEntry.total.name))();
 }
 
 @DataClassName('TemplateFolder')
@@ -312,7 +318,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -434,6 +440,11 @@ class AppDatabase extends _$AppDatabase {
           schema.exercises.customEquipmentId,
         );
         await m.addColumn(schema.appSettings, schema.appSettings.szBarWeightKg);
+      },
+      from5To6: (m, schema) async {
+        final e = schema.exercises;
+        await m.addColumn(e, e.takesPlates);
+        await m.addColumn(e, e.plateEntry);
       },
     ),
     beforeOpen: (details) async {

@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/enums.dart';
+import '../../domain/loading.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/bar_view.dart';
 import '../../widgets/common.dart';
 import 'workout_controller.dart';
 
@@ -19,26 +21,28 @@ String _typeHint(SetType t) => switch (t) {
   SetType.amrap => 'As many reps as possible',
 };
 
-/// Set type, note and delete for one set of [exercise]. [plates] is the
-/// plate loading for its weight, shown when given.
+/// Set type, note and delete for one set of [exercise]. With a [bar], it shows
+/// the plates for the weight of the set.
 Future<void> showSetMenu(
   BuildContext context, {
   required WorkoutEditor editor,
   required DraftExercise exercise,
   required int setId,
-  String? plates,
+  BarSetup? bar,
+  WeightUnit unit = WeightUnit.kg,
 }) async {
   final index = exercise.sets.indexWhere((s) => s.id == setId);
   if (index < 0) return;
   final set = exercise.sets[index];
   final label = setLabels(exercise.sets.map((s) => s.setType))[index];
+  final kg = exercise.loadAt(index);
   final result = await showAppSheet<Object>(
     context,
     (_) => _SetMenu(
       set.setType,
       set.note,
       setSemantics(set.setType, label),
-      plates,
+      bar == null || kg == null ? null : _Plates(bar, kg, unit),
     ),
   );
   if (!context.mounted) return;
@@ -135,12 +139,45 @@ Future<String?> askNote(
   );
 }
 
+class _Plates extends StatelessWidget {
+  const _Plates(this.bar, this.kg, this.unit);
+  final BarSetup bar;
+  final double kg;
+  final WeightUnit unit;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ListTile(
+        leading: const AppIcon(AppIcons.dumbbell),
+        title: Text(
+          bar.oneEnd ? 'Plates on one end' : 'Plates per side',
+        ),
+        subtitle: Text(bar.describe(kg, unit)),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.lg,
+          vertical: Space.xs,
+        ),
+        child: BarView(
+          load: bar.load(kg),
+          unit: unit,
+          oneEnd: bar.oneEnd,
+          curved: bar.curved,
+        ),
+      ),
+    ],
+  );
+}
+
 class _SetMenu extends StatelessWidget {
   const _SetMenu(this.type, this.note, this.title, this.plates);
   final SetType type;
   final String? note;
   final String title;
-  final String? plates;
+  final Widget? plates;
 
   @override
   Widget build(BuildContext context) {
@@ -185,12 +222,7 @@ class _SetMenu extends StatelessWidget {
                 onTap: () => Navigator.pop(context, v),
               ),
             const Divider(),
-            if (plates case final plates?)
-              ListTile(
-                leading: const AppIcon(AppIcons.dumbbell),
-                title: const Text('Plates per side'),
-                subtitle: Text(plates),
-              ),
+            ?plates,
             ListTile(
               leading: const AppIcon(AppIcons.note),
               title: Text(note == null ? 'Add note' : 'Edit note'),

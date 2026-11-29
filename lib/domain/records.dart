@@ -18,7 +18,7 @@ double? effectiveLoad({
   return bodyweightKg + (loadKg ?? 0);
 }
 
-/// Volume of one set in kg. [perDumbbell] counts the entered load twice and
+/// Volume of one set in kg. [doubleLoad] counts the entered load twice and
 /// [perSide] the reps. Records and e1RM use the entered values instead.
 /// Time and distance sets have no volume.
 double setVolume({
@@ -27,12 +27,12 @@ double setVolume({
   required int? reps,
   required double? bodyweightKg,
   bool perSide = false,
-  bool perDumbbell = false,
+  bool doubleLoad = false,
 }) {
   if (!type.hasReps || reps == null || reps <= 0) return 0;
   final eff = effectiveLoad(
     type: type,
-    loadKg: perDumbbell && loadKg != null && loadKg > 0 ? loadKg * 2 : loadKg,
+    loadKg: doubleLoad && loadKg != null && loadKg > 0 ? loadKg * 2 : loadKg,
     bodyweightKg: bodyweightKg,
   );
   if (eff == null || eff <= 0) return 0;
@@ -77,7 +77,7 @@ class SetFact {
     this.muscleGroup = MuscleGroup.other,
     this.secondaryMuscles = const [],
     this.perSide = false,
-    this.perDumbbell = false,
+    this.doubleLoad = false,
   });
 
   final int workoutId;
@@ -93,7 +93,7 @@ class SetFact {
   final MuscleGroup muscleGroup;
   final List<MuscleGroup> secondaryMuscles;
   final bool perSide;
-  final bool perDumbbell;
+  final bool doubleLoad;
 
   /// Whether the set holds what its type records: reps, a time or a distance.
   bool get isLogged => switch (type) {
@@ -115,7 +115,7 @@ class SetFact {
     reps: reps,
     bodyweightKg: bodyweightKg,
     perSide: perSide,
-    perDumbbell: perDumbbell,
+    doubleLoad: doubleLoad,
   );
 }
 

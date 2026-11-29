@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../domain/exercise_search.dart';
 import '../domain/finish.dart';
+import '../domain/equipment.dart';
 import '../domain/records.dart';
 import '../domain/supersets.dart';
 import '../domain/workout_name.dart';
@@ -270,7 +271,7 @@ class WorkoutRepository {
       muscleGroup: e.muscleGroup,
       secondaryMuscles: e.secondaryMuscles,
       perSide: e.perSide,
-      perDumbbell: e.perDumbbell,
+      doubleLoad: e.doubleLoad,
     );
   }
 
@@ -590,7 +591,7 @@ class WorkoutRepository {
           reps: s.reps,
           bodyweightKg: bodyweightKg,
           perSide: ex.exercise.perSide,
-          perDumbbell: ex.exercise.perDumbbell,
+          doubleLoad: ex.exercise.doubleLoad,
         );
       }
     }

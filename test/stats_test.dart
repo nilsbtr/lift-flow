@@ -35,7 +35,7 @@ SetFact fact(
   MuscleGroup muscle = MuscleGroup.chest,
   List<MuscleGroup> secondary = const [],
   bool perSide = false,
-  bool perDumbbell = false,
+  bool doubleLoad = false,
 }) => SetFact(
   workoutId: workoutId,
   startedAt: at,
@@ -48,7 +48,7 @@ SetFact fact(
   muscleGroup: muscle,
   secondaryMuscles: secondary,
   perSide: perSide,
-  perDumbbell: perDumbbell,
+  doubleLoad: doubleLoad,
 );
 
 WorkoutSet set(
@@ -88,6 +88,8 @@ Exercise exercise(
   perSide: perSide,
   perDumbbell: perDumbbell,
   secondaryMuscles: secondary,
+  takesPlates: false,
+  plateEntry: PlateEntry.total,
 );
 
 LoadedExercise loaded(Exercise e, List<WorkoutSet> sets) => LoadedExercise(
@@ -481,7 +483,7 @@ void main() {
     test('volume counts per-side reps and per-dumbbell load twice', () {
       final d = DateTime(2025, 1, 1);
       final facts = [
-        fact(1, d, load: 20, reps: 10, perDumbbell: true),
+        fact(1, d, load: 20, reps: 10, doubleLoad: true),
         fact(1, d, load: 20, reps: 10, perSide: true),
         fact(1, d, load: 20, reps: 10),
       ];

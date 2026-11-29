@@ -21,6 +21,7 @@ import '../gym/exercise_picker_sheet.dart';
 import '../history/workout_times_field.dart';
 import 'finish_dialogs.dart';
 import 'finish_summary_sheet.dart';
+import 'next_load.dart';
 import 'rest_bar.dart';
 import 'set_menu_sheet.dart';
 import 'set_row.dart';
@@ -679,7 +680,12 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
     final plates = ref.watch(settingsProvider.select((s) => s.plates));
     final barKg = ex.barKg;
     final bar = ex.type == TrackingType.weights && barKg != null
-        ? BarSetup(barKg, parsePlates(plates, unit))
+        ? BarSetup(
+            barKg,
+            parsePlates(plates, unit),
+            entry: ex.exercise.plateEntry,
+            curved: ex.exercise.equipment == Equipment.szBar,
+          )
         : null;
     final warmups = ex.warmups();
     final increase = ex.increaseKg;
@@ -855,6 +861,8 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                     children: [
                       const SizedBox(height: Space.xs),
                       if (widget.index == 0) const SetMenuHint(),
+                      if (bar != null && live)
+                        NextLoad(exercise: ex, bar: bar, unit: unit),
                       SetHeader(exercise: ex, unit: unit, effort: effort),
                       const SizedBox(height: Space.xs),
                       for (var i = 0; i < ex.sets.length; i++)

@@ -7,6 +7,12 @@ typedef CustomEquipmentById = Map<int, CustomEquipment>;
 String equipmentLabel(Exercise e, CustomEquipmentById custom) =>
     custom[e.customEquipmentId]?.name ?? e.equipment.label;
 
+extension ExerciseLoad on Exercise {
+  /// Whether volume counts the entered load twice: it is that of one of two
+  /// dumbbells, or of one side of the bar.
+  bool get doubleLoad => perDumbbell || plateEntry == PlateEntry.oneSide;
+}
+
 /// The bar weight of [equipment] in the settings. Null when it has no bar.
 double? settingsBarKg(Equipment equipment, UserSettings s) =>
     switch (equipment) {
@@ -16,7 +22,7 @@ double? settingsBarKg(Equipment equipment, UserSettings s) =>
     };
 
 /// How [e] is loaded: the weight of its bar without plates (null when it takes
-/// none) and the smallest step its load can go up by, in kg.
+/// none) and the smallest step its entered load can go up by, in kg.
 ({double? barKg, double stepKg}) loadingOf(
   Exercise e,
   UserSettings s,
@@ -26,10 +32,19 @@ double? settingsBarKg(Equipment equipment, UserSettings s) =>
   final plates = parsePlates(s.plates, unit);
   final own = custom[e.customEquipmentId];
   if (own?.barWeightKg case final bar?) {
-    return (barKg: bar, stepKg: loadStep(Equipment.barbell, unit, plates));
+    return (
+      barKg: bar,
+      stepKg: loadStep(Equipment.barbell, unit, plates, e.plateEntry),
+    );
+  }
+  if (e.equipment == Equipment.machine && e.takesPlates) {
+    return (
+      barKg: 0,
+      stepKg: loadStep(Equipment.barbell, unit, plates, e.plateEntry),
+    );
   }
   return (
     barKg: settingsBarKg(e.equipment, s),
-    stepKg: own?.stepKg ?? loadStep(e.equipment, unit, plates),
+    stepKg: own?.stepKg ?? loadStep(e.equipment, unit, plates, e.plateEntry),
   );
 }

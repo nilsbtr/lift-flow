@@ -64,29 +64,29 @@ void main() {
     expect(estimateOneRm(100, 10), closeTo(133.3, 0.1));
   });
 
-  test('setVolume counts per-side reps and per-dumbbell load twice', () {
+  test('setVolume counts per-side reps and a double load twice', () {
     double v({
       TrackingType type = TrackingType.weights,
       double? load = 20,
       double? bodyweight,
       bool perSide = false,
-      bool perDumbbell = false,
+      bool doubleLoad = false,
     }) => setVolume(
       type: type,
       loadKg: load,
       reps: 10,
       bodyweightKg: bodyweight,
       perSide: perSide,
-      perDumbbell: perDumbbell,
+      doubleLoad: doubleLoad,
     );
     expect(v(), 200);
     expect(v(perSide: true), 400);
-    expect(v(perDumbbell: true), 400);
-    expect(v(perSide: true, perDumbbell: true), 800);
+    expect(v(doubleLoad: true), 400);
+    expect(v(perSide: true, doubleLoad: true), 800);
     // Only the external load doubles, and assistance never does.
     const bw = TrackingType.bodyweight;
-    expect(v(type: bw, load: 10, bodyweight: 80, perDumbbell: true), 1000);
-    expect(v(type: bw, load: -20, bodyweight: 80, perDumbbell: true), 600);
+    expect(v(type: bw, load: 10, bodyweight: 80, doubleLoad: true), 1000);
+    expect(v(type: bw, load: -20, bodyweight: 80, doubleLoad: true), 600);
     expect(v(type: bw, load: null, bodyweight: 80, perSide: true), 1600);
   });
 
@@ -189,6 +189,8 @@ void main() {
       perSide: false,
       perDumbbell: false,
       secondaryMuscles: secondary,
+      takesPlates: false,
+      plateEntry: PlateEntry.total,
     );
 
     final library = [
@@ -347,6 +349,8 @@ void main() {
         perSide: false,
         perDumbbell: false,
         secondaryMuscles: const [],
+        takesPlates: false,
+        plateEntry: PlateEntry.total,
       );
       final workout = Workout(
         id: 1,

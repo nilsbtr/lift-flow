@@ -34,6 +34,8 @@ Exercise exercise({
   perSide: false,
   perDumbbell: false,
   secondaryMuscles: const [],
+  takesPlates: false,
+  plateEntry: PlateEntry.total,
 );
 
 WorkoutSet set(

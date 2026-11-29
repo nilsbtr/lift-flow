@@ -12,6 +12,7 @@ import 'generated/schema_v2.dart' as v2;
 import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v5.dart' as v5;
+import 'generated/schema_v6.dart' as v6;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -369,6 +370,42 @@ void main() {
         expect(await newDb.select(newDb.customEquipments).get(), isEmpty);
         final s = await newDb.select(newDb.appSettings).getSingle();
         expect(s.szBarWeightKg, null);
+      },
+    );
+  });
+
+  test('v5 to v6 enters every load as a total', () async {
+    final at = DateTime(2025, 1, 1, 18).millisecondsSinceEpoch ~/ 1000;
+    await verifier.testWithDataIntegrity(
+      oldVersion: 5,
+      newVersion: 6,
+      createOld: v5.DatabaseAtV5.new,
+      createNew: v6.DatabaseAtV6.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: (batch, oldDb) {
+        batch.insert(
+          oldDb.exercises,
+          v5.ExercisesData(
+            id: 1,
+            name: 'Leg press',
+            muscleGroup: 'quads',
+            trackingType: 'weights',
+            loadMode: 'none',
+            isArchived: 0,
+            createdAt: at,
+            equipment: 'machine',
+            perSide: 0,
+            perDumbbell: 0,
+            secondaryMuscles: 'glutes',
+          ),
+        );
+      },
+      validateItems: (newDb) async {
+        final e = await newDb.select(newDb.exercises).getSingle();
+        expect(
+          (e.name, e.equipment, e.takesPlates, e.plateEntry),
+          ('Leg press', 'machine', 0, 'total'),
+        );
       },
     );
   });
