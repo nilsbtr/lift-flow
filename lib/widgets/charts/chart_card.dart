@@ -11,6 +11,7 @@ class ChartCard extends StatelessWidget {
     required this.title,
     required this.child,
     this.trailing,
+    this.action,
     this.caption,
     this.onTap,
   });
@@ -18,6 +19,9 @@ class ChartCard extends StatelessWidget {
   final String title;
   final Widget child;
   final Widget? trailing;
+
+  /// Button at the end of the title row. Its own padding counts as the card's.
+  final Widget? action;
   final String? caption;
   final VoidCallback? onTap;
 
@@ -26,32 +30,53 @@ class ChartCard extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     return FlatCard(
       onTap: onTap,
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: kCompactTap),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(title, style: t.titleMedium),
+          // Touches the card's edge, so a button doesn't push the title down.
+          Padding(
+            padding: EdgeInsets.only(
+              left: Space.lg,
+              right: action == null ? Space.lg : Space.xs,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: kMinTap),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: Space.md),
+                      child: Semantics(
+                        header: true,
+                        child: Text(title, style: t.titleMedium),
+                      ),
+                    ),
                   ),
-                ),
-                ?trailing,
+                  ?trailing,
+                  ?action,
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                child,
+                if (caption case final c?) ...[
+                  const SizedBox(height: Space.sm),
+                  Text(
+                    c,
+                    style: t.bodySmall?.copyWith(
+                      color: LiftColors.of(context).muted,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
-          const SizedBox(height: Space.sm),
-          child,
-          if (caption case final c?) ...[
-            const SizedBox(height: Space.sm),
-            Text(
-              c,
-              style: t.bodySmall?.copyWith(color: LiftColors.of(context).muted),
-            ),
-          ],
         ],
       ),
     );

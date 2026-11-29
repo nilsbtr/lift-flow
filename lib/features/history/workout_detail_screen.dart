@@ -141,7 +141,9 @@ class WorkoutDetailScreen extends ConsumerWidget {
                   children: [
                     if (spans[i] case final span?)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: Space.xs),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: Space.xs,
+                        ),
                         child: Tag(
                           '${supersetLabel(span.count)} · '
                           '${span.index + 1} of ${span.count}',

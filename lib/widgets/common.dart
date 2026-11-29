@@ -235,9 +235,16 @@ class FlatCard extends StatelessWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
-    this.padding = const EdgeInsets.all(Space.lg),
+    this.padding = defaultPadding,
     this.color,
   });
+
+  /// Less at the top and bottom, where the line height adds space of its own,
+  /// so text looks evenly inset.
+  static const defaultPadding = EdgeInsets.symmetric(
+    horizontal: Space.lg,
+    vertical: Space.md,
+  );
 
   final Widget child;
   final VoidCallback? onTap;
