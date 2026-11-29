@@ -66,6 +66,18 @@ enum Equipment {
   bool get isBar => this == barbell || this == szBar;
 }
 
+/// What the entered load of a plate-loaded exercise counts.
+enum PlateEntry {
+  /// The bar and the plates of both sides.
+  total,
+
+  /// The plates on one side, without the bar. Volume counts them twice.
+  oneSide,
+
+  /// Loaded at one end only: the plates there, without the bar.
+  oneEnd,
+}
+
 enum TrackingType {
   weights('Weights'),
   bodyweight('Bodyweight'),

@@ -47,6 +47,8 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
   late int? _customId;
   late bool _perSide;
   late bool _perDumbbell;
+  late bool _takesPlates;
+  late PlateEntry _entry;
   bool _typeLocked = false;
   bool _showNotes = false;
   bool _saving = false;
@@ -67,6 +69,8 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
     _customId = e?.customEquipmentId;
     _perSide = e?.perSide ?? false;
     _perDumbbell = e?.perDumbbell ?? false;
+    _takesPlates = e?.takesPlates ?? false;
+    _entry = e?.plateEntry ?? PlateEntry.total;
     _showNotes = (e?.notes ?? '').isNotEmpty;
     if (e != null) {
       ref.read(exerciseRepoProvider).hasLoggedSets(e.id).then((used) {
@@ -118,6 +122,16 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
     if (q != Equipment.dumbbell) _perDumbbell = false;
   });
 
+  /// Whether the exercise is loaded with plates as it is set now.
+  bool _loadsPlates(CustomEquipment? own) =>
+      _type == TrackingType.weights &&
+      switch (_equipment) {
+        Equipment.barbell || Equipment.szBar => true,
+        Equipment.machine => _takesPlates,
+        Equipment.other => own?.barWeightKg != null,
+        _ => false,
+      };
+
   Future<void> _addEquipment() async {
     _unfocus();
     final added = await showEquipmentSheet(context);
@@ -155,7 +169,9 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
     final perSide = _perSide && _type != TrackingType.distance;
     final perDumbbell = _perDumbbell && _type.hasReps;
     // The equipment may have been deleted while the sheet was open.
-    final customId = ref.read(customEquipmentProvider)[_customId]?.id;
+    final own = ref.read(customEquipmentProvider)[_customId];
+    final customId = own?.id;
+    final entry = _loadsPlates(own) ? _entry : PlateEntry.total;
     try {
       final Exercise saved;
       final e = widget.existing;
@@ -171,6 +187,8 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
           perDumbbell: perDumbbell,
           secondaryMuscles: secondary,
           customEquipmentId: customId,
+          takesPlates: _takesPlates,
+          plateEntry: entry,
         );
       } else {
         await repo.update(
@@ -185,6 +203,8 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
           perDumbbell: perDumbbell,
           secondaryMuscles: secondary,
           customEquipmentId: customId,
+          takesPlates: _takesPlates,
+          plateEntry: entry,
         );
         saved = (await repo.getById(e.id))!;
       }
@@ -207,10 +227,6 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
     final suggested = group == null
         ? null
         : refineMuscleGroup(_name.text, group);
-    final flagsChanged =
-        e != null &&
-        _typeLocked &&
-        (e.perSide != _perSide || e.perDumbbell != _perDumbbell);
     final missingBodyweight =
         _type == TrackingType.bodyweight &&
         ref.watch(settingsProvider.select((s) => s.bodyweightKg)) == null;
@@ -224,6 +240,17 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
 
     final custom = ref.watch(customEquipmentProvider);
     final own = custom[_customId];
+    final loadsPlates = _loadsPlates(own);
+    final entry = loadsPlates ? _entry : PlateEntry.total;
+    final flagsChanged =
+        e != null &&
+        _typeLocked &&
+        (e.perSide != _perSide ||
+            e.perDumbbell != _perDumbbell ||
+            (e.plateEntry == PlateEntry.oneSide) !=
+                (entry == PlateEntry.oneSide));
+    final entryChanged =
+        e != null && _typeLocked && loadsPlates && e.plateEntry != entry;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -416,9 +443,56 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                   )
                 else if (_equipment.isBar && _type == TrackingType.weights)
                   _BarWeightButton(_equipment),
+                if (_equipment == Equipment.machine &&
+                    _type == TrackingType.weights)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Loaded with plates'),
+                    subtitle: const Text(
+                      'E.g. a leg press. Shows which plates to load.',
+                    ),
+                    value: _takesPlates,
+                    onChanged: (v) => setState(() => _takesPlates = v),
+                  ),
                 const SizedBox(height: Space.lg),
+                if (loadsPlates) ...[
+                  const _Label('Weight you enter'),
+                  RadioGroup<PlateEntry>(
+                    groupValue: _entry,
+                    onChanged: (v) => setState(() => _entry = v!),
+                    child: Column(
+                      children: [
+                        _Option(
+                          value: PlateEntry.total,
+                          title: 'Total',
+                          subtitle: _equipment == Equipment.machine
+                              ? 'The plates of both sides.'
+                              : 'The bar and the plates of both sides.',
+                        ),
+                        _Option(
+                          value: PlateEntry.oneSide,
+                          title: 'One side',
+                          subtitle: _equipment == Equipment.machine
+                              ? 'The plates on one side. Volume counts both.'
+                              : 'The plates on one side, without the bar. '
+                                    'Volume counts both sides.',
+                        ),
+                        _Option(
+                          value: PlateEntry.oneEnd,
+                          title: 'Loaded at one end',
+                          subtitle: _equipment == Equipment.machine
+                              ? 'E.g. a T-bar row. The plates on that end.'
+                              : 'E.g. a landmine press. The plates on that '
+                                    'end, without the bar.',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: Space.sm),
+                ],
                 if (_equipment == Equipment.dumbbell && _type.hasReps) ...[
                   const _Label('How you log it'),
+                  // (per dumbbell, per side)
                   RadioGroup<(bool, bool)>(
                     groupValue: (_perDumbbell, _perSide),
                     onChanged: (v) => setState(() {
@@ -468,6 +542,15 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                     ),
                     value: _perSide,
                     onChanged: (v) => setState(() => _perSide = v),
+                  ),
+                if (entryChanged)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.xs),
+                    child: Text(
+                      'Logged weights keep their numbers and now count this '
+                      'way.',
+                      style: t.bodySmall?.copyWith(color: lift.muted),
+                    ),
                   ),
                 if (flagsChanged)
                   Padding(
@@ -590,19 +673,18 @@ class _BarWeightButton extends ConsumerWidget {
   }
 }
 
-/// `value` is (per dumbbell, per side).
-class _Option extends StatelessWidget {
+class _Option<T extends Object> extends StatelessWidget {
   const _Option({
     required this.value,
     required this.title,
     required this.subtitle,
   });
-  final (bool, bool) value;
+  final T value;
   final String title;
   final String subtitle;
 
   @override
-  Widget build(BuildContext context) => RadioListTile<(bool, bool)>(
+  Widget build(BuildContext context) => RadioListTile<T>(
     contentPadding: EdgeInsets.zero,
     value: value,
     title: Text(title),

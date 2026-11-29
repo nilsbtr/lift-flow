@@ -476,6 +476,31 @@ class $ExercisesTable extends Exercises
       'REFERENCES custom_equipments (id) ON DELETE SET NULL',
     ),
   );
+  static const VerificationMeta _takesPlatesMeta = const VerificationMeta(
+    'takesPlates',
+  );
+  @override
+  late final GeneratedColumn<bool> takesPlates = GeneratedColumn<bool>(
+    'takes_plates',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("takes_plates" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<PlateEntry, String> plateEntry =
+      GeneratedColumn<String>(
+        'plate_entry',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: Constant(PlateEntry.total.name),
+      ).withConverter<PlateEntry>($ExercisesTable.$converterplateEntry);
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -491,6 +516,8 @@ class $ExercisesTable extends Exercises
     perDumbbell,
     secondaryMuscles,
     customEquipmentId,
+    takesPlates,
+    plateEntry,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -556,6 +583,15 @@ class $ExercisesTable extends Exercises
         customEquipmentId.isAcceptableOrUnknown(
           data['custom_equipment_id']!,
           _customEquipmentIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('takes_plates')) {
+      context.handle(
+        _takesPlatesMeta,
+        takesPlates.isAcceptableOrUnknown(
+          data['takes_plates']!,
+          _takesPlatesMeta,
         ),
       );
     }
@@ -630,6 +666,16 @@ class $ExercisesTable extends Exercises
         DriftSqlType.int,
         data['${effectivePrefix}custom_equipment_id'],
       ),
+      takesPlates: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}takes_plates'],
+      )!,
+      plateEntry: $ExercisesTable.$converterplateEntry.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}plate_entry'],
+        )!,
+      ),
     );
   }
 
@@ -650,6 +696,8 @@ class $ExercisesTable extends Exercises
       const EnumNameConverter<Equipment>(Equipment.values);
   static TypeConverter<List<MuscleGroup>, String> $convertersecondaryMuscles =
       const MuscleGroupsConverter();
+  static JsonTypeConverter2<PlateEntry, String, String> $converterplateEntry =
+      const EnumNameConverter<PlateEntry>(PlateEntry.values);
 }
 
 class Exercise extends DataClass implements Insertable<Exercise> {
@@ -672,6 +720,11 @@ class Exercise extends DataClass implements Insertable<Exercise> {
 
   /// Set only with [Equipment.other].
   final int? customEquipmentId;
+
+  /// A machine that is loaded with plates. Bars and custom equipment say so
+  /// themselves.
+  final bool takesPlates;
+  final PlateEntry plateEntry;
   const Exercise({
     required this.id,
     required this.name,
@@ -686,6 +739,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     required this.perDumbbell,
     required this.secondaryMuscles,
     this.customEquipmentId,
+    required this.takesPlates,
+    required this.plateEntry,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -727,6 +782,12 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     if (!nullToAbsent || customEquipmentId != null) {
       map['custom_equipment_id'] = Variable<int>(customEquipmentId);
     }
+    map['takes_plates'] = Variable<bool>(takesPlates);
+    {
+      map['plate_entry'] = Variable<String>(
+        $ExercisesTable.$converterplateEntry.toSql(plateEntry),
+      );
+    }
     return map;
   }
 
@@ -749,6 +810,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
       customEquipmentId: customEquipmentId == null && nullToAbsent
           ? const Value.absent()
           : Value(customEquipmentId),
+      takesPlates: Value(takesPlates),
+      plateEntry: Value(plateEntry),
     );
   }
 
@@ -781,6 +844,10 @@ class Exercise extends DataClass implements Insertable<Exercise> {
         json['secondaryMuscles'],
       ),
       customEquipmentId: serializer.fromJson<int?>(json['customEquipmentId']),
+      takesPlates: serializer.fromJson<bool>(json['takesPlates']),
+      plateEntry: $ExercisesTable.$converterplateEntry.fromJson(
+        serializer.fromJson<String>(json['plateEntry']),
+      ),
     );
   }
   @override
@@ -810,6 +877,10 @@ class Exercise extends DataClass implements Insertable<Exercise> {
         secondaryMuscles,
       ),
       'customEquipmentId': serializer.toJson<int?>(customEquipmentId),
+      'takesPlates': serializer.toJson<bool>(takesPlates),
+      'plateEntry': serializer.toJson<String>(
+        $ExercisesTable.$converterplateEntry.toJson(plateEntry),
+      ),
     };
   }
 
@@ -827,6 +898,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     bool? perDumbbell,
     List<MuscleGroup>? secondaryMuscles,
     Value<int?> customEquipmentId = const Value.absent(),
+    bool? takesPlates,
+    PlateEntry? plateEntry,
   }) => Exercise(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -843,6 +916,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     customEquipmentId: customEquipmentId.present
         ? customEquipmentId.value
         : this.customEquipmentId,
+    takesPlates: takesPlates ?? this.takesPlates,
+    plateEntry: plateEntry ?? this.plateEntry,
   );
   Exercise copyWithCompanion(ExercisesCompanion data) {
     return Exercise(
@@ -871,6 +946,12 @@ class Exercise extends DataClass implements Insertable<Exercise> {
       customEquipmentId: data.customEquipmentId.present
           ? data.customEquipmentId.value
           : this.customEquipmentId,
+      takesPlates: data.takesPlates.present
+          ? data.takesPlates.value
+          : this.takesPlates,
+      plateEntry: data.plateEntry.present
+          ? data.plateEntry.value
+          : this.plateEntry,
     );
   }
 
@@ -889,7 +970,9 @@ class Exercise extends DataClass implements Insertable<Exercise> {
           ..write('perSide: $perSide, ')
           ..write('perDumbbell: $perDumbbell, ')
           ..write('secondaryMuscles: $secondaryMuscles, ')
-          ..write('customEquipmentId: $customEquipmentId')
+          ..write('customEquipmentId: $customEquipmentId, ')
+          ..write('takesPlates: $takesPlates, ')
+          ..write('plateEntry: $plateEntry')
           ..write(')'))
         .toString();
   }
@@ -909,6 +992,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     perDumbbell,
     secondaryMuscles,
     customEquipmentId,
+    takesPlates,
+    plateEntry,
   );
   @override
   bool operator ==(Object other) =>
@@ -926,7 +1011,9 @@ class Exercise extends DataClass implements Insertable<Exercise> {
           other.perSide == this.perSide &&
           other.perDumbbell == this.perDumbbell &&
           other.secondaryMuscles == this.secondaryMuscles &&
-          other.customEquipmentId == this.customEquipmentId);
+          other.customEquipmentId == this.customEquipmentId &&
+          other.takesPlates == this.takesPlates &&
+          other.plateEntry == this.plateEntry);
 }
 
 class ExercisesCompanion extends UpdateCompanion<Exercise> {
@@ -943,6 +1030,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
   final Value<bool> perDumbbell;
   final Value<List<MuscleGroup>> secondaryMuscles;
   final Value<int?> customEquipmentId;
+  final Value<bool> takesPlates;
+  final Value<PlateEntry> plateEntry;
   const ExercisesCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
@@ -957,6 +1046,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     this.perDumbbell = const Value.absent(),
     this.secondaryMuscles = const Value.absent(),
     this.customEquipmentId = const Value.absent(),
+    this.takesPlates = const Value.absent(),
+    this.plateEntry = const Value.absent(),
   });
   ExercisesCompanion.insert({
     this.id = const Value.absent(),
@@ -972,6 +1063,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     this.perDumbbell = const Value.absent(),
     this.secondaryMuscles = const Value.absent(),
     this.customEquipmentId = const Value.absent(),
+    this.takesPlates = const Value.absent(),
+    this.plateEntry = const Value.absent(),
   }) : name = Value(name),
        muscleGroup = Value(muscleGroup),
        trackingType = Value(trackingType),
@@ -990,6 +1083,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     Expression<bool>? perDumbbell,
     Expression<String>? secondaryMuscles,
     Expression<int>? customEquipmentId,
+    Expression<bool>? takesPlates,
+    Expression<String>? plateEntry,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1005,6 +1100,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
       if (perDumbbell != null) 'per_dumbbell': perDumbbell,
       if (secondaryMuscles != null) 'secondary_muscles': secondaryMuscles,
       if (customEquipmentId != null) 'custom_equipment_id': customEquipmentId,
+      if (takesPlates != null) 'takes_plates': takesPlates,
+      if (plateEntry != null) 'plate_entry': plateEntry,
     });
   }
 
@@ -1022,6 +1119,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     Value<bool>? perDumbbell,
     Value<List<MuscleGroup>>? secondaryMuscles,
     Value<int?>? customEquipmentId,
+    Value<bool>? takesPlates,
+    Value<PlateEntry>? plateEntry,
   }) {
     return ExercisesCompanion(
       id: id ?? this.id,
@@ -1037,6 +1136,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
       perDumbbell: perDumbbell ?? this.perDumbbell,
       secondaryMuscles: secondaryMuscles ?? this.secondaryMuscles,
       customEquipmentId: customEquipmentId ?? this.customEquipmentId,
+      takesPlates: takesPlates ?? this.takesPlates,
+      plateEntry: plateEntry ?? this.plateEntry,
     );
   }
 
@@ -1094,6 +1195,14 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     if (customEquipmentId.present) {
       map['custom_equipment_id'] = Variable<int>(customEquipmentId.value);
     }
+    if (takesPlates.present) {
+      map['takes_plates'] = Variable<bool>(takesPlates.value);
+    }
+    if (plateEntry.present) {
+      map['plate_entry'] = Variable<String>(
+        $ExercisesTable.$converterplateEntry.toSql(plateEntry.value),
+      );
+    }
     return map;
   }
 
@@ -1112,7 +1221,9 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
           ..write('perSide: $perSide, ')
           ..write('perDumbbell: $perDumbbell, ')
           ..write('secondaryMuscles: $secondaryMuscles, ')
-          ..write('customEquipmentId: $customEquipmentId')
+          ..write('customEquipmentId: $customEquipmentId, ')
+          ..write('takesPlates: $takesPlates, ')
+          ..write('plateEntry: $plateEntry')
           ..write(')'))
         .toString();
   }
@@ -6727,6 +6838,8 @@ typedef $$ExercisesTableCreateCompanionBuilder = ExercisesCompanion Function({
   Value<bool> perDumbbell,
   Value<List<MuscleGroup>> secondaryMuscles,
   Value<int?> customEquipmentId,
+  Value<bool> takesPlates,
+  Value<PlateEntry> plateEntry,
 });
 typedef $$ExercisesTableUpdateCompanionBuilder = ExercisesCompanion Function({
   Value<int> id,
@@ -6742,6 +6855,8 @@ typedef $$ExercisesTableUpdateCompanionBuilder = ExercisesCompanion Function({
   Value<bool> perDumbbell,
   Value<List<MuscleGroup>> secondaryMuscles,
   Value<int?> customEquipmentId,
+  Value<bool> takesPlates,
+  Value<PlateEntry> plateEntry,
 });
 
 final class $$ExercisesTableReferences
@@ -6879,6 +6994,17 @@ class $$ExercisesTableFilterComposer
   ColumnWithTypeConverterFilters<List<MuscleGroup>, List<MuscleGroup>, String>
   get secondaryMuscles => $composableBuilder(
     column: $table.secondaryMuscles,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<bool> get takesPlates => $composableBuilder(
+    column: $table.takesPlates,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<PlateEntry, PlateEntry, String>
+  get plateEntry => $composableBuilder(
+    column: $table.plateEntry,
     builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
@@ -7025,6 +7151,16 @@ class $$ExercisesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get takesPlates => $composableBuilder(
+    column: $table.takesPlates,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get plateEntry => $composableBuilder(
+    column: $table.plateEntry,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CustomEquipmentsTableOrderingComposer get customEquipmentId {
     final $$CustomEquipmentsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -7106,6 +7242,17 @@ class $$ExercisesTableAnnotationComposer
     column: $table.secondaryMuscles,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get takesPlates => $composableBuilder(
+    column: $table.takesPlates,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<PlateEntry, String> get plateEntry =>
+      $composableBuilder(
+        column: $table.plateEntry,
+        builder: (column) => column,
+      );
 
   $$CustomEquipmentsTableAnnotationComposer get customEquipmentId {
     final $$CustomEquipmentsTableAnnotationComposer composer = $composerBuilder(
@@ -7228,6 +7375,8 @@ class $$ExercisesTableTableManager
                 Value<List<MuscleGroup>> secondaryMuscles =
                     const Value.absent(),
                 Value<int?> customEquipmentId = const Value.absent(),
+                Value<bool> takesPlates = const Value.absent(),
+                Value<PlateEntry> plateEntry = const Value.absent(),
               }) => ExercisesCompanion(
                 id: id,
                 name: name,
@@ -7242,6 +7391,8 @@ class $$ExercisesTableTableManager
                 perDumbbell: perDumbbell,
                 secondaryMuscles: secondaryMuscles,
                 customEquipmentId: customEquipmentId,
+                takesPlates: takesPlates,
+                plateEntry: plateEntry,
               ),
           createCompanionCallback:
               ({
@@ -7259,6 +7410,8 @@ class $$ExercisesTableTableManager
                 Value<List<MuscleGroup>> secondaryMuscles =
                     const Value.absent(),
                 Value<int?> customEquipmentId = const Value.absent(),
+                Value<bool> takesPlates = const Value.absent(),
+                Value<PlateEntry> plateEntry = const Value.absent(),
               }) => ExercisesCompanion.insert(
                 id: id,
                 name: name,
@@ -7273,6 +7426,8 @@ class $$ExercisesTableTableManager
                 perDumbbell: perDumbbell,
                 secondaryMuscles: secondaryMuscles,
                 customEquipmentId: customEquipmentId,
+                takesPlates: takesPlates,
+                plateEntry: plateEntry,
               ),
           withReferenceMapper: (p0) => p0
               .map(

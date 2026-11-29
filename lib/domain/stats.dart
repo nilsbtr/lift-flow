@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 
 import '../data/database.dart';
 import '../data/workout_repository.dart';
+import 'equipment.dart';
 import 'records.dart';
 import 'units.dart';
 
@@ -393,7 +394,7 @@ SetFact setFact(Exercise e, Workout w, WorkoutSet s) => SetFact(
   muscleGroup: e.muscleGroup,
   secondaryMuscles: e.secondaryMuscles,
   perSide: e.perSide,
-  perDumbbell: e.perDumbbell,
+  doubleLoad: e.doubleLoad,
 );
 
 /// Working-set facts of an exercise's sessions.

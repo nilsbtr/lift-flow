@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../domain/equipment.dart';
 import '../domain/records.dart';
 import 'database.dart';
 
@@ -71,12 +72,21 @@ class ExerciseRepository {
     bool perDumbbell = false,
     List<MuscleGroup> secondaryMuscles = const [],
     int? customEquipmentId,
+    bool takesPlates = false,
+    PlateEntry plateEntry = PlateEntry.total,
   }) async {
     final n = normalizeName(name);
     if (n.isEmpty || n.length > 60) {
       throw ArgumentError.value(name, 'name');
     }
     if (await _nameTaken(n)) throw DuplicateNameException(n);
+    final plates = _plates(
+      trackingType,
+      equipment,
+      customEquipmentId,
+      takesPlates,
+      plateEntry,
+    );
     return _db
         .into(_t)
         .insertReturning(
@@ -94,13 +104,31 @@ class ExerciseRepository {
             perSide: Value(perSide),
             perDumbbell: Value(perDumbbell),
             secondaryMuscles: Value(_secondary(secondaryMuscles, muscleGroup)),
+            takesPlates: Value(plates.takesPlates),
+            plateEntry: Value(plates.entry),
           ),
         );
   }
 
-  /// Null [equipment] (with [customEquipmentId]), [perSide], [perDumbbell] and
-  /// [secondaryMuscles] keep the stored values. Changing [perSide] or [perDumbbell] recalculates the
-  /// volume of the finished workouts that contain the exercise.
+  /// The plate settings that [type] and [equipment] can have.
+  static ({bool takesPlates, PlateEntry entry}) _plates(
+    TrackingType type,
+    Equipment equipment,
+    int? customId,
+    bool takesPlates,
+    PlateEntry entry,
+  ) {
+    final weights = type == TrackingType.weights;
+    final machine = weights && equipment == Equipment.machine && takesPlates;
+    final own = equipment == Equipment.other && customId != null;
+    final any = weights && (equipment.isBar || machine || own);
+    return (takesPlates: machine, entry: any ? entry : PlateEntry.total);
+  }
+
+  /// Null [equipment] (with [customEquipmentId]), [perSide], [perDumbbell],
+  /// [secondaryMuscles], [takesPlates] and [plateEntry] keep the stored
+  /// values. A change to what volume counts twice recalculates the volume of
+  /// the finished workouts that contain the exercise.
   Future<void> update(
     int id, {
     required String name,
@@ -113,6 +141,8 @@ class ExerciseRepository {
     bool? perDumbbell,
     List<MuscleGroup>? secondaryMuscles,
     int? customEquipmentId,
+    bool? takesPlates,
+    PlateEntry? plateEntry,
   }) async {
     final n = normalizeName(name);
     if (n.isEmpty || n.length > 60) {
@@ -126,6 +156,13 @@ class ExerciseRepository {
       if (type != current.trackingType && await hasLoggedSets(id)) {
         type = current.trackingType;
       }
+      final plates = _plates(
+        type,
+        equipment ?? current.equipment,
+        equipment == null ? current.customEquipmentId : customEquipmentId,
+        takesPlates ?? current.takesPlates,
+        plateEntry ?? current.plateEntry,
+      );
       await (_db.update(_t)..where((e) => e.id.equals(id))).write(
         ExercisesCompanion(
           name: Value(n),
@@ -139,6 +176,8 @@ class ExerciseRepository {
               : Value(equipment == Equipment.other ? customEquipmentId : null),
           perSide: Value.absentIfNull(perSide),
           perDumbbell: Value.absentIfNull(perDumbbell),
+          takesPlates: Value(plates.takesPlates),
+          plateEntry: Value(plates.entry),
           secondaryMuscles: Value(
             _secondary(
               secondaryMuscles ?? current.secondaryMuscles,
@@ -147,8 +186,9 @@ class ExerciseRepository {
           ),
         ),
       );
-      if ((perSide ?? current.perSide) != current.perSide ||
-          (perDumbbell ?? current.perDumbbell) != current.perDumbbell) {
+      final saved = (await getById(id))!;
+      if (saved.perSide != current.perSide ||
+          saved.doubleLoad != current.doubleLoad) {
         await _recomputeVolumes(id);
       }
     });
@@ -190,7 +230,7 @@ class ExerciseRepository {
           reps: set.reps,
           bodyweightKg: workout.bodyweightKg,
           perSide: e.perSide,
-          perDumbbell: e.perDumbbell,
+          doubleLoad: e.doubleLoad,
         );
       }
       await (_db.update(w)..where((x) => x.id.equals(workout.id))).write(

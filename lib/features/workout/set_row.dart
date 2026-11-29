@@ -16,6 +16,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/periodic_builder.dart';
+import 'next_load.dart';
 import 'set_menu_sheet.dart';
 import 'workout_controller.dart';
 
@@ -126,6 +127,7 @@ class SetWidths {
 
 String loadHeader(DraftExercise ex, WeightUnit unit) {
   final u = unit.label.toUpperCase();
+  if (ex.exercise.plateEntry == PlateEntry.oneSide) return '$u / SIDE';
   if (ex.type != TrackingType.bodyweight) return u;
   return switch (ex.mode) {
     LoadMode.none => '',
@@ -276,6 +278,7 @@ class SetRow extends ConsumerStatefulWidget {
     this.effort = EffortMode.off,
     this.records = const {},
     this.bar,
+    this.pictured = false,
   });
 
   final int workoutId;
@@ -289,8 +292,11 @@ class SetRow extends ConsumerStatefulWidget {
   /// Records this set beats.
   final Set<PrKind> records;
 
-  /// The bar of a plate-loaded exercise, to show the plates per side for a weight.
+  /// The bar of a plate-loaded exercise, to show the plates for a weight.
   final BarSetup? bar;
+
+  /// Whether the picture above the sets already shows those plates.
+  final bool pictured;
 
   @override
   ConsumerState<SetRow> createState() => _SetRowState();
@@ -353,12 +359,14 @@ class _SetRowState extends ConsumerState<SetRow> {
     SetField.distance => _distanceFocus,
   };
 
-  /// Plates per side for the entered or hinted weight of a set on a bar.
+  /// Plates for the entered or hinted weight of a set on a bar.
   String? _plates() {
     final bar = widget.bar;
     if (bar == null || widget.index >= widget.exercise.sets.length) return null;
-    final kg = _set.loadKg ?? widget.exercise.hintFor(widget.index).load;
-    return kg == null ? null : fmtPlates(bar.load(kg), widget.unit);
+    final kg = widget.exercise.loadAt(widget.index);
+    return kg == null
+        ? null
+        : '${plateSide(bar)}: ${bar.describe(kg, widget.unit)}';
   }
 
   void _onBlur() {
@@ -480,7 +488,8 @@ class _SetRowState extends ConsumerState<SetRow> {
         editor: _editor,
         exercise: widget.exercise,
         setId: _set.id,
-        plates: _plates(),
+        bar: widget.bar,
+        unit: widget.unit,
       ),
     );
   }
@@ -507,7 +516,7 @@ class _SetRowState extends ConsumerState<SetRow> {
     final label = setLabels(ex.sets.map((s) => s.setType))[widget.index];
     final prev = ex.previousFor(widget.index);
     // While typing in a set on a bar, its plates show under the row.
-    final plates = _typing && !done ? _plates() : null;
+    final plates = _typing && !done && !widget.pictured ? _plates() : null;
 
     final prevText = prev == null
         ? '–'
@@ -840,7 +849,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                   bottom: Space.xs,
                 ),
                 child: Text(
-                  'Per side: $plates',
+                  plates,
                   style: text.caption,
                 ),
               ),

@@ -187,7 +187,10 @@ class _ItemSheetState extends State<_ItemSheet> {
                 ),
                 decoration: InputDecoration(
                   hintText: 'Optional',
-                  suffixText: widget.unit.label,
+                  suffixText:
+                      widget.item.exercise.plateEntry == PlateEntry.oneSide
+                      ? '${widget.unit.label} per side'
+                      : widget.unit.label,
                   errorText: _error,
                   helperText: 'Shown until you have a previous session',
                   helperMaxLines: 2,

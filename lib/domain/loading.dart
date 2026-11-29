@@ -66,19 +66,21 @@ class PlateLoad {
   /// Plates for one side in kg, heaviest first.
   final List<double> perSide;
 
-  /// What the plates can't make up, both sides together. Negative when the
-  /// weight is below the bar.
+  /// What the plates can't make up, in the weight that was asked for (both
+  /// sides together for a total). Negative when that is below the bar.
   final double remainderKg;
 }
 
 /// Plates per side for [totalKg] on a [barKg] bar, taking the heaviest of
-/// [plates] first. Each size can be used any number of times.
+/// [plates] first. Each size can be used any number of times. [sides] is how
+/// many sides share the weight.
 PlateLoad platesFor(
   double totalKg, {
   required double barKg,
   required List<double> plates,
+  int sides = 2,
 }) {
-  var side = (totalKg - barKg) / 2;
+  var side = (totalKg - barKg) / sides;
   if (side < -_eps) return PlateLoad(const [], totalKg - barKg);
   final used = <double>[];
   for (final p in [...plates]..sort((a, b) => b.compareTo(a))) {
@@ -88,27 +90,59 @@ PlateLoad platesFor(
       side -= p;
     }
   }
-  return PlateLoad(used, side < _eps ? 0 : side * 2);
+  return PlateLoad(used, side < _eps ? 0 : side * sides);
 }
 
-/// A bar and the plate sizes to load it with, in kg.
+extension PlateEntryLoad on PlateEntry {
+  /// How many sides are loaded with the entered weight.
+  int get sides => this == PlateEntry.oneSide ? 2 : 1;
+
+  /// The weight of the loaded bar for an entered one, and the other way round.
+  double toTotal(double kg, double barKg) =>
+      this == PlateEntry.total ? kg : barKg + kg * sides;
+  double fromTotal(double kg, double barKg) =>
+      this == PlateEntry.total ? kg : (kg - barKg) / sides;
+}
+
+/// A bar, the plate sizes to load it with in kg, and how its load is entered.
 class BarSetup {
-  const BarSetup(this.barKg, this.plates);
+  const BarSetup(
+    this.barKg,
+    this.plates, {
+    this.entry = PlateEntry.total,
+    this.curved = false,
+  });
 
   /// From `AppSettings.barWeightKg` and `plates`, with the defaults of [unit].
   BarSetup.of(double? barKg, String? plates, WeightUnit unit)
     : barKg = barWeightKg(barKg, unit),
-      plates = parsePlates(plates, unit);
+      plates = parsePlates(plates, unit),
+      entry = PlateEntry.total,
+      curved = false;
 
   final double barKg;
   final List<double> plates;
 
-  PlateLoad load(double totalKg) =>
-      platesFor(totalKg, barKg: barKg, plates: plates);
+  final PlateEntry entry;
+
+  /// Whether the bar is an SZ bar.
+  final bool curved;
+
+  bool get oneEnd => entry == PlateEntry.oneEnd;
+
+  /// The plates for a load entered as [entry] says.
+  PlateLoad load(double kg) => entry == PlateEntry.total
+      ? platesFor(kg, barKg: barKg, plates: plates)
+      : platesFor(kg, barKg: 0, plates: plates, sides: 1);
+
+  /// [load] as text.
+  String describe(double kg, WeightUnit unit) =>
+      fmtPlates(load(kg), unit, hasBar: barKg > 0);
 }
 
-/// "2 × 20 · 5 · 2.5" in [unit], with a note on what can't be loaded.
-String fmtPlates(PlateLoad load, WeightUnit unit) {
+/// "2 × 20 · 5 · 2.5" in [unit], with a note on what can't be loaded. Without
+/// a bar ([hasBar]) there is nothing to call empty.
+String fmtPlates(PlateLoad load, WeightUnit unit, {bool hasBar = true}) {
   if (load.remainderKg < 0) return 'Lighter than the bar';
   final parts = <String>[];
   for (var i = 0; i < load.perSide.length;) {
@@ -121,7 +155,7 @@ String fmtPlates(PlateLoad load, WeightUnit unit) {
     parts.add(n == 1 ? w : '$n $kTimes $w');
     i += n;
   }
-  if (parts.isEmpty) parts.add('Empty bar');
+  if (parts.isEmpty) parts.add(hasBar ? 'Empty bar' : 'No plates');
   if (load.remainderKg > 0) {
     parts.add('${fmtWeight(load.remainderKg, unit)} ${unit.label} left over');
   }
@@ -129,12 +163,18 @@ String fmtPlates(PlateLoad load, WeightUnit unit) {
 }
 
 /// Smallest step a load on [equipment] can go up by, in kg: a pair of the
-/// lightest of [plates] on a bar, otherwise a usual step for [unit].
-double loadStep(Equipment equipment, WeightUnit unit, List<double> plates) {
+/// lightest of [plates] on a bar (one of them where [entry] counts one side),
+/// otherwise a usual step for [unit].
+double loadStep(
+  Equipment equipment,
+  WeightUnit unit,
+  List<double> plates, [
+  PlateEntry entry = PlateEntry.total,
+]) {
   final kg = unit == WeightUnit.kg;
   return switch (equipment) {
     _ when equipment.isBar && plates.isNotEmpty =>
-      2 * plates.reduce(math.min),
+      (entry == PlateEntry.total ? 2 : 1) * plates.reduce(math.min),
     Equipment.kettlebell => unitToKg(kg ? 4 : 5, unit),
     _ => unitToKg(kg ? 2.5 : 5, unit),
   };

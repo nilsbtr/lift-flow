@@ -7,7 +7,7 @@ import '../domain/csv_export.dart';
 import '../domain/muscles.dart';
 import 'database.dart';
 
-const int kBackupVersion = 5;
+const int kBackupVersion = 6;
 const int kMaxBackupBytes = 20 * 1024 * 1024;
 
 class BackupFormatException implements Exception {
@@ -100,6 +100,8 @@ class BackupService {
             'perSide': e.perSide,
             'perDumbbell': e.perDumbbell,
             'secondaryMuscles': [for (final g in e.secondaryMuscles) g.name],
+            'takesPlates': e.takesPlates,
+            'plateEntry': e.plateEntry.name,
           },
       ],
       'folders': [
@@ -455,6 +457,7 @@ ParsedBackup parseBackup(Uint8List bytes) {
   final v2 = version >= 2;
   final v3 = version >= 3;
   final v5 = version >= 5;
+  final v6 = version >= 6;
 
   // Settings
   final s = _map(m['settings'], 'settings');
@@ -569,6 +572,10 @@ ParsedBackup parseBackup(Uint8List bytes) {
         perDumbbell: Value(v3 && _bool(e, 'perDumbbell')),
         secondaryMuscles: Value(
           v3 ? _enumList(MuscleGroup.values, e, 'secondaryMuscles') : const [],
+        ),
+        takesPlates: Value(v6 && _bool(e, 'takesPlates')),
+        plateEntry: Value(
+          v6 ? _enum(PlateEntry.values, e, 'plateEntry') : PlateEntry.total,
         ),
       ),
     );

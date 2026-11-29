@@ -34,6 +34,8 @@ Exercise exercise({
   perSide: false,
   perDumbbell: false,
   secondaryMuscles: const [],
+  takesPlates: false,
+  plateEntry: PlateEntry.total,
 );
 
 WorkoutSet set(
@@ -1012,10 +1014,15 @@ void main() {
       expect(find.textContaining('Per side'), findsNothing);
       await tester.showKeyboard(find.byType(TextField).at(0));
       await tester.pump();
+      expect(find.textContaining('Per side'), findsNothing, reason: 'pictured');
+      await tester.showKeyboard(find.byType(TextField).at(2));
+      await tester.pump();
       expect(find.text('Per side: 20 · 1.25'), findsOneWidget);
-      await tester.enterText(find.byType(TextField).at(0), '100');
+      await tester.enterText(find.byType(TextField).at(2), '100');
       await tester.pump();
       expect(find.text('Per side: 25 · 15'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(2), '');
+      await tester.pump();
 
       await tester.showKeyboard(find.byType(TextField).at(1));
       await tester.testTextInput.receiveAction(TextInputAction.done);

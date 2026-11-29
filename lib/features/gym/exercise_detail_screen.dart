@@ -131,6 +131,8 @@ class ExerciseDetailScreen extends ConsumerWidget {
             exerciseSubtitle(exercise, custom),
             if (exercise.perSide) 'One side at a time',
             if (exercise.perDumbbell) 'Two dumbbells',
+            if (exercise.plateEntry == PlateEntry.oneSide) 'Weight per side',
+            if (exercise.plateEntry == PlateEntry.oneEnd) 'Loaded at one end',
             if (exercise.isArchived) 'Archived',
           ].join(' · '),
           style: t.bodyMedium?.copyWith(color: lift.muted),

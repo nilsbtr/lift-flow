@@ -43,6 +43,8 @@ Exercise exercise({
   perSide: perSide,
   perDumbbell: false,
   secondaryMuscles: const [],
+  takesPlates: false,
+  plateEntry: PlateEntry.total,
 );
 
 WorkoutSet set(
@@ -941,8 +943,8 @@ void main() {
       final backup = BackupService(db);
       final bytes = await backup.export();
       final json = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
-      expect(kBackupVersion, 5);
-      expect(json['version'], 5);
+      expect(kBackupVersion, 6);
+      expect(json['version'], 6);
       expect(
         [
           for (final e in json['exercises']! as List<Object?>)
