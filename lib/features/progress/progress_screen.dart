@@ -250,7 +250,7 @@ class _BalanceCard extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: Space.md),
       child: ChartCard(
         title: 'Muscle balance',
-        trailing: _InfoTip(
+        action: _InfoTip(
           'Aim for $min–$max working sets per muscle each week. Below is '
           'light, above is heavy. Secondary muscles count half a set. '
           'Change the band in Settings.',
@@ -508,7 +508,7 @@ class _LifetimeCard extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: Space.md),
       child: ChartCard(
         title: 'Lifetime',
-        trailing: TextButton(
+        action: TextButton(
           onPressed: () =>
               showAppSheet<void>(context, (_) => _YearSheet(history)),
           child: const Text('Year in review'),
@@ -649,7 +649,7 @@ class _BodyweightCard extends ConsumerWidget {
 
     return ChartCard(
       title: 'Body weight',
-      trailing: TextButton(
+      action: TextButton(
         onPressed: () => _log(context, ref),
         child: const Text('Log'),
       ),
