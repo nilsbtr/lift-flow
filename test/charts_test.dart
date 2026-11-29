@@ -1,3 +1,5 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/domain/stats.dart';
@@ -213,6 +215,61 @@ void main() {
       expect(find.bySemanticsLabel('Chest: 5 sets a week'), findsOneWidget);
     });
   }
+
+  testWidgets('balance bar texts never wrap', (tester) async {
+    final font = FontLoader('NunitoSans');
+    for (final w in ['Medium', 'Bold']) {
+      font.addFont(rootBundle.load('assets/fonts/NunitoSans-$w.ttf'));
+    }
+    await tester.runAsync(font.load);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final width in [320.0, 360.0, 412.0, 800.0]) {
+      for (final scale in [1.0, 1.15, 1.3, 1.5, 2.0]) {
+        for (final bold in [false, true]) {
+          final reason = '$width dp, text $scale, bold $bold';
+          tester.view.physicalSize = Size(width, 2000);
+          await tester.pumpWidget(
+            host(
+              MediaQuery(
+                data: MediaQueryData(
+                  textScaler: TextScaler.linear(scale),
+                  boldText: bold,
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: BalanceBars(
+                    sets: {MuscleGroup.hamstrings: 10.5, MuscleGroup.other: 100.5},
+                  ),
+                ),
+              ),
+            ),
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+          for (final e in find.byType(RichText).evaluate()) {
+            final p = e.renderObject! as RenderParagraph;
+            final text = p.text.toPlainText();
+            final boxes = p.getBoxesForSelection(
+              TextSelection(baseOffset: 0, extentOffset: text.length),
+            );
+            expect(
+              boxes.map((b) => b.top).toSet(),
+              hasLength(1),
+              reason: '"$text" at $reason',
+            );
+          }
+          // Normal text keeps the label beside its bar, even on small phones.
+          if (scale == 1) {
+            expect(
+              tester.getSize(find.text('Chest')).width,
+              lessThan(120),
+              reason: reason,
+            );
+          }
+        }
+      }
+    }
+  });
 
   testWidgets('the calendar label follows the weeks shown', (tester) async {
     Widget calendar() => host(
