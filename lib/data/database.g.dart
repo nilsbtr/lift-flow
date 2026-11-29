@@ -3,6 +3,317 @@
 part of 'database.dart';
 
 // ignore_for_file: type=lint
+class $CustomEquipmentsTable extends CustomEquipments
+    with TableInfo<$CustomEquipmentsTable, CustomEquipment> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomEquipmentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 40,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _barWeightKgMeta = const VerificationMeta(
+    'barWeightKg',
+  );
+  @override
+  late final GeneratedColumn<double> barWeightKg = GeneratedColumn<double>(
+    'bar_weight_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _stepKgMeta = const VerificationMeta('stepKg');
+  @override
+  late final GeneratedColumn<double> stepKg = GeneratedColumn<double>(
+    'step_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, barWeightKg, stepKg];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'custom_equipments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomEquipment> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('bar_weight_kg')) {
+      context.handle(
+        _barWeightKgMeta,
+        barWeightKg.isAcceptableOrUnknown(
+          data['bar_weight_kg']!,
+          _barWeightKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('step_kg')) {
+      context.handle(
+        _stepKgMeta,
+        stepKg.isAcceptableOrUnknown(data['step_kg']!, _stepKgMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CustomEquipment map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomEquipment(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      barWeightKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}bar_weight_kg'],
+      ),
+      stepKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}step_kg'],
+      ),
+    );
+  }
+
+  @override
+  $CustomEquipmentsTable createAlias(String alias) {
+    return $CustomEquipmentsTable(attachedDatabase, alias);
+  }
+}
+
+class CustomEquipment extends DataClass implements Insertable<CustomEquipment> {
+  final int id;
+  final String name;
+
+  /// Weight without plates. Null for equipment that takes no plates.
+  final double? barWeightKg;
+
+  /// Smallest increase without plates. Null uses the usual one.
+  final double? stepKg;
+  const CustomEquipment({
+    required this.id,
+    required this.name,
+    this.barWeightKg,
+    this.stepKg,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || barWeightKg != null) {
+      map['bar_weight_kg'] = Variable<double>(barWeightKg);
+    }
+    if (!nullToAbsent || stepKg != null) {
+      map['step_kg'] = Variable<double>(stepKg);
+    }
+    return map;
+  }
+
+  CustomEquipmentsCompanion toCompanion(bool nullToAbsent) {
+    return CustomEquipmentsCompanion(
+      id: Value(id),
+      name: Value(name),
+      barWeightKg: barWeightKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(barWeightKg),
+      stepKg: stepKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(stepKg),
+    );
+  }
+
+  factory CustomEquipment.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomEquipment(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      barWeightKg: serializer.fromJson<double?>(json['barWeightKg']),
+      stepKg: serializer.fromJson<double?>(json['stepKg']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'barWeightKg': serializer.toJson<double?>(barWeightKg),
+      'stepKg': serializer.toJson<double?>(stepKg),
+    };
+  }
+
+  CustomEquipment copyWith({
+    int? id,
+    String? name,
+    Value<double?> barWeightKg = const Value.absent(),
+    Value<double?> stepKg = const Value.absent(),
+  }) => CustomEquipment(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    barWeightKg: barWeightKg.present ? barWeightKg.value : this.barWeightKg,
+    stepKg: stepKg.present ? stepKg.value : this.stepKg,
+  );
+  CustomEquipment copyWithCompanion(CustomEquipmentsCompanion data) {
+    return CustomEquipment(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      barWeightKg: data.barWeightKg.present
+          ? data.barWeightKg.value
+          : this.barWeightKg,
+      stepKg: data.stepKg.present ? data.stepKg.value : this.stepKg,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomEquipment(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('barWeightKg: $barWeightKg, ')
+          ..write('stepKg: $stepKg')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, barWeightKg, stepKg);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomEquipment &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.barWeightKg == this.barWeightKg &&
+          other.stepKg == this.stepKg);
+}
+
+class CustomEquipmentsCompanion extends UpdateCompanion<CustomEquipment> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<double?> barWeightKg;
+  final Value<double?> stepKg;
+  const CustomEquipmentsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.barWeightKg = const Value.absent(),
+    this.stepKg = const Value.absent(),
+  });
+  CustomEquipmentsCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    this.barWeightKg = const Value.absent(),
+    this.stepKg = const Value.absent(),
+  }) : name = Value(name);
+  static Insertable<CustomEquipment> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<double>? barWeightKg,
+    Expression<double>? stepKg,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (barWeightKg != null) 'bar_weight_kg': barWeightKg,
+      if (stepKg != null) 'step_kg': stepKg,
+    });
+  }
+
+  CustomEquipmentsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<double?>? barWeightKg,
+    Value<double?>? stepKg,
+  }) {
+    return CustomEquipmentsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      barWeightKg: barWeightKg ?? this.barWeightKg,
+      stepKg: stepKg ?? this.stepKg,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (barWeightKg.present) {
+      map['bar_weight_kg'] = Variable<double>(barWeightKg.value);
+    }
+    if (stepKg.present) {
+      map['step_kg'] = Variable<double>(stepKg.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomEquipmentsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('barWeightKg: $barWeightKg, ')
+          ..write('stepKg: $stepKg')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $ExercisesTable extends Exercises
     with TableInfo<$ExercisesTable, Exercise> {
   @override
@@ -151,6 +462,20 @@ class $ExercisesTable extends Exercises
       ).withConverter<List<MuscleGroup>>(
         $ExercisesTable.$convertersecondaryMuscles,
       );
+  static const VerificationMeta _customEquipmentIdMeta = const VerificationMeta(
+    'customEquipmentId',
+  );
+  @override
+  late final GeneratedColumn<int> customEquipmentId = GeneratedColumn<int>(
+    'custom_equipment_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES custom_equipments (id) ON DELETE SET NULL',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -165,6 +490,7 @@ class $ExercisesTable extends Exercises
     perSide,
     perDumbbell,
     secondaryMuscles,
+    customEquipmentId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -221,6 +547,15 @@ class $ExercisesTable extends Exercises
         perDumbbell.isAcceptableOrUnknown(
           data['per_dumbbell']!,
           _perDumbbellMeta,
+        ),
+      );
+    }
+    if (data.containsKey('custom_equipment_id')) {
+      context.handle(
+        _customEquipmentIdMeta,
+        customEquipmentId.isAcceptableOrUnknown(
+          data['custom_equipment_id']!,
+          _customEquipmentIdMeta,
         ),
       );
     }
@@ -291,6 +626,10 @@ class $ExercisesTable extends Exercises
           data['${effectivePrefix}secondary_muscles'],
         )!,
       ),
+      customEquipmentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}custom_equipment_id'],
+      ),
     );
   }
 
@@ -330,6 +669,9 @@ class Exercise extends DataClass implements Insertable<Exercise> {
   /// The load is entered for one dumbbell, so volume counts it twice.
   final bool perDumbbell;
   final List<MuscleGroup> secondaryMuscles;
+
+  /// Set only with [Equipment.other].
+  final int? customEquipmentId;
   const Exercise({
     required this.id,
     required this.name,
@@ -343,6 +685,7 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     required this.perSide,
     required this.perDumbbell,
     required this.secondaryMuscles,
+    this.customEquipmentId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -381,6 +724,9 @@ class Exercise extends DataClass implements Insertable<Exercise> {
         $ExercisesTable.$convertersecondaryMuscles.toSql(secondaryMuscles),
       );
     }
+    if (!nullToAbsent || customEquipmentId != null) {
+      map['custom_equipment_id'] = Variable<int>(customEquipmentId);
+    }
     return map;
   }
 
@@ -400,6 +746,9 @@ class Exercise extends DataClass implements Insertable<Exercise> {
       perSide: Value(perSide),
       perDumbbell: Value(perDumbbell),
       secondaryMuscles: Value(secondaryMuscles),
+      customEquipmentId: customEquipmentId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customEquipmentId),
     );
   }
 
@@ -431,6 +780,7 @@ class Exercise extends DataClass implements Insertable<Exercise> {
       secondaryMuscles: serializer.fromJson<List<MuscleGroup>>(
         json['secondaryMuscles'],
       ),
+      customEquipmentId: serializer.fromJson<int?>(json['customEquipmentId']),
     );
   }
   @override
@@ -459,6 +809,7 @@ class Exercise extends DataClass implements Insertable<Exercise> {
       'secondaryMuscles': serializer.toJson<List<MuscleGroup>>(
         secondaryMuscles,
       ),
+      'customEquipmentId': serializer.toJson<int?>(customEquipmentId),
     };
   }
 
@@ -475,6 +826,7 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     bool? perSide,
     bool? perDumbbell,
     List<MuscleGroup>? secondaryMuscles,
+    Value<int?> customEquipmentId = const Value.absent(),
   }) => Exercise(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -488,6 +840,9 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     perSide: perSide ?? this.perSide,
     perDumbbell: perDumbbell ?? this.perDumbbell,
     secondaryMuscles: secondaryMuscles ?? this.secondaryMuscles,
+    customEquipmentId: customEquipmentId.present
+        ? customEquipmentId.value
+        : this.customEquipmentId,
   );
   Exercise copyWithCompanion(ExercisesCompanion data) {
     return Exercise(
@@ -513,6 +868,9 @@ class Exercise extends DataClass implements Insertable<Exercise> {
       secondaryMuscles: data.secondaryMuscles.present
           ? data.secondaryMuscles.value
           : this.secondaryMuscles,
+      customEquipmentId: data.customEquipmentId.present
+          ? data.customEquipmentId.value
+          : this.customEquipmentId,
     );
   }
 
@@ -530,7 +888,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
           ..write('equipment: $equipment, ')
           ..write('perSide: $perSide, ')
           ..write('perDumbbell: $perDumbbell, ')
-          ..write('secondaryMuscles: $secondaryMuscles')
+          ..write('secondaryMuscles: $secondaryMuscles, ')
+          ..write('customEquipmentId: $customEquipmentId')
           ..write(')'))
         .toString();
   }
@@ -549,6 +908,7 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     perSide,
     perDumbbell,
     secondaryMuscles,
+    customEquipmentId,
   );
   @override
   bool operator ==(Object other) =>
@@ -565,7 +925,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
           other.equipment == this.equipment &&
           other.perSide == this.perSide &&
           other.perDumbbell == this.perDumbbell &&
-          other.secondaryMuscles == this.secondaryMuscles);
+          other.secondaryMuscles == this.secondaryMuscles &&
+          other.customEquipmentId == this.customEquipmentId);
 }
 
 class ExercisesCompanion extends UpdateCompanion<Exercise> {
@@ -581,6 +942,7 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
   final Value<bool> perSide;
   final Value<bool> perDumbbell;
   final Value<List<MuscleGroup>> secondaryMuscles;
+  final Value<int?> customEquipmentId;
   const ExercisesCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
@@ -594,6 +956,7 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     this.perSide = const Value.absent(),
     this.perDumbbell = const Value.absent(),
     this.secondaryMuscles = const Value.absent(),
+    this.customEquipmentId = const Value.absent(),
   });
   ExercisesCompanion.insert({
     this.id = const Value.absent(),
@@ -608,6 +971,7 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     this.perSide = const Value.absent(),
     this.perDumbbell = const Value.absent(),
     this.secondaryMuscles = const Value.absent(),
+    this.customEquipmentId = const Value.absent(),
   }) : name = Value(name),
        muscleGroup = Value(muscleGroup),
        trackingType = Value(trackingType),
@@ -625,6 +989,7 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     Expression<bool>? perSide,
     Expression<bool>? perDumbbell,
     Expression<String>? secondaryMuscles,
+    Expression<int>? customEquipmentId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -639,6 +1004,7 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
       if (perSide != null) 'per_side': perSide,
       if (perDumbbell != null) 'per_dumbbell': perDumbbell,
       if (secondaryMuscles != null) 'secondary_muscles': secondaryMuscles,
+      if (customEquipmentId != null) 'custom_equipment_id': customEquipmentId,
     });
   }
 
@@ -655,6 +1021,7 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     Value<bool>? perSide,
     Value<bool>? perDumbbell,
     Value<List<MuscleGroup>>? secondaryMuscles,
+    Value<int?>? customEquipmentId,
   }) {
     return ExercisesCompanion(
       id: id ?? this.id,
@@ -669,6 +1036,7 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
       perSide: perSide ?? this.perSide,
       perDumbbell: perDumbbell ?? this.perDumbbell,
       secondaryMuscles: secondaryMuscles ?? this.secondaryMuscles,
+      customEquipmentId: customEquipmentId ?? this.customEquipmentId,
     );
   }
 
@@ -723,6 +1091,9 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
         ),
       );
     }
+    if (customEquipmentId.present) {
+      map['custom_equipment_id'] = Variable<int>(customEquipmentId.value);
+    }
     return map;
   }
 
@@ -740,7 +1111,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
           ..write('equipment: $equipment, ')
           ..write('perSide: $perSide, ')
           ..write('perDumbbell: $perDumbbell, ')
-          ..write('secondaryMuscles: $secondaryMuscles')
+          ..write('secondaryMuscles: $secondaryMuscles, ')
+          ..write('customEquipmentId: $customEquipmentId')
           ..write(')'))
         .toString();
   }
@@ -4291,6 +4663,17 @@ class $AppSettingsTable extends AppSettings
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _szBarWeightKgMeta = const VerificationMeta(
+    'szBarWeightKg',
+  );
+  @override
+  late final GeneratedColumn<double> szBarWeightKg = GeneratedColumn<double>(
+    'sz_bar_weight_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4318,6 +4701,7 @@ class $AppSettingsTable extends AppSettings
     reminderDays,
     reminderMinutes,
     setMenuHintSeen,
+    szBarWeightKg,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4499,6 +4883,15 @@ class $AppSettingsTable extends AppSettings
         ),
       );
     }
+    if (data.containsKey('sz_bar_weight_kg')) {
+      context.handle(
+        _szBarWeightKgMeta,
+        szBarWeightKg.isAcceptableOrUnknown(
+          data['sz_bar_weight_kg']!,
+          _szBarWeightKgMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4614,6 +5007,10 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.bool,
         data['${effectivePrefix}set_menu_hint_seen'],
       )!,
+      szBarWeightKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}sz_bar_weight_kg'],
+      ),
     );
   }
 
@@ -4670,6 +5067,9 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
   /// Minutes after midnight.
   final int reminderMinutes;
   final bool setMenuHintSeen;
+
+  /// Null uses the default SZ bar for the current unit.
+  final double? szBarWeightKg;
   const UserSettings({
     required this.id,
     required this.weightUnit,
@@ -4696,6 +5096,7 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
     required this.reminderDays,
     required this.reminderMinutes,
     required this.setMenuHintSeen,
+    this.szBarWeightKg,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4749,6 +5150,9 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
     map['reminder_days'] = Variable<int>(reminderDays);
     map['reminder_minutes'] = Variable<int>(reminderMinutes);
     map['set_menu_hint_seen'] = Variable<bool>(setMenuHintSeen);
+    if (!nullToAbsent || szBarWeightKg != null) {
+      map['sz_bar_weight_kg'] = Variable<double>(szBarWeightKg);
+    }
     return map;
   }
 
@@ -4791,6 +5195,9 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
       reminderDays: Value(reminderDays),
       reminderMinutes: Value(reminderMinutes),
       setMenuHintSeen: Value(setMenuHintSeen),
+      szBarWeightKg: szBarWeightKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(szBarWeightKg),
     );
   }
 
@@ -4833,6 +5240,7 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
       reminderDays: serializer.fromJson<int>(json['reminderDays']),
       reminderMinutes: serializer.fromJson<int>(json['reminderMinutes']),
       setMenuHintSeen: serializer.fromJson<bool>(json['setMenuHintSeen']),
+      szBarWeightKg: serializer.fromJson<double?>(json['szBarWeightKg']),
     );
   }
   @override
@@ -4870,6 +5278,7 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
       'reminderDays': serializer.toJson<int>(reminderDays),
       'reminderMinutes': serializer.toJson<int>(reminderMinutes),
       'setMenuHintSeen': serializer.toJson<bool>(setMenuHintSeen),
+      'szBarWeightKg': serializer.toJson<double?>(szBarWeightKg),
     };
   }
 
@@ -4899,6 +5308,7 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
     int? reminderDays,
     int? reminderMinutes,
     bool? setMenuHintSeen,
+    Value<double?> szBarWeightKg = const Value.absent(),
   }) => UserSettings(
     id: id ?? this.id,
     weightUnit: weightUnit ?? this.weightUnit,
@@ -4927,6 +5337,9 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
     reminderDays: reminderDays ?? this.reminderDays,
     reminderMinutes: reminderMinutes ?? this.reminderMinutes,
     setMenuHintSeen: setMenuHintSeen ?? this.setMenuHintSeen,
+    szBarWeightKg: szBarWeightKg.present
+        ? szBarWeightKg.value
+        : this.szBarWeightKg,
   );
   UserSettings copyWithCompanion(AppSettingsCompanion data) {
     return UserSettings(
@@ -4993,6 +5406,9 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
       setMenuHintSeen: data.setMenuHintSeen.present
           ? data.setMenuHintSeen.value
           : this.setMenuHintSeen,
+      szBarWeightKg: data.szBarWeightKg.present
+          ? data.szBarWeightKg.value
+          : this.szBarWeightKg,
     );
   }
 
@@ -5023,7 +5439,8 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
           ..write('dynamicColor: $dynamicColor, ')
           ..write('reminderDays: $reminderDays, ')
           ..write('reminderMinutes: $reminderMinutes, ')
-          ..write('setMenuHintSeen: $setMenuHintSeen')
+          ..write('setMenuHintSeen: $setMenuHintSeen, ')
+          ..write('szBarWeightKg: $szBarWeightKg')
           ..write(')'))
         .toString();
   }
@@ -5055,6 +5472,7 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
     reminderDays,
     reminderMinutes,
     setMenuHintSeen,
+    szBarWeightKg,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -5084,7 +5502,8 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
           other.dynamicColor == this.dynamicColor &&
           other.reminderDays == this.reminderDays &&
           other.reminderMinutes == this.reminderMinutes &&
-          other.setMenuHintSeen == this.setMenuHintSeen);
+          other.setMenuHintSeen == this.setMenuHintSeen &&
+          other.szBarWeightKg == this.szBarWeightKg);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
@@ -5113,6 +5532,7 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
   final Value<int> reminderDays;
   final Value<int> reminderMinutes;
   final Value<bool> setMenuHintSeen;
+  final Value<double?> szBarWeightKg;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
     this.weightUnit = const Value.absent(),
@@ -5139,6 +5559,7 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
     this.reminderDays = const Value.absent(),
     this.reminderMinutes = const Value.absent(),
     this.setMenuHintSeen = const Value.absent(),
+    this.szBarWeightKg = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     this.id = const Value.absent(),
@@ -5166,6 +5587,7 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
     this.reminderDays = const Value.absent(),
     this.reminderMinutes = const Value.absent(),
     this.setMenuHintSeen = const Value.absent(),
+    this.szBarWeightKg = const Value.absent(),
   });
   static Insertable<UserSettings> custom({
     Expression<int>? id,
@@ -5193,6 +5615,7 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
     Expression<int>? reminderDays,
     Expression<int>? reminderMinutes,
     Expression<bool>? setMenuHintSeen,
+    Expression<double>? szBarWeightKg,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -5222,6 +5645,7 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
       if (reminderDays != null) 'reminder_days': reminderDays,
       if (reminderMinutes != null) 'reminder_minutes': reminderMinutes,
       if (setMenuHintSeen != null) 'set_menu_hint_seen': setMenuHintSeen,
+      if (szBarWeightKg != null) 'sz_bar_weight_kg': szBarWeightKg,
     });
   }
 
@@ -5251,6 +5675,7 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
     Value<int>? reminderDays,
     Value<int>? reminderMinutes,
     Value<bool>? setMenuHintSeen,
+    Value<double?>? szBarWeightKg,
   }) {
     return AppSettingsCompanion(
       id: id ?? this.id,
@@ -5278,6 +5703,7 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
       reminderDays: reminderDays ?? this.reminderDays,
       reminderMinutes: reminderMinutes ?? this.reminderMinutes,
       setMenuHintSeen: setMenuHintSeen ?? this.setMenuHintSeen,
+      szBarWeightKg: szBarWeightKg ?? this.szBarWeightKg,
     );
   }
 
@@ -5365,6 +5791,9 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
     if (setMenuHintSeen.present) {
       map['set_menu_hint_seen'] = Variable<bool>(setMenuHintSeen.value);
     }
+    if (szBarWeightKg.present) {
+      map['sz_bar_weight_kg'] = Variable<double>(szBarWeightKg.value);
+    }
     return map;
   }
 
@@ -5395,7 +5824,8 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
           ..write('dynamicColor: $dynamicColor, ')
           ..write('reminderDays: $reminderDays, ')
           ..write('reminderMinutes: $reminderMinutes, ')
-          ..write('setMenuHintSeen: $setMenuHintSeen')
+          ..write('setMenuHintSeen: $setMenuHintSeen, ')
+          ..write('szBarWeightKg: $szBarWeightKg')
           ..write(')'))
         .toString();
   }
@@ -5861,6 +6291,9 @@ class BodyweightEntriesCompanion extends UpdateCompanion<BodyweightEntry> {
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
+  late final $CustomEquipmentsTable customEquipments = $CustomEquipmentsTable(
+    this,
+  );
   late final $ExercisesTable exercises = $ExercisesTable(this);
   late final $TemplateFoldersTable templateFolders = $TemplateFoldersTable(
     this,
@@ -5924,6 +6357,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
+    customEquipments,
     exercises,
     templateFolders,
     workoutTemplates,
@@ -5947,6 +6381,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'custom_equipments',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('exercises', kind: UpdateKind.update)],
+    ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'template_folders',
@@ -5985,6 +6426,293 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   ]);
 }
 
+typedef $$CustomEquipmentsTableCreateCompanionBuilder =
+    CustomEquipmentsCompanion Function({
+      Value<int> id,
+      required String name,
+      Value<double?> barWeightKg,
+      Value<double?> stepKg,
+    });
+typedef $$CustomEquipmentsTableUpdateCompanionBuilder =
+    CustomEquipmentsCompanion Function({
+      Value<int> id,
+      Value<String> name,
+      Value<double?> barWeightKg,
+      Value<double?> stepKg,
+    });
+
+final class $$CustomEquipmentsTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $CustomEquipmentsTable, CustomEquipment> {
+  $$CustomEquipmentsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<$ExercisesTable, List<Exercise>>
+  _exercisesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.exercises,
+    aliasName: 'custom_equipments__id__exercises__custom_equipment_id',
+  );
+
+  $$ExercisesTableProcessedTableManager get exercisesRefs {
+    final manager = $$ExercisesTableTableManager(
+      $_db,
+      $_db.exercises,
+    ).filter((f) => f.customEquipmentId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_exercisesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$CustomEquipmentsTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomEquipmentsTable> {
+  $$CustomEquipmentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get barWeightKg => $composableBuilder(
+    column: $table.barWeightKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get stepKg => $composableBuilder(
+    column: $table.stepKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> exercisesRefs(
+    Expression<bool> Function($$ExercisesTableFilterComposer f) f,
+  ) {
+    final $$ExercisesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.exercises,
+      getReferencedColumn: (t) => t.customEquipmentId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExercisesTableFilterComposer(
+            $db: $db,
+            $table: $db.exercises,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$CustomEquipmentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomEquipmentsTable> {
+  $$CustomEquipmentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get barWeightKg => $composableBuilder(
+    column: $table.barWeightKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get stepKg => $composableBuilder(
+    column: $table.stepKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CustomEquipmentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomEquipmentsTable> {
+  $$CustomEquipmentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<double> get barWeightKg => $composableBuilder(
+    column: $table.barWeightKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get stepKg =>
+      $composableBuilder(column: $table.stepKg, builder: (column) => column);
+
+  Expression<T> exercisesRefs<T extends Object>(
+    Expression<T> Function($$ExercisesTableAnnotationComposer a) f,
+  ) {
+    final $$ExercisesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.exercises,
+      getReferencedColumn: (t) => t.customEquipmentId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExercisesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.exercises,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$CustomEquipmentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomEquipmentsTable,
+          CustomEquipment,
+          $$CustomEquipmentsTableFilterComposer,
+          $$CustomEquipmentsTableOrderingComposer,
+          $$CustomEquipmentsTableAnnotationComposer,
+          $$CustomEquipmentsTableCreateCompanionBuilder,
+          $$CustomEquipmentsTableUpdateCompanionBuilder,
+          (CustomEquipment, $$CustomEquipmentsTableReferences),
+          CustomEquipment,
+          PrefetchHooks Function({bool exercisesRefs})
+        > {
+  $$CustomEquipmentsTableTableManager(
+    _$AppDatabase db,
+    $CustomEquipmentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomEquipmentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CustomEquipmentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CustomEquipmentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<double?> barWeightKg = const Value.absent(),
+                Value<double?> stepKg = const Value.absent(),
+              }) => CustomEquipmentsCompanion(
+                id: id,
+                name: name,
+                barWeightKg: barWeightKg,
+                stepKg: stepKg,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                Value<double?> barWeightKg = const Value.absent(),
+                Value<double?> stepKg = const Value.absent(),
+              }) => CustomEquipmentsCompanion.insert(
+                id: id,
+                name: name,
+                barWeightKg: barWeightKg,
+                stepKg: stepKg,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CustomEquipmentsTable, CustomEquipment>(table),
+                  $$CustomEquipmentsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({exercisesRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (exercisesRefs) db.exercises],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (exercisesRefs)
+                    await $_getPrefetchedData<
+                      CustomEquipment,
+                      $CustomEquipmentsTable,
+                      Exercise
+                    >(
+                      currentTable: table,
+                      referencedTable: $$CustomEquipmentsTableReferences
+                          ._exercisesRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$CustomEquipmentsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).exercisesRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where(
+                            (e) => e.customEquipmentId == item.id,
+                          ),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CustomEquipmentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomEquipmentsTable,
+      CustomEquipment,
+      $$CustomEquipmentsTableFilterComposer,
+      $$CustomEquipmentsTableOrderingComposer,
+      $$CustomEquipmentsTableAnnotationComposer,
+      $$CustomEquipmentsTableCreateCompanionBuilder,
+      $$CustomEquipmentsTableUpdateCompanionBuilder,
+      (CustomEquipment, $$CustomEquipmentsTableReferences),
+      CustomEquipment,
+      PrefetchHooks Function({bool exercisesRefs})
+    >;
 typedef $$ExercisesTableCreateCompanionBuilder = ExercisesCompanion Function({
   Value<int> id,
   required String name,
@@ -5998,6 +6726,7 @@ typedef $$ExercisesTableCreateCompanionBuilder = ExercisesCompanion Function({
   Value<bool> perSide,
   Value<bool> perDumbbell,
   Value<List<MuscleGroup>> secondaryMuscles,
+  Value<int?> customEquipmentId,
 });
 typedef $$ExercisesTableUpdateCompanionBuilder = ExercisesCompanion Function({
   Value<int> id,
@@ -6012,11 +6741,30 @@ typedef $$ExercisesTableUpdateCompanionBuilder = ExercisesCompanion Function({
   Value<bool> perSide,
   Value<bool> perDumbbell,
   Value<List<MuscleGroup>> secondaryMuscles,
+  Value<int?> customEquipmentId,
 });
 
 final class $$ExercisesTableReferences
     extends BaseReferences<_$AppDatabase, $ExercisesTable, Exercise> {
   $$ExercisesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $CustomEquipmentsTable _customEquipmentIdTable(_$AppDatabase db) => db
+      .customEquipments
+      .createAlias('exercises__custom_equipment_id__custom_equipments__id');
+
+  $$CustomEquipmentsTableProcessedTableManager? get customEquipmentId {
+    final $_column = $_itemColumn<int>('custom_equipment_id');
+    if ($_column == null) return null;
+    final manager = $$CustomEquipmentsTableTableManager(
+      $_db,
+      $_db.customEquipments,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_customEquipmentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
 
   static MultiTypedResultKey<$TemplateExercisesTable, List<TemplateExercise>>
   _templateExercisesRefsTable(_$AppDatabase db) =>
@@ -6133,6 +6881,29 @@ class $$ExercisesTableFilterComposer
     column: $table.secondaryMuscles,
     builder: (column) => ColumnWithTypeConverterFilters(column),
   );
+
+  $$CustomEquipmentsTableFilterComposer get customEquipmentId {
+    final $$CustomEquipmentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customEquipmentId,
+      referencedTable: $db.customEquipments,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomEquipmentsTableFilterComposer(
+            $db: $db,
+            $table: $db.customEquipments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 
   Expression<bool> templateExercisesRefs(
     Expression<bool> Function($$TemplateExercisesTableFilterComposer f) f,
@@ -6253,6 +7024,29 @@ class $$ExercisesTableOrderingComposer
     column: $table.secondaryMuscles,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$CustomEquipmentsTableOrderingComposer get customEquipmentId {
+    final $$CustomEquipmentsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customEquipmentId,
+      referencedTable: $db.customEquipments,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomEquipmentsTableOrderingComposer(
+            $db: $db,
+            $table: $db.customEquipments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$ExercisesTableAnnotationComposer
@@ -6312,6 +7106,29 @@ class $$ExercisesTableAnnotationComposer
     column: $table.secondaryMuscles,
     builder: (column) => column,
   );
+
+  $$CustomEquipmentsTableAnnotationComposer get customEquipmentId {
+    final $$CustomEquipmentsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customEquipmentId,
+      referencedTable: $db.customEquipments,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomEquipmentsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customEquipments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 
   Expression<T> templateExercisesRefs<T extends Object>(
     Expression<T> Function($$TemplateExercisesTableAnnotationComposer a) f,
@@ -6379,6 +7196,7 @@ class $$ExercisesTableTableManager
           (Exercise, $$ExercisesTableReferences),
           Exercise,
           PrefetchHooks Function({
+            bool customEquipmentId,
             bool templateExercisesRefs,
             bool workoutExercisesRefs,
           })
@@ -6409,6 +7227,7 @@ class $$ExercisesTableTableManager
                 Value<bool> perDumbbell = const Value.absent(),
                 Value<List<MuscleGroup>> secondaryMuscles =
                     const Value.absent(),
+                Value<int?> customEquipmentId = const Value.absent(),
               }) => ExercisesCompanion(
                 id: id,
                 name: name,
@@ -6422,6 +7241,7 @@ class $$ExercisesTableTableManager
                 perSide: perSide,
                 perDumbbell: perDumbbell,
                 secondaryMuscles: secondaryMuscles,
+                customEquipmentId: customEquipmentId,
               ),
           createCompanionCallback:
               ({
@@ -6438,6 +7258,7 @@ class $$ExercisesTableTableManager
                 Value<bool> perDumbbell = const Value.absent(),
                 Value<List<MuscleGroup>> secondaryMuscles =
                     const Value.absent(),
+                Value<int?> customEquipmentId = const Value.absent(),
               }) => ExercisesCompanion.insert(
                 id: id,
                 name: name,
@@ -6451,6 +7272,7 @@ class $$ExercisesTableTableManager
                 perSide: perSide,
                 perDumbbell: perDumbbell,
                 secondaryMuscles: secondaryMuscles,
+                customEquipmentId: customEquipmentId,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -6461,14 +7283,47 @@ class $$ExercisesTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({templateExercisesRefs = false, workoutExercisesRefs = false}) {
+              ({
+                customEquipmentId = false,
+                templateExercisesRefs = false,
+                workoutExercisesRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (templateExercisesRefs) db.templateExercises,
                     if (workoutExercisesRefs) db.workoutExercises,
                   ],
-                  addJoins: null,
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (customEquipmentId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.customEquipmentId,
+                            referencedTable: $$ExercisesTableReferences
+                                ._customEquipmentIdTable(db),
+                            referencedColumn: $$ExercisesTableReferences
+                                ._customEquipmentIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (templateExercisesRefs)
@@ -6534,6 +7389,7 @@ typedef $$ExercisesTableProcessedTableManager =
       (Exercise, $$ExercisesTableReferences),
       Exercise,
       PrefetchHooks Function({
+        bool customEquipmentId,
         bool templateExercisesRefs,
         bool workoutExercisesRefs,
       })
@@ -9427,6 +10283,7 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
       Value<int> reminderDays,
       Value<int> reminderMinutes,
       Value<bool> setMenuHintSeen,
+      Value<double?> szBarWeightKg,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
@@ -9455,6 +10312,7 @@ typedef $$AppSettingsTableUpdateCompanionBuilder =
       Value<int> reminderDays,
       Value<int> reminderMinutes,
       Value<bool> setMenuHintSeen,
+      Value<double?> szBarWeightKg,
     });
 
 class $$AppSettingsTableFilterComposer
@@ -9593,6 +10451,11 @@ class $$AppSettingsTableFilterComposer
     column: $table.setMenuHintSeen,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnFilters<double> get szBarWeightKg => $composableBuilder(
+    column: $table.szBarWeightKg,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
 class $$AppSettingsTableOrderingComposer
@@ -9728,6 +10591,11 @@ class $$AppSettingsTableOrderingComposer
     column: $table.setMenuHintSeen,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<double> get szBarWeightKg => $composableBuilder(
+    column: $table.szBarWeightKg,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AppSettingsTableAnnotationComposer
@@ -9853,6 +10721,11 @@ class $$AppSettingsTableAnnotationComposer
     column: $table.setMenuHintSeen,
     builder: (column) => column,
   );
+
+  GeneratedColumn<double> get szBarWeightKg => $composableBuilder(
+    column: $table.szBarWeightKg,
+    builder: (column) => column,
+  );
 }
 
 class $$AppSettingsTableTableManager
@@ -9911,6 +10784,7 @@ class $$AppSettingsTableTableManager
                 Value<int> reminderDays = const Value.absent(),
                 Value<int> reminderMinutes = const Value.absent(),
                 Value<bool> setMenuHintSeen = const Value.absent(),
+                Value<double?> szBarWeightKg = const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
                 weightUnit: weightUnit,
@@ -9937,6 +10811,7 @@ class $$AppSettingsTableTableManager
                 reminderDays: reminderDays,
                 reminderMinutes: reminderMinutes,
                 setMenuHintSeen: setMenuHintSeen,
+                szBarWeightKg: szBarWeightKg,
               ),
           createCompanionCallback:
               ({
@@ -9965,6 +10840,7 @@ class $$AppSettingsTableTableManager
                 Value<int> reminderDays = const Value.absent(),
                 Value<int> reminderMinutes = const Value.absent(),
                 Value<bool> setMenuHintSeen = const Value.absent(),
+                Value<double?> szBarWeightKg = const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 id: id,
                 weightUnit: weightUnit,
@@ -9991,6 +10867,7 @@ class $$AppSettingsTableTableManager
                 reminderDays: reminderDays,
                 reminderMinutes: reminderMinutes,
                 setMenuHintSeen: setMenuHintSeen,
+                szBarWeightKg: szBarWeightKg,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -10351,6 +11228,8 @@ typedef $$BodyweightEntriesTableProcessedTableManager =
 class $AppDatabaseManager {
   final _$AppDatabase _db;
   $AppDatabaseManager(this._db);
+  $$CustomEquipmentsTableTableManager get customEquipments =>
+      $$CustomEquipmentsTableTableManager(_db, _db.customEquipments);
   $$ExercisesTableTableManager get exercises =>
       $$ExercisesTableTableManager(_db, _db.exercises);
   $$TemplateFoldersTableTableManager get templateFolders =>

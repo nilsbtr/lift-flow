@@ -72,6 +72,7 @@ class ExerciseDetailScreen extends ConsumerWidget {
     final effort = ref.watch(settingsProvider.select((s) => s.effortMode));
     final t = Theme.of(context).textTheme;
     final lift = LiftColors.of(context);
+    final custom = ref.watch(customEquipmentProvider);
 
     if (exercise == null) {
       return Scaffold(appBar: AppBar());
@@ -162,9 +163,9 @@ class ExerciseDetailScreen extends ConsumerWidget {
             child: Text(
               [
                 exercise.muscleGroup.label,
-                exerciseSubtitle(exercise),
-                if (exercise.perSide) 'Per side',
-                if (exercise.perDumbbell) 'Per dumbbell',
+                exerciseSubtitle(exercise, custom),
+                if (exercise.perSide) 'One side at a time',
+                if (exercise.perDumbbell) 'Two dumbbells',
                 if (exercise.isArchived) 'Archived',
               ].join(' · '),
               style: t.bodyMedium?.copyWith(color: lift.muted),

@@ -70,6 +70,7 @@ class ExerciseRepository {
     bool perSide = false,
     bool perDumbbell = false,
     List<MuscleGroup> secondaryMuscles = const [],
+    int? customEquipmentId,
   }) async {
     final n = normalizeName(name);
     if (n.isEmpty || n.length > 60) {
@@ -87,6 +88,9 @@ class ExerciseRepository {
             notes: Value(_cleanNotes(notes)),
             createdAt: DateTime.now(),
             equipment: Value(equipment),
+            customEquipmentId: Value(
+              equipment == Equipment.other ? customEquipmentId : null,
+            ),
             perSide: Value(perSide),
             perDumbbell: Value(perDumbbell),
             secondaryMuscles: Value(_secondary(secondaryMuscles, muscleGroup)),
@@ -94,8 +98,8 @@ class ExerciseRepository {
         );
   }
 
-  /// Null [equipment], [perSide], [perDumbbell] and [secondaryMuscles] keep
-  /// the stored values. Changing [perSide] or [perDumbbell] recalculates the
+  /// Null [equipment] (with [customEquipmentId]), [perSide], [perDumbbell] and
+  /// [secondaryMuscles] keep the stored values. Changing [perSide] or [perDumbbell] recalculates the
   /// volume of the finished workouts that contain the exercise.
   Future<void> update(
     int id, {
@@ -108,6 +112,7 @@ class ExerciseRepository {
     bool? perSide,
     bool? perDumbbell,
     List<MuscleGroup>? secondaryMuscles,
+    int? customEquipmentId,
   }) async {
     final n = normalizeName(name);
     if (n.isEmpty || n.length > 60) {
@@ -129,6 +134,9 @@ class ExerciseRepository {
           loadMode: Value(loadMode.forType(type)),
           notes: Value(_cleanNotes(notes)),
           equipment: Value.absentIfNull(equipment),
+          customEquipmentId: equipment == null
+              ? const Value.absent()
+              : Value(equipment == Equipment.other ? customEquipmentId : null),
           perSide: Value.absentIfNull(perSide),
           perDumbbell: Value.absentIfNull(perDumbbell),
           secondaryMuscles: Value(

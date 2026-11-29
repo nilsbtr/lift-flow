@@ -85,6 +85,7 @@ DraftExercise draft(
   repsMin: repsMin,
   repsMax: repsMax,
   stepKg: 2.5,
+  barKg: 20,
 );
 
 SetFact fact(
@@ -428,7 +429,7 @@ void main() {
       // A stale rep target is ignored, and nothing suggests more weight.
       expect(ex.hintFor(1), (load: null, reps: null, increase: false));
       expect(ex.increaseKg, isNull);
-      expect(ex.warmups(barKg: 20), isEmpty);
+      expect(ex.warmups(), isEmpty);
     });
 
     test('a typed time above is the hint without a previous session', () {
@@ -940,8 +941,8 @@ void main() {
       final backup = BackupService(db);
       final bytes = await backup.export();
       final json = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
-      expect(kBackupVersion, 4);
-      expect(json['version'], 4);
+      expect(kBackupVersion, 5);
+      expect(json['version'], 5);
       expect(
         [
           for (final e in json['exercises']! as List<Object?>)
@@ -980,7 +981,7 @@ void main() {
       Uint8List versioned(int v, Map<String, Object?> content) =>
           Uint8List.fromList(utf8.encode(jsonEncode({...content, 'version': v})));
       await expectLater(
-        backup.import(versioned(5, json)),
+        backup.import(versioned(kBackupVersion + 1, json)),
         throwsA(isA<BackupFormatException>()),
       );
       expect(await restored(bytes), expected, reason: 'nothing was replaced');
@@ -1267,11 +1268,12 @@ void main() {
     expect(find.widgetWithText(ChoiceChip, 'No weight'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'Extra weight'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'Assisted'), findsNothing);
-    expect(find.textContaining('Time is logged for one side'), findsOneWidget);
+    expect(find.textContaining('Enter the time of one side'), findsOneWidget);
     await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Dumbbell'));
     await tester.tap(find.widgetWithText(ChoiceChip, 'Dumbbell'));
     await tester.pumpAndSettle();
-    expect(find.text('Per dumbbell'), findsNothing);
+    expect(find.text('Two dumbbells'), findsNothing);
+    expect(find.text('One side at a time'), findsOneWidget);
   });
 
   testWidgets('logging a plank with the keyboard and the stopwatch', (

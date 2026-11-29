@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 
 import '../../data/database.dart';
 import '../../data/workout_repository.dart';
+import '../../domain/equipment.dart';
 import '../../domain/loading.dart';
 import '../../domain/records.dart';
 import '../../domain/supersets.dart';
@@ -29,6 +30,7 @@ class DraftExercise {
     this.supersetGroup,
     this.targetWeightKg,
     this.stepKg,
+    this.barKg,
   });
 
   /// WorkoutExercise id.
@@ -60,6 +62,9 @@ class DraftExercise {
   /// and warm-up sets.
   final double? stepKg;
 
+  /// What its bar weighs without plates. Null when it takes none.
+  final double? barKg;
+
   DraftExercise copyWith({
     List<WorkoutSet>? sets,
     Exercise? exercise,
@@ -70,6 +75,7 @@ class DraftExercise {
     int? Function()? supersetGroup,
     double? Function()? targetWeightKg,
     double? Function()? stepKg,
+    double? Function()? barKg,
   }) => DraftExercise(
     id: id,
     exercise: exercise ?? this.exercise,
@@ -85,6 +91,7 @@ class DraftExercise {
         ? targetWeightKg()
         : this.targetWeightKg,
     stepKg: stepKg != null ? stepKg() : this.stepKg,
+    barKg: barKg != null ? barKg() : this.barKg,
   );
 
   TrackingType get type => exercise.trackingType;
@@ -213,10 +220,10 @@ class DraftExercise {
   }
 
   /// Warm-up sets to put before the first working set, ramping up to its
-  /// weight (entered or hinted). [barKg] adds the empty bar for a barbell.
+  /// weight (entered or hinted), starting with the empty bar if it has one.
   /// Empty when the exercise has warm-ups, has started its working sets, or
   /// has no known working weight.
-  List<({double loadKg, int reps})> warmups({required double barKg}) {
+  List<({double loadKg, int reps})> warmups() {
     final at = firstWorking;
     final step = stepKg;
     if (at == null ||
@@ -229,11 +236,7 @@ class DraftExercise {
       case TrackingType.weights:
         final work = sets[at].loadKg ?? hintFor(at).load;
         if (work == null) return const [];
-        return warmupSets(
-          work,
-          step: step,
-          barKg: exercise.equipment == Equipment.barbell ? barKg : null,
-        );
+        return warmupSets(work, step: step, barKg: barKg);
       case TrackingType.bodyweight:
       case TrackingType.duration:
       case TrackingType.distance:
@@ -567,9 +570,12 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     ]);
     if (w.endedAt == null) _keepAlive = ref.keepAlive();
     ref.listen(
-      settingsProvider.select((s) => (s.weightUnit, s.plates)),
-      (_, _) => _refreshSteps(),
+      settingsProvider.select(
+        (s) => (s.weightUnit, s.plates, s.barWeightKg, s.szBarWeightKg),
+      ),
+      (_, _) => _refreshLoading(),
     );
+    ref.listen(customEquipmentProvider, (_, _) => _refreshLoading());
     return WorkoutDraft(
       workout: w,
       exercises: exercises,
@@ -587,6 +593,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       excludeWorkoutId: w.id,
       before: w.startedAt,
     );
+    final loading = _loadingOf(e.exercise);
     return DraftExercise(
       id: e.row.id,
       exercise: e.exercise,
@@ -599,28 +606,29 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       note: e.row.note,
       supersetGroup: e.row.supersetGroup,
       targetWeightKg: e.row.targetWeightKg,
-      stepKg: _stepFor(e.exercise),
+      stepKg: loading.stepKg,
+      barKg: loading.barKg,
     );
   }
 
-  double _stepFor(Exercise e) {
-    final s = ref.read(settingsProvider);
-    return loadStep(
-      e.equipment,
-      s.weightUnit,
-      parsePlates(s.plates, s.weightUnit),
-    );
+  ({double? barKg, double stepKg}) _loadingOf(Exercise e) => loadingOf(
+    e,
+    ref.read(settingsProvider),
+    ref.read(customEquipmentProvider),
+  );
+
+  /// [ex] with the bar and step of its exercise.
+  DraftExercise _withLoading(DraftExercise ex) {
+    final l = _loadingOf(ex.exercise);
+    return ex.copyWith(barKg: () => l.barKg, stepKg: () => l.stepKg);
   }
 
-  void _refreshSteps() {
+  void _refreshLoading() {
     final d = state.value;
     if (d == null) return;
     state = AsyncData(
       d.copyWith(
-        exercises: [
-          for (final e in d.exercises)
-            e.copyWith(stepKg: () => _stepFor(e.exercise)),
-        ],
+        exercises: [for (final e in d.exercises) _withLoading(e)],
       ),
     );
   }
@@ -765,8 +773,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     final ex = _draft.byId(exerciseId);
     final at = ex?.firstWorking;
     if (ex == null || at == null) return;
-    final s = ref.read(settingsProvider);
-    final plan = ex.warmups(barKg: barWeightKg(s.barWeightKg, s.weightUnit));
+    final plan = ex.warmups();
     final created = [
       for (final (i, p) in plan.indexed)
         await _repo.addSet(
@@ -866,13 +873,14 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
         _draft.copyWith(
           exercises: [
             ..._draft.exercises,
-            DraftExercise(
-              id: row.id,
-              exercise: e,
-              sets: sets,
-              previous: previous,
-              bests: bests[e.id],
-              stepKg: _stepFor(e),
+            _withLoading(
+              DraftExercise(
+                id: row.id,
+                exercise: e,
+                sets: sets,
+                previous: previous,
+                bests: bests[e.id],
+              ),
             ),
           ],
         ),
@@ -938,13 +946,14 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     }
 
     _replaceExercise(
-      old.copyWith(
-        exercise: e,
-        sets: same ? null : [for (final s in old.sets) cleared(s)],
-        previous: previous,
-        bests: () => bests[e.id],
-        targetWeightKg: () => null,
-        stepKg: () => _stepFor(e),
+      _withLoading(
+        old.copyWith(
+          exercise: e,
+          sets: same ? null : [for (final s in old.sets) cleared(s)],
+          previous: previous,
+          bests: () => bests[e.id],
+          targetWeightKg: () => null,
+        ),
       ),
     );
     flush();
@@ -1058,7 +1067,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
         exercises: [
           for (final x in d.exercises)
             x.exercise.id == e.id
-                ? x.copyWith(exercise: e, stepKg: () => _stepFor(e))
+                ? _withLoading(x.copyWith(exercise: e))
                 : x,
         ],
       ),

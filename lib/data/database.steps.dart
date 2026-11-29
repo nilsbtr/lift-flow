@@ -1783,10 +1783,412 @@ final class Schema4 extends i0.VersionedSchema {
   );
 }
 
+final class Schema5 extends i0.VersionedSchema {
+  Schema5({required super.database}) : super(version: 5);
+  @override
+  late final List<i1.DatabaseSchemaEntity> entities = [
+    customEquipments,
+    exercises,
+    templateFolders,
+    workoutTemplates,
+    templateExercises,
+    workouts,
+    workoutExercises,
+    workoutSets,
+    appSettings,
+    restState,
+    bodyweightEntries,
+    idxExercisesArchived,
+    idxWorkoutTemplatesFolder,
+    idxTemplateExercisesTemplate,
+    idxTemplateExercisesExercise,
+    idxWorkoutsTemplate,
+    idxWorkoutsEnded,
+    idxWorkoutsStarted,
+    idxWorkoutExercisesWorkout,
+    idxWorkoutExercisesExercise,
+    idxWorkoutSetsExercise,
+  ];
+  late final Shape18 customEquipments = Shape18(
+    source: i0.VersionedTable(
+      entityName: 'custom_equipments',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_0, _column_1, _column_62, _column_75],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape19 exercises = Shape19(
+    source: i0.VersionedTable(
+      entityName: 'exercises',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_2,
+        _column_3,
+        _column_4,
+        _column_5,
+        _column_6,
+        _column_7,
+        _column_45,
+        _column_46,
+        _column_47,
+        _column_48,
+        _column_76,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape10 templateFolders = Shape10(
+    source: i0.VersionedTable(
+      entityName: 'template_folders',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_0, _column_1, _column_8, _column_49],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape11 workoutTemplates = Shape11(
+    source: i0.VersionedTable(
+      entityName: 'workout_templates',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_0, _column_1, _column_8, _column_50],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape12 templateExercises = Shape12(
+    source: i0.VersionedTable(
+      entityName: 'template_exercises',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_9,
+        _column_10,
+        _column_11,
+        _column_12,
+        _column_13,
+        _column_14,
+        _column_51,
+        _column_52,
+        _column_53,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape13 workouts = Shape13(
+    source: i0.VersionedTable(
+      entityName: 'workouts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_15,
+        _column_1,
+        _column_16,
+        _column_17,
+        _column_18,
+        _column_19,
+        _column_20,
+        _column_21,
+        _column_54,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape14 workoutExercises = Shape14(
+    source: i0.VersionedTable(
+      entityName: 'workout_exercises',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_22,
+        _column_10,
+        _column_11,
+        _column_23,
+        _column_24,
+        _column_54,
+        _column_53,
+        _column_51,
+        _column_52,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape15 workoutSets = Shape15(
+    source: i0.VersionedTable(
+      entityName: 'workout_sets',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_25,
+        _column_11,
+        _column_26,
+        _column_27,
+        _column_28,
+        _column_29,
+        _column_55,
+        _column_56,
+        _column_54,
+        _column_57,
+        _column_58,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape20 appSettings = Shape20(
+    source: i0.VersionedTable(
+      entityName: 'app_settings',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(id)'],
+      columns: [
+        _column_31,
+        _column_32,
+        _column_33,
+        _column_34,
+        _column_18,
+        _column_35,
+        _column_36,
+        _column_37,
+        _column_38,
+        _column_39,
+        _column_40,
+        _column_59,
+        _column_60,
+        _column_61,
+        _column_62,
+        _column_63,
+        _column_64,
+        _column_65,
+        _column_66,
+        _column_67,
+        _column_68,
+        _column_69,
+        _column_70,
+        _column_71,
+        _column_72,
+        _column_77,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape7 restState = Shape7(
+    source: i0.VersionedTable(
+      entityName: 'rest_state',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(id)'],
+      columns: [_column_31, _column_41, _column_42],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape8 bodyweightEntries = Shape8(
+    source: i0.VersionedTable(
+      entityName: 'bodyweight_entries',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(date)'],
+      columns: [_column_43, _column_44],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index idxExercisesArchived = i1.Index(
+    'idx_exercises_archived',
+    'CREATE INDEX idx_exercises_archived ON exercises (is_archived)',
+  );
+  final i1.Index idxWorkoutTemplatesFolder = i1.Index(
+    'idx_workout_templates_folder',
+    'CREATE INDEX idx_workout_templates_folder ON workout_templates (folder_id)',
+  );
+  final i1.Index idxTemplateExercisesTemplate = i1.Index(
+    'idx_template_exercises_template',
+    'CREATE INDEX idx_template_exercises_template ON template_exercises (template_id)',
+  );
+  final i1.Index idxTemplateExercisesExercise = i1.Index(
+    'idx_template_exercises_exercise',
+    'CREATE INDEX idx_template_exercises_exercise ON template_exercises (exercise_id)',
+  );
+  final i1.Index idxWorkoutsTemplate = i1.Index(
+    'idx_workouts_template',
+    'CREATE INDEX idx_workouts_template ON workouts (template_id)',
+  );
+  final i1.Index idxWorkoutsEnded = i1.Index(
+    'idx_workouts_ended',
+    'CREATE INDEX idx_workouts_ended ON workouts (ended_at)',
+  );
+  final i1.Index idxWorkoutsStarted = i1.Index(
+    'idx_workouts_started',
+    'CREATE INDEX idx_workouts_started ON workouts (started_at)',
+  );
+  final i1.Index idxWorkoutExercisesWorkout = i1.Index(
+    'idx_workout_exercises_workout',
+    'CREATE INDEX idx_workout_exercises_workout ON workout_exercises (workout_id)',
+  );
+  final i1.Index idxWorkoutExercisesExercise = i1.Index(
+    'idx_workout_exercises_exercise',
+    'CREATE INDEX idx_workout_exercises_exercise ON workout_exercises (exercise_id)',
+  );
+  final i1.Index idxWorkoutSetsExercise = i1.Index(
+    'idx_workout_sets_exercise',
+    'CREATE INDEX idx_workout_sets_exercise ON workout_sets (workout_exercise_id)',
+  );
+}
+
+class Shape18 extends i0.VersionedTable {
+  Shape18({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get name =>
+      columnsByName['name']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<double> get barWeightKg =>
+      columnsByName['bar_weight_kg']! as i1.GeneratedColumn<double>;
+  i1.GeneratedColumn<double> get stepKg =>
+      columnsByName['step_kg']! as i1.GeneratedColumn<double>;
+}
+
+i1.GeneratedColumn<double> _column_75(String aliasedName) =>
+    i1.GeneratedColumn<double>(
+      'step_kg',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.double,
+      $customConstraints: 'NULL',
+    );
+
+class Shape19 extends i0.VersionedTable {
+  Shape19({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get name =>
+      columnsByName['name']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get muscleGroup =>
+      columnsByName['muscle_group']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get trackingType =>
+      columnsByName['tracking_type']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get loadMode =>
+      columnsByName['load_mode']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get notes =>
+      columnsByName['notes']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get isArchived =>
+      columnsByName['is_archived']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get createdAt =>
+      columnsByName['created_at']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get equipment =>
+      columnsByName['equipment']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get perSide =>
+      columnsByName['per_side']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get perDumbbell =>
+      columnsByName['per_dumbbell']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get secondaryMuscles =>
+      columnsByName['secondary_muscles']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get customEquipmentId =>
+      columnsByName['custom_equipment_id']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<int> _column_76(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'custom_equipment_id',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.int,
+      $customConstraints:
+          'NULL REFERENCES custom_equipments(id)ON DELETE SET NULL',
+    );
+
+class Shape20 extends i0.VersionedTable {
+  Shape20({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get weightUnit =>
+      columnsByName['weight_unit']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get themeMode =>
+      columnsByName['theme_mode']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get pureBlack =>
+      columnsByName['pure_black']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<double> get bodyweightKg =>
+      columnsByName['bodyweight_kg']! as i1.GeneratedColumn<double>;
+  i1.GeneratedColumn<int> get defaultRestSeconds =>
+      columnsByName['default_rest_seconds']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get autoStartRest =>
+      columnsByName['auto_start_rest']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get restAlerts =>
+      columnsByName['rest_alerts']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get keepScreenOn =>
+      columnsByName['keep_screen_on']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get permissionsPrompted =>
+      columnsByName['permissions_prompted']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get weeklyGoal =>
+      columnsByName['weekly_goal']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get effortMode =>
+      columnsByName['effort_mode']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get restSound =>
+      columnsByName['rest_sound']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get firstDayOfWeek =>
+      columnsByName['first_day_of_week']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<double> get barWeightKg =>
+      columnsByName['bar_weight_kg']! as i1.GeneratedColumn<double>;
+  i1.GeneratedColumn<String> get plates =>
+      columnsByName['plates']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get balanceMin =>
+      columnsByName['balance_min']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get balanceMax =>
+      columnsByName['balance_max']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get lastBackupAt =>
+      columnsByName['last_backup_at']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get backupSnoozedAt =>
+      columnsByName['backup_snoozed_at']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get appLock =>
+      columnsByName['app_lock']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get dynamicColor =>
+      columnsByName['dynamic_color']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get reminderDays =>
+      columnsByName['reminder_days']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get reminderMinutes =>
+      columnsByName['reminder_minutes']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get setMenuHintSeen =>
+      columnsByName['set_menu_hint_seen']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<double> get szBarWeightKg =>
+      columnsByName['sz_bar_weight_kg']! as i1.GeneratedColumn<double>;
+}
+
+i1.GeneratedColumn<double> _column_77(String aliasedName) =>
+    i1.GeneratedColumn<double>(
+      'sz_bar_weight_kg',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.double,
+      $customConstraints: 'NULL',
+    );
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
   required Future<void> Function(i1.Migrator m, Schema4 schema) from3To4,
+  required Future<void> Function(i1.Migrator m, Schema5 schema) from4To5,
 }) {
   return (currentVersion, database) async {
     switch (currentVersion) {
@@ -1805,6 +2207,11 @@ i0.MigrationStepWithVersion migrationSteps({
         final migrator = i1.Migrator(database, schema);
         await from3To4(migrator, schema);
         return 4;
+      case 4:
+        final schema = Schema5(database: database);
+        final migrator = i1.Migrator(database, schema);
+        await from4To5(migrator, schema);
+        return 5;
       default:
         throw ArgumentError.value('Unknown migration from $currentVersion');
     }
@@ -1815,10 +2222,12 @@ i1.OnUpgrade stepByStep({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
   required Future<void> Function(i1.Migrator m, Schema4 schema) from3To4,
+  required Future<void> Function(i1.Migrator m, Schema5 schema) from4To5,
 }) => i0.VersionedSchema.stepByStepHelper(
   step: migrationSteps(
     from1To2: from1To2,
     from2To3: from2To3,
     from3To4: from3To4,
+    from4To5: from4To5,
   ),
 );

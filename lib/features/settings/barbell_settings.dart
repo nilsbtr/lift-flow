@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/equipment.dart';
 import '../../domain/loading.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
@@ -12,7 +13,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 
-/// Settings rows for the bar weight and the plates of the plate calculator.
+/// Settings rows for the bar weights and the plates of the plate calculator.
 class BarbellSettings extends ConsumerWidget {
   const BarbellSettings({super.key});
 
@@ -20,36 +21,29 @@ class BarbellSettings extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
     final unit = s.weightUnit;
-    final bar = BarSetup.of(s.barWeightKg, s.plates, unit);
+    final plates = parsePlates(s.plates, unit);
     final t = Theme.of(context).textTheme;
     return Column(
       children: [
-        ListTile(
-          title: const Text('Bar weight'),
-          subtitle: s.barWeightKg == null ? const Text('Default') : null,
-          trailing: Text(
-            '${fmtWeight(bar.barKg, unit)} ${unit.label}',
-            style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+        for (final (q, title, stored) in [
+          (Equipment.barbell, 'Bar weight', s.barWeightKg),
+          (Equipment.szBar, 'SZ bar weight', s.szBarWeightKg),
+        ])
+          ListTile(
+            title: Text(title),
+            subtitle: stored == null ? const Text('Default') : null,
+            trailing: Text(
+              '${fmtWeight(settingsBarKg(q, s)!, unit)} ${unit.label}',
+              style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            onTap: () => editBarWeight(context, ref, q),
           ),
-          onTap: () async {
-            final result = await _askBar(
-              context,
-              unit: unit,
-              barKg: bar.barKg,
-              custom: s.barWeightKg != null,
-            );
-            if (result == null) return;
-            await ref
-                .read(settingsProvider.notifier)
-                .update(AppSettingsCompanion(barWeightKg: Value(result.kg)));
-          },
-        ),
         ListTile(
           title: const Text('Plates'),
           subtitle: Text(
-            bar.plates.isEmpty
+            plates.isEmpty
                 ? 'None'
-                : '${bar.plates.map((p) => fmtWeight(p, unit)).join(', ')} '
+                : '${plates.map((p) => fmtWeight(p, unit)).join(', ')} '
                       '${unit.label}',
           ),
           onTap: () => showAppSheet<void>(context, (_) => const _PlatesSheet()),
@@ -59,10 +53,35 @@ class BarbellSettings extends ConsumerWidget {
   }
 }
 
+/// Asks for the weight of the barbell or SZ bar and stores it.
+Future<void> editBarWeight(
+  BuildContext context,
+  WidgetRef ref,
+  Equipment equipment,
+) async {
+  final s = ref.read(settingsProvider);
+  final settings = ref.read(settingsProvider.notifier);
+  final sz = equipment == Equipment.szBar;
+  final result = await _askBar(
+    context,
+    title: sz ? 'SZ bar weight' : 'Bar weight',
+    unit: s.weightUnit,
+    barKg: settingsBarKg(equipment, s)!,
+    custom: (sz ? s.szBarWeightKg : s.barWeightKg) != null,
+  );
+  if (result == null) return;
+  await settings.update(
+    sz
+        ? AppSettingsCompanion(szBarWeightKg: Value(result.kg))
+        : AppSettingsCompanion(barWeightKg: Value(result.kg)),
+  );
+}
+
 /// Asks for the bar weight. Returns null on cancel and a null `kg` to go back
 /// to the default.
 Future<({double? kg})?> _askBar(
   BuildContext context, {
+  required String title,
   required WeightUnit unit,
   required double barKg,
   required bool custom,
@@ -85,7 +104,7 @@ Future<({double? kg})?> _askBar(
           }
 
           return AlertDialog(
-            title: const Text('Bar weight'),
+            title: Text(title),
             content: TextField(
               controller: ctrl,
               autofocus: true,

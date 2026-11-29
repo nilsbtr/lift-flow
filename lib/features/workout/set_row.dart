@@ -290,7 +290,7 @@ class SetRow extends ConsumerStatefulWidget {
   /// Records this set beats.
   final Set<PrKind> records;
 
-  /// The bar of a barbell exercise, to show the plates per side for a weight.
+  /// The bar of a plate-loaded exercise, to show the plates per side for a weight.
   final BarSetup? bar;
 
   @override
@@ -354,7 +354,7 @@ class _SetRowState extends ConsumerState<SetRow> {
     SetField.distance => _distanceFocus,
   };
 
-  /// Plates per side for the entered or hinted weight of a barbell set.
+  /// Plates per side for the entered or hinted weight of a set on a bar.
   String? _plates() {
     final bar = widget.bar;
     if (bar == null || widget.index >= widget.exercise.sets.length) return null;
@@ -507,7 +507,7 @@ class _SetRowState extends ConsumerState<SetRow> {
           );
     final label = setLabels(ex.sets.map((s) => s.setType))[widget.index];
     final prev = ex.previousFor(widget.index);
-    // While typing in a barbell set, its plates show under the row.
+    // While typing in a set on a bar, its plates show under the row.
     final plates = _typing && !done ? _plates() : null;
 
     final prevText = prev == null

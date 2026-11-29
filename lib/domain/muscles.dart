@@ -49,3 +49,54 @@ MuscleGroup refineMuscleGroup(String name, MuscleGroup group) {
   }
   return group;
 }
+
+/// Every group by body region, in the order a picker shows them.
+const muscleRegions = [
+  (
+    'Torso',
+    [
+      MuscleGroup.chest,
+      MuscleGroup.back,
+      MuscleGroup.shoulders,
+      MuscleGroup.core,
+    ],
+  ),
+  (
+    'Arms',
+    [
+      MuscleGroup.biceps,
+      MuscleGroup.triceps,
+      MuscleGroup.forearms,
+      MuscleGroup.arms,
+    ],
+  ),
+  (
+    'Legs',
+    [
+      MuscleGroup.quads,
+      MuscleGroup.hamstrings,
+      MuscleGroup.glutes,
+      MuscleGroup.calves,
+      MuscleGroup.legs,
+    ],
+  ),
+  ('Not one muscle', [MuscleGroup.fullBody, MuscleGroup.other]),
+];
+
+/// What a group covers, in plain words.
+String muscleHint(MuscleGroup g) => switch (g) {
+  MuscleGroup.chest => 'Pecs',
+  MuscleGroup.back => 'Lats, traps, rhomboids, lower back',
+  MuscleGroup.shoulders => 'Front, side and rear delts',
+  MuscleGroup.core => 'Abs and obliques',
+  MuscleGroup.biceps => 'Front of the upper arm',
+  MuscleGroup.triceps => 'Back of the upper arm',
+  MuscleGroup.forearms => 'Wrists and grip',
+  MuscleGroup.quads => 'Front of the thigh',
+  MuscleGroup.hamstrings => 'Back of the thigh',
+  MuscleGroup.glutes => 'Hips and buttocks',
+  MuscleGroup.calves => 'Lower leg',
+  MuscleGroup.arms || MuscleGroup.legs => 'Older group for several muscles',
+  MuscleGroup.fullBody => 'E.g. cleans, burpees, thrusters',
+  MuscleGroup.other => 'E.g. cardio, mobility',
+};

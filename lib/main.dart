@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'data/database.dart';
+import 'data/equipment_repository.dart';
 import 'data/settings_repository.dart';
 import 'data/workout_repository.dart';
 import 'providers.dart';
@@ -33,8 +34,9 @@ Future<void> main() async {
 
   final db = AppDatabase();
   final notifications = NotificationService();
-  final (settings, live, rest, _, _, pkg, _, dynamicSchemes) = await (
+  final (settings, equipment, live, rest, _, _, pkg, _, dynamicSchemes) = await (
     SettingsRepository(db).get(),
+    EquipmentRepository(db).all(),
     WorkoutRepository(db).getLive(),
     RestRepository(db).get(),
     notifications.init(),
@@ -52,6 +54,7 @@ Future<void> main() async {
         databaseProvider.overrideWithValue(db),
         notificationsProvider.overrideWithValue(notifications),
         initialSettingsProvider.overrideWithValue(settings),
+        initialCustomEquipmentProvider.overrideWithValue(equipment),
         initialLiveWorkoutProvider.overrideWithValue(live),
         initialRestProvider.overrideWithValue(rest),
         initialPackageInfoProvider.overrideWithValue(pkg),

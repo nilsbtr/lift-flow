@@ -40,45 +40,57 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, 'Squat');
-    expect(find.text('Pick a muscle group'), findsNothing);
-    // Nothing is preselected.
+    expect(find.text('Pick the main muscle'), findsNothing);
+    // Only the default type and equipment are preselected.
     expect(
-      tester
-          .widgetList<ChoiceChip>(find.byType(ChoiceChip))
-          .where((c) => c.selected)
-          .length,
-      1, // Only the default equipment, None.
+      [
+        for (final c in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)))
+          if (c.selected) (c.label as Text).data,
+      ],
+      ['Weights', 'None'],
     );
 
-    await tester.ensureVisible(find.text('Create'));
-    await tester.tap(find.text('Create'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pick a muscle group'), findsOneWidget);
+    Future<void> tap(Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('Create'));
+    expect(find.text('Pick the main muscle'), findsOneWidget);
     expect(find.text('New exercise'), findsOneWidget);
 
-    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Quads'));
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Quads'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pick a muscle group'), findsNothing);
-    // The primary group is not offered as a secondary one.
-    expect(find.widgetWithText(FilterChip, 'Quads'), findsNothing);
-    expect(find.widgetWithText(FilterChip, 'Hamstrings'), findsOneWidget);
-    await tester.ensureVisible(find.widgetWithText(FilterChip, 'Glutes'));
-    await tester.tap(find.widgetWithText(FilterChip, 'Glutes'));
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<FilterChip>(find.widgetWithText(FilterChip, 'Glutes'))
-          .selected,
-      isTrue,
-    );
+    await tap(find.text('Main muscle'));
+    expect(find.text('LEGS'), findsOneWidget);
+    expect(find.text('Arms'), findsNothing, reason: 'legacy group');
+    await tap(find.widgetWithText(ListTile, 'Quads'));
+    expect(find.text('Pick the main muscle'), findsNothing);
+    expect(find.text('Quads'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse, reason: 'keyboard');
 
-    expect(find.text('Per dumbbell'), findsNothing);
-    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Dumbbell'));
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Dumbbell'));
-    await tester.pumpAndSettle();
-    expect(find.text('Per side'), findsOneWidget);
-    expect(find.text('Per dumbbell'), findsOneWidget);
+    await tap(find.text('Also works'));
+    // The main muscle is not offered as a secondary one.
+    expect(find.text('Front of the thigh'), findsNothing);
+    expect(find.text('Full body'), findsNothing);
+    await tap(find.widgetWithText(ListTile, 'Glutes'));
+    await tap(find.widgetWithText(ListTile, 'Hamstrings'));
+    await tap(find.text('Done'));
+    expect(find.text('Hamstrings, Glutes'), findsOneWidget);
+
+    // Making a secondary muscle the main one drops it from the others.
+    await tap(find.text('Main muscle'));
+    await tap(find.widgetWithText(ListTile, 'Glutes'));
+    expect(find.text('Hamstrings, Glutes'), findsNothing);
+    expect(find.text('Hamstrings'), findsOneWidget);
+
+    // One question about sides, whatever the equipment.
+    expect(find.text('Two dumbbells'), findsNothing);
+    expect(find.text('One side at a time'), findsOneWidget);
+    await tap(find.widgetWithText(ChoiceChip, 'Dumbbell'));
+    expect(find.text('One side at a time'), findsNothing);
+    expect(find.byType(RadioListTile<(bool, bool)>), findsNWidgets(4));
+    await tap(find.text('Two dumbbells'));
     expect(tester.takeException(), isNull);
   });
 }

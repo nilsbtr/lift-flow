@@ -9,10 +9,12 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'data/backup_service.dart';
 import 'data/bodyweight_repository.dart';
 import 'data/database.dart';
+import 'data/equipment_repository.dart';
 import 'data/exercise_repository.dart';
 import 'data/settings_repository.dart';
 import 'data/template_repository.dart';
 import 'data/workout_repository.dart';
+import 'domain/equipment.dart';
 import 'domain/exercise_search.dart';
 import 'domain/home_widget.dart';
 import 'domain/records.dart';
@@ -48,6 +50,11 @@ final initialSettingsProvider = Provider<UserSettings>(
   (ref) => throw UnimplementedError('initialSettingsProvider'),
 );
 
+/// The equipment the user added, preloaded in main.dart.
+final initialCustomEquipmentProvider = Provider<CustomEquipmentById>(
+  (ref) => const {},
+);
+
 final initialLiveWorkoutProvider = Provider<Workout?>((ref) => null);
 
 final initialRestProvider = Provider<RestStateRow?>((ref) => null);
@@ -67,6 +74,9 @@ final initialPackageInfoProvider = Provider<PackageInfo>(
 
 final exerciseRepoProvider = Provider(
   (ref) => ExerciseRepository(ref.watch(databaseProvider)),
+);
+final equipmentRepoProvider = Provider(
+  (ref) => EquipmentRepository(ref.watch(databaseProvider)),
 );
 final templateRepoProvider = Provider(
   (ref) => TemplateRepository(ref.watch(databaseProvider)),
@@ -278,6 +288,47 @@ class AppLockController extends Notifier<AppLockState> {
 final appLockProvider = NotifierProvider<AppLockController, AppLockState>(
   AppLockController.new,
 );
+
+// ------------------------------------------------------------ equipment
+
+class CustomEquipmentController extends Notifier<CustomEquipmentById> {
+  @override
+  CustomEquipmentById build() => ref.read(initialCustomEquipmentProvider);
+
+  EquipmentRepository get _repo => ref.read(equipmentRepoProvider);
+
+  /// See [EquipmentRepository.save].
+  Future<CustomEquipment> save({
+    int? id,
+    required String name,
+    double? barWeightKg,
+    double? stepKg,
+  }) async {
+    final saved = await _repo.save(
+      id: id,
+      name: name,
+      barWeightKg: barWeightKg,
+      stepKg: stepKg,
+    );
+    await reload();
+    return saved;
+  }
+
+  Future<void> delete(int id) async {
+    await _repo.delete(id);
+    await reload();
+  }
+
+  Future<void> reload() async {
+    state = await _repo.all();
+  }
+}
+
+/// Write equipment only through this, so every screen follows.
+final customEquipmentProvider =
+    NotifierProvider<CustomEquipmentController, CustomEquipmentById>(
+      CustomEquipmentController.new,
+    );
 
 // ------------------------------------------------------------ data streams
 

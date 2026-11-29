@@ -30,6 +30,10 @@ List<double> _toKg(List<double> values, WeightUnit unit) => [
 double defaultBarKg(WeightUnit unit) =>
     unitToKg(unit == WeightUnit.kg ? 20 : 45, unit);
 
+/// SZ bar used when none is set: 10 kg or 25 lb.
+double defaultSzBarKg(WeightUnit unit) =>
+    unitToKg(unit == WeightUnit.kg ? 10 : 25, unit);
+
 /// The bar weight in kg: the stored one, or the default for [unit].
 double barWeightKg(double? stored, WeightUnit unit) =>
     stored ?? defaultBarKg(unit);
@@ -125,11 +129,12 @@ String fmtPlates(PlateLoad load, WeightUnit unit) {
 }
 
 /// Smallest step a load on [equipment] can go up by, in kg: a pair of the
-/// lightest of [plates] on a barbell, otherwise a usual step for [unit].
+/// lightest of [plates] on a bar, otherwise a usual step for [unit].
 double loadStep(Equipment equipment, WeightUnit unit, List<double> plates) {
   final kg = unit == WeightUnit.kg;
   return switch (equipment) {
-    Equipment.barbell when plates.isNotEmpty => 2 * plates.reduce(math.min),
+    _ when equipment.isBar && plates.isNotEmpty =>
+      2 * plates.reduce(math.min),
     Equipment.kettlebell => unitToKg(kg ? 4 : 5, unit),
     _ => unitToKg(kg ? 2.5 : 5, unit),
   };
@@ -153,7 +158,7 @@ List<({double loadKg, int reps})> warmupSets(
   double? barKg,
 }) {
   final out = <({double loadKg, int reps})>[];
-  if (barKg != null && barKg < workKg - _eps) {
+  if (barKg != null && barKg > 0 && barKg < workKg - _eps) {
     out.add((loadKg: barKg, reps: 10));
   }
   for (final (share, reps) in _ramp) {

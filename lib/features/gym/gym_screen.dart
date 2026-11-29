@@ -138,6 +138,7 @@ class _ExerciseList extends ConsumerWidget {
     }
     rows.add(_ArchivedLink(selectedId: selectedId));
     final scheme = Theme.of(context).colorScheme;
+    final custom = ref.watch(customEquipmentProvider);
 
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 96),
@@ -149,7 +150,7 @@ class _ExerciseList extends ConsumerWidget {
           return ListTile(
             key: ValueKey(r.id),
             title: Text(r.name),
-            subtitle: Text(exerciseSubtitle(r)),
+            subtitle: Text(exerciseSubtitle(r, custom)),
             trailing: const AppIcon(AppIcons.chevronRight),
             selected: r.id == selectedId,
             selectedColor: scheme.onSurface,
