@@ -133,10 +133,11 @@ class HomeScreen extends ConsumerWidget {
                       color: Theme.of(context).colorScheme.primary,
                     ),
                     const SizedBox(width: Space.md),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Create a template, like “Push” or “Legs”, to start '
                         'it here with one tap.',
+                        style: CardText.of(context).body,
                       ),
                     ),
                   ],
@@ -385,7 +386,6 @@ class _BackupNudge extends ConsumerWidget {
       lastBackupAt: lastBackup,
       snoozedAt: snoozed,
     );
-    final t = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(Space.lg, Space.lg, Space.lg, 0),
       child: FlatCard(
@@ -398,18 +398,11 @@ class _BackupNudge extends ConsumerWidget {
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Back up your data', style: t.titleMedium),
-                  Text(
+              child: CardHeading(
+                'Back up your data',
+                support:
                     '$n workouts since '
                     '${lastBackup == null ? 'you started' : 'your last backup'}.',
-                    style: t.bodyMedium?.copyWith(
-                      color: LiftColors.of(context).muted,
-                    ),
-                  ),
-                ],
               ),
             ),
             TextButton(

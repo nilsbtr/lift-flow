@@ -27,7 +27,7 @@ class ChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
     return FlatCard(
       onTap: onTap,
       padding: EdgeInsets.zero,
@@ -49,7 +49,7 @@ class ChartCard extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: Space.md),
                       child: Semantics(
                         header: true,
-                        child: Text(title, style: t.titleMedium),
+                        child: Text(title, style: text.title),
                       ),
                     ),
                   ),
@@ -67,12 +67,7 @@ class ChartCard extends StatelessWidget {
                 child,
                 if (caption case final c?) ...[
                   const SizedBox(height: Space.sm),
-                  Text(
-                    c,
-                    style: t.bodySmall?.copyWith(
-                      color: LiftColors.of(context).muted,
-                    ),
-                  ),
+                  Text(c, style: text.caption),
                 ],
               ],
             ),

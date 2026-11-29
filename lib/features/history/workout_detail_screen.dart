@@ -27,6 +27,7 @@ class WorkoutDetailScreen extends ConsumerWidget {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final effort = ref.watch(settingsProvider.select((s) => s.effortMode));
     final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
     final lift = LiftColors.of(context);
     // Shown under History and Progress; links stay in whichever tab it's in.
     final here = GoRouterState.of(context).matchedLocation;
@@ -139,26 +140,23 @@ class WorkoutDetailScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (spans[i] case final span?)
+                    Text(ex.exercise.name, style: text.title),
+                    if (spans[i] != null || prs[ex.exercise.id] != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(
                           vertical: Space.xs,
                         ),
-                        child: Tag(
-                          '${supersetLabel(span.count)} · '
-                          '${span.index + 1} of ${span.count}',
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(ex.exercise.name, style: t.titleMedium),
-                        ),
-                        if (prs[ex.exercise.id] case final kinds?)
-                          Wrap(
-                            spacing: Space.xs,
-                            children: [
+                        child: Wrap(
+                          spacing: Space.xs,
+                          runSpacing: Space.xs,
+                          children: [
+                            if (spans[i] case final span?)
+                              Tag(
+                                '${supersetLabel(span.count)} · '
+                                '${span.index + 1} of ${span.count}',
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                            if (prs[ex.exercise.id] case final kinds?)
                               for (final k in PrKind.values)
                                 if (kinds.contains(k))
                                   Tag(
@@ -166,14 +164,13 @@ class WorkoutDetailScreen extends ConsumerWidget {
                                     color: lift.record,
                                     icon: AppIcons.trophySolid,
                                   ),
-                            ],
-                          ),
-                      ],
-                    ),
+                          ],
+                        ),
+                      ),
                     if (ex.row.note case final note?)
                       Padding(
-                        padding: const EdgeInsets.only(top: Space.xs),
-                        child: Text(note, style: t.bodyMedium),
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(note, style: text.support),
                       ),
                     const SizedBox(height: Space.sm),
                     SetList(

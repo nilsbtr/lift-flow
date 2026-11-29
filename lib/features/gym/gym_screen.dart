@@ -357,8 +357,6 @@ class TemplateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final muted = LiftColors.of(context).muted;
     final names = templateSummary(detail.items);
     return FlatCard(
       onTap: onTap,
@@ -371,22 +369,11 @@ class TemplateCard extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(detail.template.name, style: t.titleMedium),
-                const SizedBox(height: 2),
-                Text(
-                  detail.items.isEmpty ? 'No exercises' : names,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.bodyMedium?.copyWith(color: muted),
-                ),
-                if (caption != null) ...[
-                  const SizedBox(height: 2),
-                  Text(caption!, style: t.bodySmall?.copyWith(color: muted)),
-                ],
-              ],
+            child: CardHeading(
+              detail.template.name,
+              support: detail.items.isEmpty ? 'No exercises' : names,
+              supportLines: 2,
+              caption: caption,
             ),
           ),
           ?trailing,

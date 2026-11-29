@@ -147,8 +147,7 @@ class SetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.labelSmall
-        ?.copyWith(color: LiftColors.of(context).muted);
+    final style = CardText.of(context).label;
     final hasEffort = effort != EffortMode.off;
     // Labels scale down rather than wrap when large text narrows a column.
     Widget cell(double width, String text) => SizedBox(
@@ -523,6 +522,7 @@ class _SetRowState extends ConsumerState<SetRow> {
           );
 
     final fieldFill = done ? Colors.transparent : lift.raised;
+    final text = CardText.of(context);
     final numStyle = t.titleMedium?.copyWith(fontFeatures: Fonts.tabular);
 
     // A suggested increase is tinted, so it doesn't pass for last time's load.
@@ -582,7 +582,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                               child: Text(
                                 label,
                                 textAlign: TextAlign.center,
-                                style: t.titleSmall?.copyWith(
+                                style: text.value.copyWith(
                                   color:
                                       setTypeColor(context, s.setType) ??
                                       (done ? lift.done : lift.muted),
@@ -607,9 +607,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                                   prevText,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: t.bodyMedium?.copyWith(
-                                    color: lift.muted,
-                                  ),
+                                  style: text.support,
                                 ),
                         ),
                       ),
@@ -843,7 +841,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                 ),
                 child: Text(
                   'Per side: $plates',
-                  style: t.bodySmall?.copyWith(color: lift.muted),
+                  style: text.caption,
                 ),
               ),
             if (widget.records.isNotEmpty || s.note != null)
@@ -865,13 +863,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                           icon: AppIcons.trophySolid,
                         ),
                     if (s.note case final note?)
-                      Text(
-                        note,
-                        style: t.bodySmall?.copyWith(
-                          color: lift.muted,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
+                      Text(note, style: text.caption),
                   ],
                 ),
               ),

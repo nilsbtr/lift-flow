@@ -40,15 +40,12 @@ class SetList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final muted = LiftColors.of(context).muted;
+    final text = CardText.of(context);
     final labels = setLabels(sets.map((s) => s.setType));
-    final noteStyle = t.bodySmall?.copyWith(
-      color: muted,
-      fontStyle: FontStyle.italic,
-    );
 
     if (compact) {
+      // Lines break between sets, not inside one.
+      String whole(String s) => s.replaceAll(' ', '\u00A0');
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -59,19 +56,20 @@ class SetList extends StatelessWidget {
                   if (i > 0) const TextSpan(text: '   '),
                   if (s.setType.letter.isNotEmpty)
                     TextSpan(
-                      text: '${s.setType.letter} ',
+                      text: whole('${s.setType.letter} '),
                       semanticsLabel: '${s.setType.label}, ',
                       style: TextStyle(
                         color: setTypeColor(context, s.setType),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  TextSpan(text: _set(s)),
-                  if (_effort(s) case final e?) TextSpan(text: ' · $e'),
+                  TextSpan(text: whole(_set(s))),
+                  if (_effort(s) case final e?)
+                    TextSpan(text: whole(' · $e')),
                 ],
               ],
             ),
-            style: t.bodyMedium?.copyWith(color: muted),
+            style: text.support,
           ),
           for (final (i, s) in sets.indexed)
             if (s.note case final note?)
@@ -79,7 +77,7 @@ class SetList extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
                   '${setSemantics(s.setType, labels[i])}: $note',
-                  style: noteStyle,
+                  style: text.caption,
                 ),
               ),
         ],
@@ -100,8 +98,10 @@ class SetList extends StatelessWidget {
                   child: Text(
                     labels[i],
                     semanticsLabel: setSemantics(s.setType, labels[i]),
-                    style: t.bodyLarge?.copyWith(
-                      color: setTypeColor(context, s.setType) ?? muted,
+                    style: text.item.copyWith(
+                      color:
+                          setTypeColor(context, s.setType) ??
+                          LiftColors.of(context).muted,
                     ),
                   ),
                 ),
@@ -114,15 +114,12 @@ class SetList extends StatelessWidget {
                           text: _set(s),
                           children: [
                             if (_effort(s) case final e?)
-                              TextSpan(
-                                text: '   $e',
-                                style: t.bodyMedium?.copyWith(color: muted),
-                              ),
+                              TextSpan(text: '   $e', style: text.caption),
                           ],
                         ),
-                        style: t.bodyLarge,
+                        style: text.item,
                       ),
-                      if (s.note case final note?) Text(note, style: noteStyle),
+                      if (s.note case final note?) Text(note, style: text.caption),
                     ],
                   ),
                 ),

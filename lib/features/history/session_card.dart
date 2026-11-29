@@ -25,8 +25,7 @@ class SessionCard extends StatelessWidget {
     if (end == null || (split.isEmpty && marks.length < 2)) {
       return const SizedBox.shrink();
     }
-    final t = Theme.of(context).textTheme;
-    final muted = t.bodySmall?.copyWith(color: LiftColors.of(context).muted);
+    final caption = CardText.of(context).caption;
     final clock = DateFormat('HH:mm');
 
     return ChartCard(
@@ -55,8 +54,8 @@ class SessionCard extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(clock.format(w.startedAt), style: muted),
-                  Text(clock.format(end), style: muted),
+                  Text(clock.format(w.startedAt), style: caption),
+                  Text(clock.format(end), style: caption),
                 ],
               ),
             ),

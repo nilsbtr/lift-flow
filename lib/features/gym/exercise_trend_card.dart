@@ -11,6 +11,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/charts/chart_card.dart';
 import '../../widgets/charts/scatter_chart.dart';
 import '../../widgets/charts/trend_chart.dart';
+import '../../widgets/common.dart';
 
 final _day = DateFormat('d MMM y');
 final _short = DateFormat('d MMM');
@@ -43,8 +44,6 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
   Widget build(BuildContext context) {
     final e = widget.exercise;
     final unit = widget.unit;
-    final t = Theme.of(context).textTheme;
-    final lift = LiftColors.of(context);
     final now = DateTime.now();
 
     final facts = sessionFacts(e, widget.sessions);
@@ -115,18 +114,7 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
                 ),
                 const SizedBox(height: Space.md),
               ],
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    headline,
-                    style: t.headlineSmall?.copyWith(
-                      fontFeatures: Fonts.tabular,
-                    ),
-                  ),
-                  Text(sub, style: t.bodySmall?.copyWith(color: lift.muted)),
-                ],
-              ),
+              StatText(headline, label: sub),
               const SizedBox(height: Space.md),
               if (series.length < 2)
                 Padding(
@@ -134,7 +122,7 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
                   child: Text(
                     'Log one more session to see a trend.',
                     textAlign: TextAlign.center,
-                    style: t.bodyMedium?.copyWith(color: lift.muted),
+                    style: CardText.of(context).support,
                   ),
                 )
               else ...[

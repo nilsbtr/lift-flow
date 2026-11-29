@@ -71,6 +71,7 @@ class ExerciseDetailScreen extends ConsumerWidget {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final effort = ref.watch(settingsProvider.select((s) => s.effortMode));
     final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
     final lift = LiftColors.of(context);
     final custom = ref.watch(customEquipmentProvider);
 
@@ -291,7 +292,7 @@ class ExerciseDetailScreen extends ConsumerWidget {
                         Expanded(
                           child: Text(
                             dateFmt.format(s.workout.startedAt),
-                            style: t.titleMedium,
+                            style: text.title,
                           ),
                         ),
                         if (canOpenWorkouts)
@@ -302,7 +303,7 @@ class ExerciseDetailScreen extends ConsumerWidget {
                     if (s.note case final note?)
                       Padding(
                         padding: const EdgeInsets.only(bottom: Space.xs),
-                        child: Text(note, style: t.bodyMedium),
+                        child: Text(note, style: text.support),
                       ),
                     SetList(
                       exercise: exercise,
@@ -334,10 +335,7 @@ class _RepMaxCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final muted = LiftColors.of(context).muted;
-    final head = t.labelSmall?.copyWith(color: muted);
-    final body = t.bodyMedium?.copyWith(fontFeatures: Fonts.tabular);
+    final text = CardText.of(context);
     final date = DateFormat('d MMM y');
     final weights = exercise.trackingType == TrackingType.weights;
 
@@ -351,16 +349,26 @@ class _RepMaxCard extends StatelessWidget {
       return weights || kg != 0 ? '$v ${unit.label}' : v;
     }
 
-    Widget row(String reps, String best, String when, TextStyle? style) =>
-        ConstrainedBox(
+    Widget row(
+      String reps,
+      String best,
+      String when, {
+      TextStyle? item,
+      TextStyle? value,
+      TextStyle? caption,
+    }) => ConstrainedBox(
           constraints: const BoxConstraints(minHeight: kCompactTap),
           child: Row(
             children: [
-              Expanded(flex: 2, child: Text(reps, style: style)),
-              Expanded(flex: 3, child: Text(best, style: style)),
+              Expanded(flex: 2, child: Text(reps, style: item ?? text.label)),
+              Expanded(flex: 3, child: Text(best, style: value ?? text.label)),
               Expanded(
                 flex: 3,
-                child: Text(when, style: style, textAlign: TextAlign.end),
+                child: Text(
+                  when,
+                  style: caption ?? text.label,
+                  textAlign: TextAlign.end,
+                ),
               ),
             ],
           ),
@@ -371,9 +379,16 @@ class _RepMaxCard extends StatelessWidget {
       caption: 'Best ${weights ? 'weight' : 'load'} for an exact rep count.',
       child: Column(
         children: [
-          row('REPS', weights ? 'WEIGHT' : 'LOAD', 'DATE', head),
+          row('REPS', weights ? 'WEIGHT' : 'LOAD', 'DATE'),
           for (final r in rows)
-            row('${r.reps}', load(r.loadKg), date.format(r.date), body),
+            row(
+              '${r.reps}',
+              load(r.loadKg),
+              date.format(r.date),
+              item: text.item,
+              value: text.value,
+              caption: text.caption,
+            ),
         ],
       ),
     );
@@ -387,7 +402,6 @@ class _Stat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
     return Container(
       constraints: const BoxConstraints(minWidth: 100),
       padding: const EdgeInsets.all(Space.md),
@@ -395,20 +409,7 @@ class _Stat extends StatelessWidget {
         color: LiftColors.of(context).raised,
         borderRadius: Radii.mdAll,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label.toUpperCase(),
-            style: t.labelSmall?.copyWith(color: LiftColors.of(context).muted),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: t.headlineSmall?.copyWith(fontFeatures: Fonts.tabular),
-          ),
-        ],
-      ),
+      child: StatText(value, label: label),
     );
   }
 }

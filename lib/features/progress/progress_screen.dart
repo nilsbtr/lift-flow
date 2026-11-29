@@ -78,7 +78,6 @@ class _ConsistencyCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final week = ref.watch(weekSummaryProvider);
-    final t = Theme.of(context).textTheme;
     final lift = LiftColors.of(context);
     final now = DateTime.now();
     final goal = week.goal;
@@ -101,11 +100,10 @@ class _ConsistencyCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
+          StatText(
             goal == null
                 ? '${_count(week.workouts, 'workout')} this week'
                 : '${week.workouts} of $goal this week',
-            style: t.titleLarge?.copyWith(fontFeatures: Fonts.tabular),
           ),
           const SizedBox(height: Space.md),
           DotCalendar(
@@ -302,8 +300,7 @@ class _TopLiftsCard extends ConsumerWidget {
     final lifts = ref.watch(topLiftsProvider);
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     if (lifts == null || lifts.isEmpty) return const SizedBox.shrink();
-    final t = Theme.of(context).textTheme;
-    final lift = LiftColors.of(context);
+    final text = CardText.of(context);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.md),
@@ -326,13 +323,8 @@ class _TopLiftsCard extends ConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(l.exercise.name, style: t.bodyLarge),
-                              Text(
-                                l.metric.label,
-                                style: t.bodySmall?.copyWith(
-                                  color: lift.muted,
-                                ),
-                              ),
+                              Text(l.exercise.name, style: text.item),
+                              Text(l.metric.label, style: text.caption),
                             ],
                           ),
                         ),
@@ -351,9 +343,7 @@ class _TopLiftsCard extends ConsumerWidget {
                                 unit,
                                 mode: l.exercise.loadMode,
                               ),
-                              style: t.titleSmall?.copyWith(
-                                fontFeatures: Fonts.tabular,
-                              ),
+                              style: text.value,
                             ),
                             if (l.series.length > 1)
                               Text(
@@ -363,10 +353,7 @@ class _TopLiftsCard extends ConsumerWidget {
                                   unit,
                                   mode: l.exercise.loadMode,
                                 ),
-                                style: t.bodySmall?.copyWith(
-                                  color: lift.muted,
-                                  fontFeatures: Fonts.tabular,
-                                ),
+                                style: text.caption,
                               ),
                           ],
                         ),
@@ -423,7 +410,7 @@ class _RecordsCard extends ConsumerWidget {
         if (byId.containsKey(ev.exerciseId) && seen.add(ev.exerciseId)) ev,
     ].take(_count).toList();
     if (latest.isEmpty) return const SizedBox.shrink();
-    final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
     final lift = LiftColors.of(context);
     final year = DateTime.now().year;
 
@@ -459,15 +446,12 @@ class _RecordsCard extends ConsumerWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(e.name, style: t.bodyLarge),
+                                  Text(e.name, style: text.item),
                                   Text(
                                     '${kind.label} '
                                     '${fmtMetric(_metricOf(kind), ev.values[kind]!, unit, mode: e.loadMode)}'
                                     '${more > 0 ? ' · +$more more' : ''}',
-                                    style: t.bodySmall?.copyWith(
-                                      color: lift.muted,
-                                      fontFeatures: Fonts.tabular,
-                                    ),
+                                    style: text.caption,
                                   ),
                                 ],
                               ),
@@ -476,7 +460,7 @@ class _RecordsCard extends ConsumerWidget {
                             Text(
                               (ev.date.year == year ? _short : _shortYear)
                                   .format(ev.date),
-                              style: t.bodySmall?.copyWith(color: lift.muted),
+                              style: text.caption,
                             ),
                           ],
                         );
@@ -533,21 +517,10 @@ class _StatGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final muted = LiftColors.of(context).muted;
     Widget cell((String, String)? s) => Expanded(
       child: s == null
           ? const SizedBox.shrink()
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  s.$1,
-                  style: t.titleLarge?.copyWith(fontFeatures: Fonts.tabular),
-                ),
-                Text(s.$2, style: t.bodySmall?.copyWith(color: muted)),
-              ],
-            ),
+          : StatText(s.$1, label: s.$2),
     );
     return Column(
       spacing: Space.md,
@@ -641,8 +614,7 @@ class _BodyweightCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
-    final t = Theme.of(context).textTheme;
-    final lift = LiftColors.of(context);
+    final text = CardText.of(context);
     String kg(double v) => '${fmtWeight(v, unit)} ${unit.label}';
     final last = entries.lastOrNull;
     final avgs = bodyweightAverages(entries);
@@ -659,22 +631,17 @@ class _BodyweightCard extends ConsumerWidget {
           if (last == null)
             Text(
               'Log your weight to see how it changes.',
-              style: t.bodyMedium?.copyWith(color: lift.muted),
+              style: text.support,
             )
-          else ...[
-            Text(
+          else
+            StatText(
               kg(last.kg),
-              style: t.titleLarge?.copyWith(fontFeatures: Fonts.tabular),
-            ),
-            Text(
-              entries.length < 2
+              label: entries.length < 2
                   ? _day.format(last.date)
                   : '${fmtDelta(kgToUnit(avgs.last - avgs.first, unit))} '
                         '${unit.label} since ${_short.format(entries.first.date)}'
                         ' · 7-day avg',
-              style: t.bodySmall?.copyWith(color: lift.muted),
             ),
-          ],
           if (entries.length >= 2) ...[
             const SizedBox(height: Space.md),
             TrendChart(
@@ -695,7 +662,7 @@ class _BodyweightCard extends ConsumerWidget {
               padding: const EdgeInsets.only(top: Space.sm),
               child: Text(
                 'Dots are weigh-ins. The line is the 7-day average.',
-                style: t.bodySmall?.copyWith(color: lift.muted),
+                style: text.caption,
               ),
             ),
           ],

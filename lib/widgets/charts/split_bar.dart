@@ -15,9 +15,9 @@ class SplitBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final text = CardText.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final style = ChartStyle.of(context);
-    final muted = LiftColors.of(context).muted;
     final groups = [
       for (final g in MuscleGroup.values)
         if ((split[g] ?? 0) > 0) g,
@@ -67,12 +67,12 @@ class SplitBar extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: Space.xs),
-                      Text(g.label, style: t.bodySmall),
-                      const SizedBox(width: Space.xs),
                       Text(
-                        count(g),
-                        style: t.bodySmall?.copyWith(color: muted),
+                        g.label,
+                        style: text.caption.copyWith(color: scheme.onSurface),
                       ),
+                      const SizedBox(width: Space.xs),
+                      Text(count(g), style: text.caption),
                     ],
                   ),
               ],
