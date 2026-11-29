@@ -325,6 +325,26 @@ List<Set<PrKind>> liveRecords(ExerciseBests before, List<SetFact?> facts) {
   return result;
 }
 
+/// The sets of one session that hold its new records, by set id. [sets] are the
+/// session's working sets in order, measured against the bests [before] it; a
+/// kind goes to the first set with the session's best value. Together they
+/// hold the kinds of [computePrs].
+Map<int, Set<PrKind>> setRecords(
+  ExerciseBests before,
+  Iterable<(int, SetFact)> sets,
+) {
+  final best = <PrKind, (int, double)>{};
+  for (final (id, f) in sets) {
+    (ExerciseBests()..add(f)).beats(before).forEach((k, v) {
+      final b = best[k];
+      if (b == null || v > b.$2 + _eps) best[k] = (id, v);
+    });
+  }
+  final result = <int, Set<PrKind>>{};
+  best.forEach((k, v) => (result[v.$1] ??= {}).add(k));
+  return result;
+}
+
 /// Computes PRs set in [workoutId]. [facts] must contain all completed sets of
 /// finished workouts for the relevant exercises, including [workoutId].
 /// A PR requires an earlier best to beat. Returns exerciseId → kinds.

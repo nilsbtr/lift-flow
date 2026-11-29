@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../domain/history.dart';
-import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -14,6 +13,7 @@ import '../../widgets/common.dart';
 import '../workout/workout_actions.dart';
 import 'month_calendar.dart';
 import 'workout_day_sheet.dart';
+import 'workout_summary.dart';
 
 /// Finished workouts that include an exercise; follows the history.
 final _exerciseWorkoutsProvider = FutureProvider.autoDispose
@@ -108,7 +108,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final all = ref.watch(historyProvider).value;
-    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final firstDay = ref.watch(
       settingsProvider.select((s) => s.firstDayOfWeek),
     );
@@ -182,7 +181,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
             child: WorkoutSummaryCard(
               workout: w,
-              unit: unit,
               selected: w.id == widget.selectedId,
               onTap: () => context.go('/history/${w.id}'),
             ),
@@ -372,13 +370,11 @@ class WorkoutSummaryCard extends StatelessWidget {
   const WorkoutSummaryCard({
     super.key,
     required this.workout,
-    required this.unit,
     this.selected = false,
     this.onTap,
   });
 
   final Workout workout;
-  final WeightUnit unit;
   final bool selected;
   final VoidCallback? onTap;
 
@@ -387,12 +383,6 @@ class WorkoutSummaryCard extends StatelessWidget {
     final text = CardText.of(context);
     final muted = LiftColors.of(context).muted;
     final w = workout;
-    final duration = (w.endedAt ?? w.startedAt).difference(w.startedAt);
-    final parts = [
-      fmtDuration(duration),
-      '${w.totalSets} ${w.totalSets == 1 ? 'set' : 'sets'}',
-      if (w.totalVolumeKg > 0) fmtVolume(w.totalVolumeKg, unit),
-    ];
     return FlatCard(
       onTap: onTap,
       color: selected ? Theme.of(context).colorScheme.primaryContainer : null,
@@ -400,20 +390,22 @@ class WorkoutSummaryCard extends StatelessWidget {
         children: [
           SizedBox(
             width: 44,
-            child: Column(
-              children: [
-                Text(
-                  DateFormat('EEE').format(w.startedAt).toUpperCase(),
-                  style: text.label,
-                ),
-                Text('${w.startedAt.day}', style: text.stat),
-              ],
+            // Shrinks rather than break a word or number at large text sizes.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                children: [
+                  Text(
+                    DateFormat('EEE').format(w.startedAt).toUpperCase(),
+                    style: text.label,
+                  ),
+                  Text('${w.startedAt.day}', style: text.stat),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: Space.md),
-          Expanded(
-            child: CardHeading(w.name, support: parts.join(' · ')),
-          ),
+          Expanded(child: WorkoutSummary(workout: w)),
           AppIcon(AppIcons.chevronRight, color: muted),
         ],
       ),

@@ -387,15 +387,44 @@ final workoutInsightsProvider = FutureProvider.autoDispose
         workout: loaded.workout,
         facts: facts,
         history: history,
+        exercises: loaded.exercises,
       );
     });
 
-final workoutPrsProvider = FutureProvider.autoDispose
-    .family<Map<int, Set<PrKind>>, int>(
-      (ref, id) async =>
-          (await ref.watch(workoutInsightsProvider(id).future))?.prs ??
-          const {},
-    );
+/// What a workout's entry in the history says beyond its own row.
+class WorkoutContent {
+  const WorkoutContent(this.exercises, this.records);
+
+  /// Names in order.
+  final List<String> exercises;
+
+  /// Records set in it, counted like on the finish sheet.
+  final int records;
+}
+
+/// By workout id. Follows the history and the exercises' names.
+final workoutContentProvider = FutureProvider<Map<int, WorkoutContent>>((
+  ref,
+) async {
+  await (
+    ref.watch(historyProvider.future),
+    ref.watch(exercisesProvider.future),
+  ).wait;
+  final repo = ref.read(workoutRepoProvider);
+  final exercises = await repo.exercisesByWorkout();
+  final facts = await repo.setFacts([
+    for (final l in exercises.values)
+      for (final (id, _) in l) id,
+  ]);
+  final records = <int, int>{};
+  for (final e in prHistory(facts)) {
+    records[e.workoutId] = (records[e.workoutId] ?? 0) + e.values.length;
+  }
+  return {
+    for (final MapEntry(key: id, value: l) in exercises.entries)
+      id: WorkoutContent([for (final (_, n) in l) n], records[id] ?? 0),
+  };
+});
 
 class WeekSummary {
   const WeekSummary({

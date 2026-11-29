@@ -379,28 +379,77 @@ double? sessionDelta(List<SessionPoint> series, int workoutId) {
   return series[i].value - series[i - 1].value;
 }
 
+SetFact setFact(Exercise e, Workout w, WorkoutSet s) => SetFact(
+  workoutId: w.id,
+  startedAt: w.startedAt,
+  exerciseId: e.id,
+  type: e.trackingType,
+  mode: e.loadMode,
+  loadKg: s.loadKg,
+  reps: s.reps,
+  bodyweightKg: w.bodyweightKg,
+  durationSeconds: s.durationSeconds,
+  distanceM: s.distanceM,
+  muscleGroup: e.muscleGroup,
+  secondaryMuscles: e.secondaryMuscles,
+  perSide: e.perSide,
+  perDumbbell: e.perDumbbell,
+);
+
 /// Working-set facts of an exercise's sessions.
 List<SetFact> sessionFacts(Exercise e, Iterable<ExerciseSession> sessions) => [
   for (final s in sessions)
     for (final set in s.sets)
-      if (!set.setType.isWarmup)
-        SetFact(
-          workoutId: s.workout.id,
-          startedAt: s.workout.startedAt,
-          exerciseId: e.id,
-          type: e.trackingType,
-          mode: e.loadMode,
-          loadKg: set.loadKg,
-          reps: set.reps,
-          bodyweightKg: s.workout.bodyweightKg,
-          durationSeconds: set.durationSeconds,
-          distanceM: set.distanceM,
-          muscleGroup: e.muscleGroup,
-          secondaryMuscles: e.secondaryMuscles,
-          perSide: e.perSide,
-          perDumbbell: e.perDumbbell,
-        ),
+      if (!set.setType.isWarmup) setFact(e, s.workout, set),
 ];
+
+/// The main metric of one session and its change since the session before.
+typedef SessionTrend = ({TrendMetric metric, double value, double? delta});
+
+/// By workout id: each session's first metric that it has a value for.
+/// [facts] are one exercise's, see [metricsFor].
+Map<int, SessionTrend> sessionTrends(List<SetFact> facts) {
+  final out = <int, SessionTrend>{};
+  if (facts.isEmpty) return out;
+  for (final m in metricsFor(facts.first.type, facts.first.mode)) {
+    SessionPoint? prev;
+    for (final p in sessionSeries(facts, m)) {
+      final delta = prev == null ? null : p.value - prev.value;
+      out.putIfAbsent(
+        p.workoutId,
+        () => (metric: m, value: p.value, delta: delta),
+      );
+      prev = p;
+    }
+  }
+  return out;
+}
+
+/// The sets that set a record when they were logged, by set id: [setRecords]
+/// of every session.
+Map<int, Set<PrKind>> sessionRecords(
+  Exercise e,
+  Iterable<ExerciseSession> sessions,
+) {
+  ExerciseBests? before;
+  final out = <int, Set<PrKind>>{};
+  final ordered = sessions.sorted((a, b) {
+    final c = a.workout.startedAt.compareTo(b.workout.startedAt);
+    return c != 0 ? c : a.workout.id.compareTo(b.workout.id);
+  });
+  for (final s in ordered) {
+    final sets = [
+      for (final set in s.sets)
+        if (!set.setType.isWarmup) (set.id, setFact(e, s.workout, set)),
+    ];
+    if (before != null) out.addAll(setRecords(before, sets));
+    before ??= ExerciseBests();
+    for (final (_, f) in sets) {
+      before.add(f);
+    }
+  }
+  return out;
+}
 
 enum TrendRange {
   m3('3M', 3),
@@ -651,10 +700,14 @@ class WorkoutInsights {
   const WorkoutInsights({
     required this.prs,
     required this.lifts,
+    this.records = const {},
     this.previous,
   });
 
   final Map<int, Set<PrKind>> prs;
+
+  /// The sets that hold the [prs], by set id.
+  final Map<int, Set<PrKind>> records;
 
   /// By exercise id.
   final Map<int, LiftInsight> lifts;
@@ -664,11 +717,12 @@ class WorkoutInsights {
 }
 
 /// [facts] must hold all working sets of finished workouts for the exercises
-/// of [workout].
+/// of [workout], and [exercises] what was logged in it.
 WorkoutInsights workoutInsights({
   required Workout workout,
   required List<SetFact> facts,
   required Iterable<Workout> history,
+  List<LoadedExercise> exercises = const [],
   int points = 8,
 }) {
   final prs = computePrs(facts, workout.id);
@@ -687,6 +741,21 @@ WorkoutInsights workoutInsights({
       return;
     }
   });
+  final before = bestsBefore(facts, workout.id, workout.startedAt);
+  final records = <int, Set<PrKind>>{};
+  // An exercise can be in the workout twice.
+  groupBy(exercises, (e) => e.exercise.id).forEach((id, rows) {
+    final prev = before[id];
+    if (prev == null) return;
+    records.addAll(
+      setRecords(prev, [
+        for (final e in rows)
+          for (final s in e.sets)
+            if (s.isCompleted && !s.setType.isWarmup)
+              (s.id, setFact(e.exercise, workout, s)),
+      ]),
+    );
+  });
   final tid = workout.templateId;
   final previous = tid == null
       ? null
@@ -699,5 +768,10 @@ WorkoutInsights workoutInsights({
           ),
           (w) => w.startedAt,
         );
-  return WorkoutInsights(prs: prs, lifts: lifts, previous: previous);
+  return WorkoutInsights(
+    prs: prs,
+    lifts: lifts,
+    records: records,
+    previous: previous,
+  );
 }

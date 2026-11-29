@@ -1,13 +1,18 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
+import '../domain/records.dart';
 import '../domain/units.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../theme/tokens.dart';
 import 'common.dart';
 
-/// Logged sets of one exercise with their type, effort and notes: one set per
-/// line, or all on one wrapping line when [compact]. Effort is shown in
-/// [effort] mode and hidden when that is off.
+/// Logged sets of one exercise, one per line: label, load and reps with the
+/// loads lined up, and the type and effort at the end. Sets in [records] get a
+/// trophy. Effort is shown in [effort] mode and hidden when that is off.
 class SetList extends StatelessWidget {
   const SetList({
     super.key,
@@ -15,118 +20,202 @@ class SetList extends StatelessWidget {
     required this.sets,
     required this.unit,
     required this.effort,
-    this.compact = false,
+    this.records = const {},
   });
 
   final Exercise exercise;
   final List<WorkoutSet> sets;
   final WeightUnit unit;
   final EffortMode effort;
-  final bool compact;
 
-  String _set(WorkoutSet s) => fmtSet(
-    type: exercise.trackingType,
-    mode: exercise.loadMode,
-    loadKg: s.loadKg,
-    reps: s.reps,
-    durationSeconds: s.durationSeconds,
-    distanceM: s.distanceM,
-    unit: unit,
-  );
-
-  String? _effort(WorkoutSet s) => effort == EffortMode.off || s.rpe == null
-      ? null
-      : fmtEffortLabel(s.rpe!, effort);
+  /// Records by set id.
+  final Map<int, Set<PrKind>> records;
 
   @override
   Widget build(BuildContext context) {
     final text = CardText.of(context);
     final labels = setLabels(sets.map((s) => s.setType));
+    final parts = [
+      for (final s in sets)
+        setParts(
+          type: exercise.trackingType,
+          mode: exercise.loadMode,
+          loadKg: s.loadKg,
+          reps: s.reps,
+          durationSeconds: s.durationSeconds,
+          distanceM: s.distanceM,
+          unit: unit,
+        ),
+    ];
 
-    if (compact) {
-      // Lines break between sets, not inside one.
-      String whole(String s) => s.replaceAll(' ', '\u00A0');
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text.rich(
-            TextSpan(
-              children: [
-                for (final (i, s) in sets.indexed) ...[
-                  if (i > 0) const TextSpan(text: '   '),
-                  if (s.setType.letter.isNotEmpty)
-                    TextSpan(
-                      text: whole('${s.setType.letter} '),
-                      semanticsLabel: '${s.setType.label}, ',
-                      style: TextStyle(
-                        color: setTypeColor(context, s.setType),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  TextSpan(text: whole(_set(s))),
-                  if (_effort(s) case final e?)
-                    TextSpan(text: whole(' · $e')),
-                ],
-              ],
-            ),
-            style: text.support,
-          ),
-          for (final (i, s) in sets.indexed)
-            if (s.note case final note?)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  '${setSemantics(s.setType, labels[i])}: $note',
-                  style: text.caption,
-                ),
-              ),
-        ],
-      );
+    // Unscaled, as the spacers in the text scale with it.
+    final painter = TextPainter(textDirection: TextDirection.ltr);
+    double width(List<InlineSpan> spans) {
+      painter
+        ..text = TextSpan(children: spans, style: text.item)
+        ..layout();
+      return painter.width;
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final (i, s) in sets.indexed)
-          Padding(
+    final loads = [for (final p in parts) width([TextSpan(text: p.load)])];
+    final column = loads.fold(0.0, math.max);
+    final widest = [
+      for (final (i, p) in parts.indexed)
+        if (p.load != null) column - loads[i] + width(_valueSpans(p, text)),
+    ].fold(0.0, math.max);
+    painter.dispose();
+
+    final scaler = MediaQuery.textScalerOf(context);
+    final taken =
+        scaler.scale(_labelWidth) +
+        Space.md +
+        scaler.scale(records.isEmpty ? 0 : _trophyWidth);
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Where a lined up set would break, they all start at the left.
+        final aligned = scaler.scale(widest) <= box.maxWidth - taken;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.xs,
+          children: [
+            for (final (i, s) in sets.indexed)
+              _SetLine(
+                set: s,
+                label: labels[i],
+                parts: parts[i],
+                indent: aligned && parts[i].load != null
+                    ? column - loads[i]
+                    : 0,
+                effort: effort == EffortMode.off || s.rpe == null
+                    ? null
+                    : fmtEffortLabel(s.rpe!, effort),
+                records: records[s.id] ?? const {},
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Width of a set's label at the normal text size.
+const _labelWidth = 26.0;
+const _trophyWidth = Space.sm + IconSizes.xs;
+
+List<InlineSpan> _valueSpans(SetParts p, CardText text) => [
+  if (p.load case final l?) ...[
+    TextSpan(text: l),
+    if (p.loadUnit case final u?)
+      TextSpan(text: '\u00A0$u', style: text.caption),
+    TextSpan(text: ' $kTimes\u00A0', style: text.support),
+  ],
+  TextSpan(text: p.value),
+];
+
+class _SetLine extends StatelessWidget {
+  const _SetLine({
+    required this.set,
+    required this.label,
+    required this.parts,
+    required this.indent,
+    required this.effort,
+    required this.records,
+  });
+
+  final WorkoutSet set;
+  final String label;
+  final SetParts parts;
+
+  /// Space before the load that lines it up with the others.
+  final double indent;
+  final String? effort;
+  final Set<PrKind> records;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = CardText.of(context);
+    final lift = LiftColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final type = set.setType;
+    final color = setTypeColor(context, type);
+    // Warm-ups step back behind the working sets.
+    final value = text.item.copyWith(
+      color: type.isWarmup ? lift.muted : scheme.onSurface,
+    );
+    final side = [
+      if (type != SetType.normal) type.label,
+      ?effort,
+    ].join(' · ');
+    final load = [?parts.load, ?parts.loadUnit].join(' ');
+
+    return Semantics(
+      label: [
+        setSemantics(type, label),
+        parts.load == null ? parts.value : '$load $kTimes ${parts.value}',
+        ?effort,
+        for (final k in PrKind.values)
+          if (records.contains(k)) 'Record: ${k.label}',
+        ?set.note,
+      ].join(', '),
+      excludeSemantics: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: MediaQuery.textScalerOf(context).scale(_labelWidth),
             padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            decoration: BoxDecoration(
+              color: color?.withValues(alpha: 0.14) ?? lift.raised,
+              borderRadius: Radii.pill,
+            ),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: text.tag.copyWith(color: color ?? lift.muted),
+            ),
+          ),
+          const SizedBox(width: Space.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(
-                  width: 28,
-                  child: Text(
-                    labels[i],
-                    semanticsLabel: setSemantics(s.setType, labels[i]),
-                    style: text.item.copyWith(
-                      color:
-                          setTypeColor(context, s.setType) ??
-                          LiftColors.of(context).muted,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text.rich(
-                        TextSpan(
-                          text: _set(s),
-                          children: [
-                            if (_effort(s) case final e?)
-                              TextSpan(text: '   $e', style: text.caption),
-                          ],
-                        ),
-                        style: text.item,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: Space.sm,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          if (indent > 0)
+                            WidgetSpan(child: SizedBox(width: indent)),
+                          ..._valueSpans(parts, text),
+                          if (records.isNotEmpty)
+                            WidgetSpan(
+                              alignment: PlaceholderAlignment.middle,
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: Space.sm),
+                                child: AppIcon(
+                                  AppIcons.trophySolid,
+                                  size: IconSizes.xs,
+                                  color: lift.record,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                      if (s.note case final note?) Text(note, style: text.caption),
-                    ],
-                  ),
+                      style: value,
+                    ),
+                    if (side.isNotEmpty) Text(side, style: text.caption),
+                  ],
                 ),
+                if (set.note case final note?) Text(note, style: text.caption),
               ],
             ),
           ),
-      ],
+        ],
+      ),
     );
   }
 }

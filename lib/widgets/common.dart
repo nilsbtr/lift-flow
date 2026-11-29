@@ -272,6 +272,30 @@ class StatText extends StatelessWidget {
   }
 }
 
+/// [StatText] on a tile of its own, for a wrapping row of stats.
+class StatTile extends StatelessWidget {
+  const StatTile(
+    this.value, {
+    super.key,
+    required this.label,
+    this.minWidth = 100,
+  });
+  final String value;
+  final String label;
+  final double minWidth;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: BoxConstraints(minWidth: minWidth),
+    padding: const EdgeInsets.all(Space.md),
+    decoration: BoxDecoration(
+      color: LiftColors.of(context).raised,
+      borderRadius: Radii.mdAll,
+    ),
+    child: StatText(value, label: label),
+  );
+}
+
 /// Joins two exercise cards of a superset. Goes between them, without a gap.
 class SupersetLink extends StatelessWidget {
   const SupersetLink({super.key});

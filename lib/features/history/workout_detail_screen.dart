@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../domain/records.dart';
+import '../../domain/stats.dart';
 import '../../domain/supersets.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
@@ -11,9 +11,10 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
-import '../../widgets/set_list.dart';
+import '../../widgets/exercise_entry_card.dart';
 import '../workout/workout_actions.dart';
 import 'session_card.dart';
+import 'workout_summary.dart';
 
 class WorkoutDetailScreen extends ConsumerWidget {
   const WorkoutDetailScreen({super.key, required this.workoutId});
@@ -23,11 +24,10 @@ class WorkoutDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(workoutDetailProvider(workoutId));
     final loaded = async.value;
-    final prs = ref.watch(workoutPrsProvider(workoutId)).value ?? const {};
+    final insights = ref.watch(workoutInsightsProvider(workoutId)).value;
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final effort = ref.watch(settingsProvider.select((s) => s.effortMode));
     final t = Theme.of(context).textTheme;
-    final text = CardText.of(context);
     final lift = LiftColors.of(context);
     // Shown under History and Progress; links stay in whichever tab it's in.
     final here = GoRouterState.of(context).matchedLocation;
@@ -53,14 +53,18 @@ class WorkoutDetailScreen extends ConsumerWidget {
       return span != null && span.index < span.count - 1;
     }
 
+    SessionTrend? trend(int exerciseId) => switch (insights?.lifts[exerciseId]) {
+      final l? => (metric: l.metric, value: l.value, delta: l.delta),
+      null => null,
+    };
+
     final end = w.endedAt ?? w.startedAt;
+    final clock = DateFormat('HH:mm');
+    final records = insights?.prs.values.fold(0, (n, k) => n + k.length) ?? 0;
     final stats = [
-      DateFormat('EEE d MMM y · HH:mm').format(w.startedAt),
-      fmtDuration(end.difference(w.startedAt)),
-      '${w.totalSets} sets',
-      if (w.totalVolumeKg > 0) fmtVolume(w.totalVolumeKg, unit),
-      if (w.bodyweightKg != null)
-        'BW ${fmtWeight(w.bodyweightKg!, unit)} ${unit.label}',
+      (fmtDuration(end.difference(w.startedAt)), 'Duration'),
+      ('${w.totalSets}', w.totalSets == 1 ? 'Set' : 'Sets'),
+      if (w.totalVolumeKg > 0) (fmtVolume(w.totalVolumeKg, unit), 'Volume'),
     ];
 
     return Scaffold(
@@ -119,9 +123,22 @@ class WorkoutDetailScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.xxl),
         children: [
-          Text(
-            stats.join(' · '),
-            style: t.bodyMedium?.copyWith(color: lift.muted),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                [
+                  DateFormat('EEE, d MMM y').format(w.startedAt),
+                  '${clock.format(w.startedAt)}–${clock.format(end)}',
+                  if (w.bodyweightKg case final kg?)
+                    'BW ${fmtWeight(kg, unit)} ${unit.label}',
+                ].join(' · '),
+                style: t.bodyMedium?.copyWith(color: lift.muted),
+              ),
+              if (records > 0) RecordsTag(records),
+            ],
           ),
           if (w.note case final note?)
             Padding(
@@ -129,58 +146,40 @@ class WorkoutDetailScreen extends ConsumerWidget {
               child: Text(note, style: t.bodyMedium),
             ),
           const SizedBox(height: Space.lg),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            children: [
+              for (final (value, label) in stats)
+                // Narrow enough for three in a row on most phones.
+                StatTile(value, label: label, minWidth: 72),
+            ],
+          ),
+          const SizedBox(height: Space.lg),
           SessionCard(workout: loaded),
           const SizedBox(height: Space.sm),
           for (final (i, ex) in loaded.exercises.indexed) ...[
             Padding(
               // Cards of a superset are joined instead of spaced.
               padding: EdgeInsets.only(bottom: linked(i) ? 0 : Space.sm),
-              child: FlatCard(
+              child: ExerciseEntryCard(
+                title: ex.exercise.name,
+                exercise: ex.exercise,
+                sets: ex.sets,
+                unit: unit,
+                effort: effort,
+                trend: trend(ex.exercise.id),
+                records: insights?.records ?? const {},
+                tag: switch (spans[i]) {
+                  final span? => Tag(
+                    '${supersetLabel(span.count)} · '
+                    '${span.index + 1} of ${span.count}',
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  null => null,
+                },
+                note: ex.row.note,
                 onTap: () => context.go('$here/exercise/${ex.exercise.id}'),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(ex.exercise.name, style: text.title),
-                    if (spans[i] != null || prs[ex.exercise.id] != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: Space.xs,
-                        ),
-                        child: Wrap(
-                          spacing: Space.xs,
-                          runSpacing: Space.xs,
-                          children: [
-                            if (spans[i] case final span?)
-                              Tag(
-                                '${supersetLabel(span.count)} · '
-                                '${span.index + 1} of ${span.count}',
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                            if (prs[ex.exercise.id] case final kinds?)
-                              for (final k in PrKind.values)
-                                if (kinds.contains(k))
-                                  Tag(
-                                    k.label,
-                                    color: lift.record,
-                                    icon: AppIcons.trophySolid,
-                                  ),
-                          ],
-                        ),
-                      ),
-                    if (ex.row.note case final note?)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(note, style: text.support),
-                      ),
-                    const SizedBox(height: Space.sm),
-                    SetList(
-                      exercise: ex.exercise,
-                      sets: ex.sets,
-                      unit: unit,
-                      effort: effort,
-                    ),
-                  ],
-                ),
               ),
             ),
             if (linked(i)) const SupersetLink(),

@@ -1225,15 +1225,17 @@ void main() {
                 sets: run.sets.take(1).toList(),
                 unit: WeightUnit.kg,
                 effort: EffortMode.off,
-                compact: true,
               ),
             ],
           ),
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(find.textContaining('102.5 $kTimes 1:02:03'), findsOneWidget);
-      expect(find.textContaining('5.25\u00A0km\u00A0in\u00A027:30'), findsOneWidget);
+      expect(
+        find.textContaining('102.5\u00A0kg $kTimes\u00A01:02:03'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('5.25 km in 27:30'), findsOneWidget);
     });
   });
 

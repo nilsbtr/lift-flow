@@ -67,12 +67,14 @@ String fmtLoad({
   return '$kMinus${fmtWeight(-loadKg, unit)}';
 }
 
-/// "80 × 8", "BW × 12", "+10 × 8", "−20 × 8". Time and distance sets read
-/// "1:30", "20 × 1:30", "5 km in 27:30" or "40 × 30 m".
-///
+/// A logged set in its parts. [load] is null when the set has none to show and
+/// [loadUnit] when the load is no weight ("BW", "–"). [value] is the reps,
+/// time or distance.
+typedef SetParts = ({String? load, String? loadUnit, String value});
+
 /// A set is shown by what it holds, so sets logged before an exercise changed
 /// its type stay readable.
-String fmtSet({
+SetParts setParts({
   required TrackingType type,
   required LoadMode mode,
   required double? loadKg,
@@ -81,6 +83,11 @@ String fmtSet({
   double? distanceM,
   required WeightUnit unit,
 }) {
+  SetParts weighted(String value) => (
+    load: fmtWeight(loadKg!, unit),
+    loadUnit: unit.label,
+    value: value,
+  );
   final timed = durationSeconds != null || distanceM != null;
   if (reps == null ? timed || !type.hasReps : timed && !type.hasReps) {
     final du = DistanceUnit.of(unit, mode);
@@ -90,16 +97,43 @@ String fmtSet({
     ].join(' in ');
     final text = value.isEmpty ? '–' : value;
     return loadKg != null && loadKg > 0
-        ? '${fmtWeight(loadKg, unit)} $kTimes $text'
-        : text;
+        ? weighted(text)
+        : (load: null, loadUnit: null, value: text);
   }
   if (!type.hasReps) {
     return loadKg == null
-        ? '$reps reps'
-        : '${fmtWeight(loadKg, unit)} $kTimes $reps';
+        ? (load: null, loadUnit: null, value: '$reps reps')
+        : weighted('$reps');
   }
   final load = fmtLoad(type: type, mode: mode, loadKg: loadKg, unit: unit);
-  return '$load $kTimes ${reps ?? '–'}';
+  return (
+    load: load,
+    loadUnit: load == 'BW' || load == '–' ? null : unit.label,
+    value: '${reps ?? '–'}',
+  );
+}
+
+/// "80 × 8", "BW × 12", "+10 × 8", "−20 × 8". Time and distance sets read
+/// "1:30", "20 × 1:30", "5 km in 27:30" or "40 × 30 m".
+String fmtSet({
+  required TrackingType type,
+  required LoadMode mode,
+  required double? loadKg,
+  required int? reps,
+  int? durationSeconds,
+  double? distanceM,
+  required WeightUnit unit,
+}) {
+  final p = setParts(
+    type: type,
+    mode: mode,
+    loadKg: loadKg,
+    reps: reps,
+    durationSeconds: durationSeconds,
+    distanceM: distanceM,
+    unit: unit,
+  );
+  return p.load == null ? p.value : '${p.load} $kTimes ${p.value}';
 }
 
 /// Effort as entered in [mode]: the RPE, or RIR (10 − RPE). Empty when unset.
