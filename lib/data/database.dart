@@ -42,6 +42,19 @@ class MuscleGroupsConverter extends TypeConverter<List<MuscleGroup>, String> {
   String toSql(List<MuscleGroup> value) => value.map((g) => g.name).join(',');
 }
 
+/// Equipment the user added.
+@DataClassName('CustomEquipment')
+class CustomEquipments extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 40)();
+
+  /// Weight without plates. Null for equipment that takes no plates.
+  RealColumn get barWeightKg => real().nullable()();
+
+  /// Smallest increase without plates. Null uses the usual one.
+  RealColumn get stepKg => real().nullable()();
+}
+
 @DataClassName('Exercise')
 @TableIndex(name: 'idx_exercises_archived', columns: {#isArchived})
 class Exercises extends Table {
@@ -65,6 +78,13 @@ class Exercises extends Table {
   TextColumn get secondaryMuscles => text()
       .map(const MuscleGroupsConverter())
       .withDefault(const Constant(''))();
+
+  /// Set only with [Equipment.other].
+  IntColumn get customEquipmentId => integer().nullable().references(
+    CustomEquipments,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
 }
 
 @DataClassName('TemplateFolder')
@@ -238,6 +258,9 @@ class AppSettings extends Table {
   BoolColumn get setMenuHintSeen =>
       boolean().withDefault(const Constant(false))();
 
+  /// Null uses the default SZ bar for the current unit.
+  RealColumn get szBarWeightKg => real().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -265,6 +288,7 @@ class RestState extends Table {
 
 @DriftDatabase(
   tables: [
+    CustomEquipments,
     Exercises,
     TemplateFolders,
     WorkoutTemplates,
@@ -288,7 +312,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -402,6 +426,14 @@ class AppDatabase extends _$AppDatabase {
       // Progress photos were removed.
       from3To4: (m, schema) async {
         await m.deleteTable('progress_photos');
+      },
+      from4To5: (m, schema) async {
+        await m.createTable(schema.customEquipments);
+        await m.addColumn(
+          schema.exercises,
+          schema.exercises.customEquipmentId,
+        );
+        await m.addColumn(schema.appSettings, schema.appSettings.szBarWeightKg);
       },
     ),
     beforeOpen: (details) async {

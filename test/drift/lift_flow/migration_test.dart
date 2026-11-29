@@ -11,6 +11,7 @@ import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
 import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
+import 'generated/schema_v5.dart' as v5;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -327,6 +328,47 @@ void main() {
             )
             .get();
         expect(tables, isEmpty);
+      },
+    );
+  });
+
+  test('v4 to v5 adds custom equipment and keeps exercises', () async {
+    final at = DateTime(2025, 1, 1, 18).millisecondsSinceEpoch ~/ 1000;
+    await verifier.testWithDataIntegrity(
+      oldVersion: 4,
+      newVersion: 5,
+      createOld: v4.DatabaseAtV4.new,
+      createNew: v5.DatabaseAtV5.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: (batch, oldDb) {
+        batch.insert(
+          oldDb.exercises,
+          v4.ExercisesData(
+            id: 1,
+            name: 'Curl',
+            muscleGroup: 'biceps',
+            trackingType: 'weights',
+            loadMode: 'none',
+            isArchived: 0,
+            createdAt: at,
+            equipment: 'barbell',
+            perSide: 0,
+            perDumbbell: 0,
+            secondaryMuscles: 'forearms',
+          ),
+        );
+      },
+      validateItems: (newDb) async {
+        final e = await newDb.select(newDb.exercises).getSingle();
+        expect((e.name, e.equipment, e.secondaryMuscles, e.customEquipmentId), (
+          'Curl',
+          'barbell',
+          'forearms',
+          null,
+        ));
+        expect(await newDb.select(newDb.customEquipments).get(), isEmpty);
+        final s = await newDb.select(newDb.appSettings).getSingle();
+        expect(s.szBarWeightKg, null);
       },
     );
   });

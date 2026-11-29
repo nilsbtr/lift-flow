@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../data/database.dart';
+import 'equipment.dart';
 
 /// How often and how recently an exercise was logged in finished workouts.
 class ExerciseUsage {
@@ -29,6 +30,9 @@ const _abbreviations = <String, List<List<String>>>{
   ],
   'bb': [
     ['barbell'],
+  ],
+  'ez': [
+    ['sz', 'ez'],
   ],
   'kb': [
     ['kettlebell'],
@@ -76,12 +80,16 @@ String _singular(String t) =>
 /// query is split into words that may come in any order and match the start of
 /// a word in the name, equipment or muscle group. Common abbreviations such as
 /// "db" or "ohp" are expanded. Name matches score higher than the rest.
-double? matchScore(Exercise e, String query) {
+double? matchScore(
+  Exercise e,
+  String query, {
+  CustomEquipmentById custom = const {},
+}) {
   final words = _tokens(query);
   if (words.isEmpty) return 0;
   final name = _tokens(e.name);
   final other = [
-    ..._tokens(e.equipment.label),
+    ..._tokens(equipmentLabel(e, custom)),
     if (e.trackingType == TrackingType.bodyweight) 'bodyweight',
     if (e.trackingType == TrackingType.duration) 'time',
     if (e.trackingType == TrackingType.distance) 'distance',
@@ -125,6 +133,7 @@ RankedExercises rankExercises(
   String query = '',
   MuscleGroup? group,
   Map<int, ExerciseUsage> usage = const {},
+  CustomEquipmentById custom = const {},
   DateTime? now,
 }) {
   final t = now ?? DateTime.now();
@@ -139,7 +148,7 @@ RankedExercises rankExercises(
   if (_tokens(query).isNotEmpty) {
     final scored = <(Exercise, double)>[
       for (final e in pool)
-        if (matchScore(e, query) case final s?) (e, s),
+        if (matchScore(e, query, custom: custom) case final s?) (e, s),
     ];
     scored.sort((a, b) {
       final c = b.$2.compareTo(a.$2);

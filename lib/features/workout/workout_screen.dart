@@ -676,14 +676,12 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
     final target = ex.type.hasReps
         ? fmtRepsRange(ex.repsMin, ex.repsMax)
         : '';
-    final (barKg, plates) = ref.watch(
-      settingsProvider.select((s) => (s.barWeightKg, s.plates)),
-    );
-    final bar = BarSetup.of(barKg, plates, unit);
-    final barbell =
-        ex.type == TrackingType.weights &&
-        ex.exercise.equipment == Equipment.barbell;
-    final warmups = ex.warmups(barKg: bar.barKg);
+    final plates = ref.watch(settingsProvider.select((s) => s.plates));
+    final barKg = ex.barKg;
+    final bar = ex.type == TrackingType.weights && barKg != null
+        ? BarSetup(barKg, parsePlates(plates, unit))
+        : null;
+    final warmups = ex.warmups();
     final increase = ex.increaseKg;
     final superset = widget.superset;
     final meta = [
@@ -897,7 +895,7 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                             unit: unit,
                             effort: effort,
                             records: records[ex.sets[i].id] ?? const {},
-                            bar: barbell ? bar : null,
+                            bar: bar,
                           ),
                         ),
                       Padding(

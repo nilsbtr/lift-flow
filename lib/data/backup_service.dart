@@ -7,7 +7,7 @@ import '../domain/csv_export.dart';
 import '../domain/muscles.dart';
 import 'database.dart';
 
-const int kBackupVersion = 4;
+const int kBackupVersion = 5;
 const int kMaxBackupBytes = 20 * 1024 * 1024;
 
 class BackupFormatException implements Exception {
@@ -36,6 +36,7 @@ class BackupService {
     final settings = await (_db.select(
       _db.appSettings,
     )..where((s) => s.id.equals(1))).getSingle();
+    final equipment = await _db.select(_db.customEquipments).get();
     final exercises = await _db.select(_db.exercises).get();
     final folders = await _db.select(_db.templateFolders).get();
     final templates = await _db.select(_db.workoutTemplates).get();
@@ -63,6 +64,7 @@ class BackupService {
         'restSound': settings.restSound,
         'firstDayOfWeek': settings.firstDayOfWeek,
         'barWeightKg': settings.barWeightKg,
+        'szBarWeightKg': settings.szBarWeightKg,
         'plates': settings.plates,
         'balanceMin': settings.balanceMin,
         'balanceMax': settings.balanceMax,
@@ -72,6 +74,15 @@ class BackupService {
       },
       'bodyweight': [
         for (final b in bodyweight) {'date': _day(b.date), 'kg': b.kg},
+      ],
+      'equipment': [
+        for (final q in equipment)
+          {
+            'id': q.id,
+            'name': q.name,
+            'barWeightKg': q.barWeightKg,
+            'stepKg': q.stepKg,
+          },
       ],
       'exercises': [
         for (final e in exercises)
@@ -85,6 +96,7 @@ class BackupService {
             'isArchived': e.isArchived,
             'createdAt': _iso(e.createdAt),
             'equipment': e.equipment.name,
+            'customEquipmentId': e.customEquipmentId,
             'perSide': e.perSide,
             'perDumbbell': e.perDumbbell,
             'secondaryMuscles': [for (final g in e.secondaryMuscles) g.name],
@@ -187,8 +199,10 @@ class BackupService {
     final sets = await (_db.select(
       _db.workoutSets,
     )..where((s) => s.isCompleted)).get();
+    final equipment = await _db.select(_db.customEquipments).get();
     final source = (
       workouts: workouts,
+      equipment: {for (final q in equipment) q.id: q},
       exercises: exercises,
       workoutExercises: wExercises,
       sets: sets,
@@ -213,6 +227,7 @@ class BackupService {
       await _clear();
       await _db.update(_db.appSettings).write(parsed.settings);
       await _db.batch((b) {
+        b.insertAll(_db.customEquipments, parsed.equipment);
         b.insertAll(_db.exercises, parsed.exercises);
         b.insertAll(_db.templateFolders, parsed.folders);
         b.insertAll(_db.workoutTemplates, parsed.templates);
@@ -258,6 +273,7 @@ class BackupService {
     await _db.delete(_db.workoutTemplates).go();
     await _db.delete(_db.templateFolders).go();
     await _db.delete(_db.exercises).go();
+    await _db.delete(_db.customEquipments).go();
   }
 
   static String _iso(DateTime d) => d.toUtc().toIso8601String();
@@ -280,6 +296,7 @@ class ParsedWorkoutExercise {
 class ParsedBackup {
   ParsedBackup({
     required this.settings,
+    required this.equipment,
     required this.exercises,
     required this.folders,
     required this.templates,
@@ -290,6 +307,7 @@ class ParsedBackup {
   });
 
   final AppSettingsCompanion settings;
+  final List<CustomEquipmentsCompanion> equipment;
   final List<ExercisesCompanion> exercises;
   final List<TemplateFoldersCompanion> folders;
   final List<WorkoutTemplatesCompanion> templates;
@@ -436,6 +454,7 @@ ParsedBackup parseBackup(Uint8List bytes) {
   }
   final v2 = version >= 2;
   final v3 = version >= 3;
+  final v5 = version >= 5;
 
   // Settings
   final s = _map(m['settings'], 'settings');
@@ -465,6 +484,9 @@ ParsedBackup parseBackup(Uint8List bytes) {
     barWeightKg: Value(
       v3 ? _numOrNull(s, 'barWeightKg', min: 0, max: 500) : null,
     ),
+    szBarWeightKg: Value(
+      v5 ? _numOrNull(s, 'szBarWeightKg', min: 0, max: 500) : null,
+    ),
     plates: Value(v3 ? _platesOrNull(s, 'plates') : null),
     balanceMin: Value(balanceMin),
     balanceMax: Value(balanceMax),
@@ -480,6 +502,31 @@ ParsedBackup parseBackup(Uint8List bytes) {
       v3 ? _int(s, 'reminderMinutes', min: 0, max: 1439) : 1080,
     ),
   );
+
+  // Custom equipment
+  final equipmentIds = <int>{};
+  final equipmentNames = {
+    for (final q in Equipment.values) q.label.toLowerCase(),
+  };
+  final equipment = <CustomEquipmentsCompanion>[];
+  for (final raw in v5 ? _list(m, 'equipment') : const <Object?>[]) {
+    final q = _map(raw, 'equipment');
+    final id = _int(q, 'id', min: 1);
+    if (!equipmentIds.add(id)) _fail('duplicate equipment id $id');
+    final name = _str(q, 'name', min: 1, max: 40).trim();
+    if (name.isEmpty) _fail('equipment name is empty');
+    if (!equipmentNames.add(name.toLowerCase())) {
+      _fail('duplicate equipment “$name”');
+    }
+    equipment.add(
+      CustomEquipmentsCompanion.insert(
+        id: Value(id),
+        name: name,
+        barWeightKg: Value(_numOrNull(q, 'barWeightKg', min: 0, max: 500)),
+        stepKg: Value(_numOrNull(q, 'stepKg', min: 0.01, max: 500)),
+      ),
+    );
+  }
 
   // Exercises
   final exerciseInfo = <int, (TrackingType, LoadMode)>{};
@@ -498,6 +545,13 @@ ParsedBackup parseBackup(Uint8List bytes) {
         : _enum(LoadMode.values, e, 'loadMode');
     exerciseInfo[id] = (type, mode);
     final group = _enum(MuscleGroup.values, e, 'muscleGroup');
+    final kind = v3
+        ? _enum(Equipment.values, e, 'equipment')
+        : Equipment.none;
+    final customId = v5 ? _intOrNull(e, 'customEquipmentId') : null;
+    if (customId != null && !equipmentIds.contains(customId)) {
+      _fail('unknown equipment id $customId');
+    }
     exercises.add(
       ExercisesCompanion.insert(
         id: Value(id),
@@ -509,9 +563,8 @@ ParsedBackup parseBackup(Uint8List bytes) {
         notes: Value(_strOrNull(e, 'notes', max: 500)),
         isArchived: Value(_bool(e, 'isArchived')),
         createdAt: _date(e, 'createdAt'),
-        equipment: Value(
-          v3 ? _enum(Equipment.values, e, 'equipment') : Equipment.none,
-        ),
+        equipment: Value(kind),
+        customEquipmentId: Value(kind == Equipment.other ? customId : null),
         perSide: Value(v3 && _bool(e, 'perSide')),
         perDumbbell: Value(v3 && _bool(e, 'perDumbbell')),
         secondaryMuscles: Value(
@@ -707,6 +760,7 @@ ParsedBackup parseBackup(Uint8List bytes) {
 
   return ParsedBackup(
     settings: settings,
+    equipment: equipment,
     exercises: exercises,
     folders: folders,
     templates: templates,

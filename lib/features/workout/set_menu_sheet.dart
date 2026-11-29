@@ -20,7 +20,7 @@ String _typeHint(SetType t) => switch (t) {
 };
 
 /// Set type, note and delete for one set of [exercise]. [plates] is the
-/// barbell loading for its weight, shown when given.
+/// plate loading for its weight, shown when given.
 Future<void> showSetMenu(
   BuildContext context, {
   required WorkoutEditor editor,

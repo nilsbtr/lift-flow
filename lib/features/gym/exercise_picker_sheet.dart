@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/equipment.dart';
 import '../../domain/exercise_search.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
@@ -95,11 +96,13 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
     final groups = {for (final e in available) e.muscleGroup};
     // A filter whose exercises are all gone no longer applies.
     final group = groups.contains(_group) ? _group : null;
+    final custom = ref.watch(customEquipmentProvider);
     final ranked = rankExercises(
       available,
       query: q,
       group: group,
       usage: ref.watch(exerciseUsageProvider).value ?? const {},
+      custom: custom,
     );
     final list = ranked.exercises;
     final exact = all.any((e) => e.name.toLowerCase() == q);
@@ -181,7 +184,7 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
                   key: ValueKey(e.id),
                   title: Text(e.name),
                   subtitle: Text(
-                    '${e.muscleGroup.label} · ${exerciseSubtitle(e)}',
+                    '${e.muscleGroup.label} · ${exerciseSubtitle(e, custom)}',
                   ),
                   trailing: widget.single
                       ? null
@@ -238,8 +241,11 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
 
 /// Equipment and type for a list subtitle, e.g. "Barbell", "Bodyweight" or
 /// "Kettlebell · Distance + weight".
-String exerciseSubtitle(Exercise e) => [
-  if (e.equipment != Equipment.none) e.equipment.label,
+String exerciseSubtitle(
+  Exercise e, [
+  CustomEquipmentById custom = const {},
+]) => [
+  if (e.equipment != Equipment.none) equipmentLabel(e, custom),
   if (e.equipment == Equipment.none ||
       e.trackingType != TrackingType.weights)
     exerciseTypeLabel(e),

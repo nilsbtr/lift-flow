@@ -70,6 +70,7 @@ DraftExercise draft(
   repsMin: repsMin,
   repsMax: repsMax,
   stepKg: stepKg,
+  barKg: (of?.equipment ?? Equipment.barbell).isBar ? 20 : null,
   targetWeightKg: targetWeightKg,
   supersetGroup: supersetGroup,
 );
@@ -197,26 +198,26 @@ void main() {
 
     test('warm-ups are offered for weights with a known working weight', () {
       final open = [set(1), set(2)];
-      expect(draft(open).warmups(barKg: 20), isEmpty, reason: 'no weight');
-      expect(draft([set(1, kg: 100), set(2)]).warmups(barKg: 20), hasLength(4));
+      expect(draft(open).warmups(), isEmpty, reason: 'no weight');
+      expect(draft([set(1, kg: 100), set(2)]).warmups(), hasLength(4));
       final hinted = draft(open, previous: [set(9, kg: 60, reps: 8)]);
       expect(
-        [for (final w in hinted.warmups(barKg: 20)) w.loadKg],
+        [for (final w in hinted.warmups()) w.loadKg],
         [20, 30, 42.5, 50],
       );
       final dumbbell = draft([
         set(1, kg: 30),
       ], of: exercise(equipment: Equipment.dumbbell));
-      expect(dumbbell.warmups(barKg: 20).first.loadKg, 15);
+      expect(dumbbell.warmups().first.loadKg, 15);
 
       expect(
         draft([set(1, kg: 40, type: SetType.warmup), set(2, kg: 100)])
-            .warmups(barKg: 20),
+            .warmups(),
         isEmpty,
         reason: 'has warm-ups',
       );
       expect(
-        draft([set(1, kg: 100, reps: 5, done: true)]).warmups(barKg: 20),
+        draft([set(1, kg: 100, reps: 5, done: true)]).warmups(),
         isEmpty,
         reason: 'already working',
       );
@@ -224,7 +225,7 @@ void main() {
         draft(
           [set(1, kg: 10)],
           of: exercise(type: TrackingType.bodyweight, mode: LoadMode.added),
-        ).warmups(barKg: 20),
+        ).warmups(),
         isEmpty,
         reason: 'bodyweight',
       );
@@ -742,7 +743,7 @@ void main() {
     test('warm-up sets go before the first working set', () async {
       final (id, editor) = await open([bench]);
       final a = drafts(id).single;
-      expect(a.warmups(barKg: 20), isEmpty);
+      expect(a.warmups(), isEmpty);
       await editor.addWarmups(a.id);
       expect(drafts(id).single.sets, hasLength(2), reason: 'no weight yet');
 
@@ -758,7 +759,7 @@ void main() {
         ('', null, null),
       ]);
       expect(now.sets.every((s) => !s.isCompleted), isTrue);
-      expect(now.warmups(barKg: 20), isEmpty);
+      expect(now.warmups(), isEmpty);
       await pumpEventQueue();
       final saved = (await stored(id)).single.sets;
       expect(saved.map((s) => s.position), [0, 1, 2, 3, 4, 5]);
@@ -1052,7 +1053,7 @@ void main() {
       await tester.tap(find.text('Save'));
       await settle(tester);
       expect(find.text('15 kg'), findsOneWidget);
-      expect(find.text('Default'), findsNothing);
+      expect(find.text('Default'), findsOneWidget, reason: 'the SZ bar');
 
       await tester.tap(find.text('Plates'));
       await settle(tester);

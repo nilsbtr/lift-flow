@@ -61,5 +61,6 @@ Future<void> resetAppState(WidgetRef ref) async {
   ref.invalidate(forgottenAskedProvider);
   unawaited(ref.read(notificationsProvider).clear());
   await ref.read(settingsProvider.notifier).reload();
+  await ref.read(customEquipmentProvider.notifier).reload();
   await ref.read(settingsProvider.notifier).syncReminders();
 }

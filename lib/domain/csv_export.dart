@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../data/database.dart';
+import 'equipment.dart';
 import 'units.dart';
 
 /// Everything [setsCsv] needs, plain data so it can cross to an isolate.
 typedef CsvSource = ({
   List<Workout> workouts,
+  CustomEquipmentById equipment,
   List<Exercise> exercises,
   List<WorkoutExercise> workoutExercises,
   List<WorkoutSet> sets,
@@ -77,7 +79,9 @@ String setsCsv(CsvSource src, WeightUnit unit) {
             w.name,
             e.name,
             e.muscleGroup.label,
-            e.equipment == Equipment.none ? '' : e.equipment.label,
+            e.equipment == Equipment.none
+                ? ''
+                : equipmentLabel(e, src.equipment),
             '${i + 1}',
             s.setType.label,
             s.loadKg == null ? '' : fmtNum(s.loadKg!),

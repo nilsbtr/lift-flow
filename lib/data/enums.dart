@@ -49,13 +49,21 @@ enum MuscleGroup {
 enum Equipment {
   none('None'),
   barbell('Barbell'),
+  szBar('SZ bar'),
   dumbbell('Dumbbell'),
   machine('Machine'),
   cable('Cable'),
-  kettlebell('Kettlebell');
+  kettlebell('Kettlebell'),
+
+  /// Equipment the user added (`Exercises.customEquipmentId`), or nothing in
+  /// particular once that is deleted.
+  other('Other');
 
   const Equipment(this.label);
   final String label;
+
+  /// Loaded with plates on a bar whose weight is in the settings.
+  bool get isBar => this == barbell || this == szBar;
 }
 
 enum TrackingType {
