@@ -78,16 +78,37 @@ void main() {
       await tester.tap(inOctober('12'));
       expect(tapped, isNull);
 
-      // Older months follow below, back to the first one with a workout.
+      // Older months are above, back to the first one with a workout.
       await tester.scrollUntilVisible(find.text('August 2026'), 200);
       expect(find.text('September 2026'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('August 2026')).dy,
+        lessThan(tester.getTopLeft(find.text('September 2026')).dy),
+      );
       expect(find.text('No workouts'), findsOneWidget);
-      await tester.drag(find.byType(ListView), const Offset(0, -2000));
+      await tester.drag(find.byType(ListView), const Offset(0, 2000));
       await tester.pump();
       expect(find.text('July 2026'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a calendar with one month starts at the top', (tester) async {
+    narrow(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: MonthCalendar(
+            now: DateTime(2026, 10, 14),
+            workouts: [workout(1, DateTime(2026, 10, 13, 18), 'Legs')],
+            onTapDay: (_) {},
+          ),
+        ),
+      ),
+    );
+    expect(tester.getTopLeft(find.text('October 2026')).dy, lessThan(100));
+  });
 
   testWidgets('history search, empty result and calendar at 320 dp', (
     tester,

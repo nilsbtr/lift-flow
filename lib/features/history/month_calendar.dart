@@ -6,9 +6,9 @@ import '../../domain/stats.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 
-/// Every month from the current one back to the first with a workout, newest
-/// first, in one scroll view. Trained days are marked and weeks start on
-/// [firstDay]. Taps on trained days call [onTapDay].
+/// Every month from the first with a workout to the current one, in one scroll
+/// view that opens at the bottom on the current month. Trained days are marked
+/// and weeks start on [firstDay]. Taps on trained days call [onTapDay].
 class MonthCalendar extends StatelessWidget {
   const MonthCalendar({
     super.key,
@@ -36,15 +36,21 @@ class MonthCalendar extends StatelessWidget {
       if (d.isBefore(first)) first = DateTime(d.year, d.month);
     }
     final months = (now.year - first.year) * 12 + now.month - first.month + 1;
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: Space.xxl),
-      itemCount: months,
-      itemBuilder: (_, i) => _Month(
-        month: DateTime(now.year, now.month - i),
-        count: count,
-        firstDay: firstDay,
-        today: dayOf(now),
-        onTapDay: onTapDay,
+    // Shrink-wrapped so that a short history starts at the top.
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ListView.builder(
+        reverse: true,
+        shrinkWrap: true,
+        padding: const EdgeInsets.only(bottom: Space.xxl),
+        itemCount: months,
+        itemBuilder: (_, i) => _Month(
+          month: DateTime(now.year, now.month - i),
+          count: count,
+          firstDay: firstDay,
+          today: dayOf(now),
+          onTapDay: onTapDay,
+        ),
       ),
     );
   }
