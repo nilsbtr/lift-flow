@@ -133,8 +133,19 @@ class _BarPainter extends CustomPainter {
   /// Labels squeezed below this share of their size are left out.
   static const double _minLabel = 0.7;
 
-  /// Height of a digit in its line.
+  /// Labels are laid out this much larger and drawn smaller again: text is
+  /// painted on a baseline in whole pixels, which would move small labels.
+  static const double _oversample = 8;
+
+  /// Room for the height of a digit, as a share of the font size.
   static const double _digit = 0.75;
+
+  /// The height of a digit of the label font, as a share of the font size.
+  static const double _digitInk = 0.705;
+
+  /// How far a leading 1 moves the middle of what is drawn to the right, as a
+  /// share of the font size: it has more space before it than other digits.
+  static const double _leadingOne = 0.025;
 
   @override
   void paint(Canvas canvas, Size box) {
@@ -215,10 +226,13 @@ class _BarPainter extends CustomPainter {
   /// The weight on a plate: upright if that gets it at least as large,
   /// otherwise along the plate.
   void _paintLabel(Canvas canvas, Rect plate, double kg, Color on) {
+    final weight = fmtWeight(kg, unit);
+    final size = label.fontSize! * _oversample;
     final text = TextPainter(
       text: TextSpan(
-        text: fmtWeight(kg, unit),
+        text: weight,
         style: label.copyWith(
+          fontSize: size,
           height: 1,
           color: on.computeLuminance() > 0.179 ? Colors.black : Colors.white,
         ),
@@ -227,7 +241,7 @@ class _BarPainter extends CustomPainter {
     )..layout();
     final digit = text.height * _digit;
     double fit(double width, double height) =>
-        math.min(1, math.min(width / text.width, height / digit));
+        math.min(1, _oversample * math.min(width / text.width, height / digit));
     final w = plate.width - 2;
     final h = plate.height - 2;
     final upright = fit(w, h);
@@ -238,8 +252,18 @@ class _BarPainter extends CustomPainter {
         ..save()
         ..translate(plate.center.dx, plate.center.dy);
       if (along > upright) canvas.rotate(-math.pi / 2);
-      canvas.scale(scale);
-      text.paint(canvas, Offset(-text.width / 2, -text.height / 2));
+      canvas.scale(scale / _oversample);
+      // Digits stand on the baseline, above the middle of their line.
+      final baseline = text.computeDistanceToActualBaseline(
+        TextBaseline.alphabetic,
+      );
+      text.paint(
+        canvas,
+        Offset(
+          -text.width / 2 - (weight.startsWith('1') ? _leadingOne * size : 0),
+          _digitInk * size / 2 - baseline,
+        ),
+      );
       canvas.restore();
     }
     text.dispose();
