@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lift_flow/theme/app_theme.dart';
 import 'package:lift_flow/theme/tokens.dart';
@@ -103,5 +105,39 @@ void main() {
     );
     final title = tester.getRect(find.text('Trend'));
     expect(title.top - card.top, closeTo(Space.md, 1));
+  });
+
+  test('a pressed card keeps its text readable', () {
+    double contrast(Color a, Color b) {
+      final (la, lb) = (a.computeLuminance(), b.computeLuminance());
+      return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+    }
+
+    for (final (name, theme) in [
+      ('light', AppTheme.light()),
+      ('dark', AppTheme.dark()),
+      ('black', AppTheme.dark(pureBlack: true)),
+      for (final b in Brightness.values)
+        (
+          'dynamic ${b.name}',
+          AppTheme.dynamicTheme(
+            ColorScheme.fromSeed(seedColor: Colors.teal, brightness: b),
+          ),
+        ),
+    ]) {
+      final surface = theme.colorScheme.surface;
+      final pressed = Color.alphaBlend(
+        theme.splashColor,
+        Color.alphaBlend(theme.highlightColor, surface),
+      );
+      expect(pressed, isNot(surface), reason: name);
+      final muted = theme.extension<LiftColors>()!.muted;
+      expect(contrast(muted, pressed), greaterThan(3.5), reason: name);
+      expect(
+        contrast(theme.colorScheme.onSurface, pressed),
+        greaterThan(7),
+        reason: name,
+      );
+    }
   });
 }

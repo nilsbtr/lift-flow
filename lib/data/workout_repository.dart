@@ -4,6 +4,7 @@ import '../domain/exercise_search.dart';
 import '../domain/finish.dart';
 import '../domain/equipment.dart';
 import '../domain/records.dart';
+import '../domain/set_plan.dart';
 import '../domain/supersets.dart';
 import '../domain/workout_name.dart';
 import 'database.dart';
@@ -324,32 +325,24 @@ class WorkoutRepository {
               workoutId: id,
               exerciseId: it.exercise.id,
               position: i,
-              targetRepsMin: Value(it.repsMin),
-              targetRepsMax: Value(it.repsMax),
               restSeconds: Value(it.restSeconds),
-              targetWeightKg: Value(it.targetWeightKg),
               supersetGroup: Value(it.supersetGroup),
             ),
           );
-      // Set types mirror the last session so prefilled values line up.
-      // Failure is an outcome, not a plan, so it isn't carried over.
-      final prev = await previousSets(
-        it.exercise.id,
-        excludeWorkoutId: id,
-        before: DateTime.now(),
-      );
       await _db.batch((b) {
-        for (var p = 0; p < it.targetSets; p++) {
+        for (final (p, s) in it.sets.indexed) {
           b.insert(
             _s,
             WorkoutSetsCompanion.insert(
               workoutExerciseId: weId,
               position: p,
-              setType: Value(
-                p < prev.length && prev[p].setType != SetType.failure
-                    ? prev[p].setType
-                    : SetType.normal,
-              ),
+              setType: Value(s.type),
+              targetType: Value(s.type),
+              targetLoadKg: Value(s.loadKg),
+              targetRepsMin: Value(s.repsMin),
+              targetRepsMax: Value(s.repsMax),
+              targetSeconds: Value(s.seconds),
+              targetDistanceM: Value(s.metres),
             ),
           );
         }
@@ -392,7 +385,7 @@ class WorkoutRepository {
   Future<void> removeExercise(int workoutExerciseId) =>
       (_db.delete(_we)..where((w) => w.id.equals(workoutExerciseId))).go();
 
-  /// Writes exercise-level fields (note, rest, target weight, superset).
+  /// Writes exercise-level fields (note, rest, superset).
   Future<void> updateExercise(
     int workoutExerciseId,
     WorkoutExercisesCompanion changes,
@@ -435,6 +428,7 @@ class WorkoutRepository {
     double? loadKg,
     int? reps,
     SetType setType = SetType.normal,
+    SetPlan plan = const SetPlan(),
   }) => _db
       .into(_s)
       .insertReturning(
@@ -444,6 +438,11 @@ class WorkoutRepository {
           loadKg: Value(loadKg),
           reps: Value(reps),
           setType: Value(setType),
+          targetLoadKg: Value(plan.loadKg),
+          targetRepsMin: Value(plan.repsMin),
+          targetRepsMax: Value(plan.repsMax),
+          targetSeconds: Value(plan.seconds),
+          targetDistanceM: Value(plan.metres),
         ),
       );
 
@@ -465,6 +464,12 @@ class WorkoutRepository {
           note: Value(s.note),
           durationSeconds: Value(s.durationSeconds),
           distanceM: Value(s.distanceM),
+          targetType: Value(s.targetType),
+          targetLoadKg: Value(s.targetLoadKg),
+          targetRepsMin: Value(s.targetRepsMin),
+          targetRepsMax: Value(s.targetRepsMax),
+          targetSeconds: Value(s.targetSeconds),
+          targetDistanceM: Value(s.targetDistanceM),
         ),
         where: (t) => t.id.equals(s.id),
       );

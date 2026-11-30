@@ -18,6 +18,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/periodic_builder.dart';
+import '../../widgets/plan_list.dart';
 import '../gym/gym_screen.dart';
 import '../gym/template_folders.dart';
 import '../history/history_screen.dart';
@@ -50,35 +51,36 @@ class HomeScreen extends ConsumerWidget {
       if (tid != null) lastDone.putIfAbsent(tid, () => w.startedAt);
     }
 
-    Widget templateCard(TemplateDetail d) => Padding(
+    Widget inset(Widget child) => Padding(
       padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-      child: TemplateCard(
-        detail: d,
-        caption: lastDone[d.template.id] == null
-            ? null
-            : 'Last done ${relativeDay(lastDone[d.template.id]!).toLowerCase()}',
-        onTap: () async {
-          final action = await showAppSheet<String>(
-            context,
-            (_) => _TemplatePreviewSheet(detail: d),
-          );
-          if (!context.mounted) return;
-          if (action == 'start') {
-            await startWorkout(context, ref, templateId: d.template.id);
-          } else if (action == 'edit') {
-            await context.push('/gym/template/${d.template.id}');
-          }
-        },
-        trailing: IconButton(
-          tooltip: 'Start ${d.template.name}',
-          onPressed: () =>
-              startWorkout(context, ref, templateId: d.template.id),
-          style: IconButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-            foregroundColor: Theme.of(context).colorScheme.primary,
-          ),
-          icon: const AppIcon(AppIcons.playSolid, size: IconSizes.sm),
+      child: child,
+    );
+    Widget tile(TemplateDetail d, {bool inFolder = false}) => TemplateCard(
+      detail: d,
+      inFolder: inFolder,
+      caption: lastDone[d.template.id] == null
+          ? null
+          : 'Last done ${relativeDay(lastDone[d.template.id]!).toLowerCase()}',
+      onTap: () async {
+        final action = await showAppSheet<String>(
+          context,
+          (_) => _TemplatePreviewSheet(detail: d),
+        );
+        if (!context.mounted) return;
+        if (action == 'start') {
+          await startWorkout(context, ref, templateId: d.template.id);
+        } else if (action == 'edit') {
+          await context.push('/gym/template/${d.template.id}');
+        }
+      },
+      trailing: IconButton(
+        tooltip: 'Start ${d.template.name}',
+        onPressed: () => startWorkout(context, ref, templateId: d.template.id),
+        style: IconButton.styleFrom(
+          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+          foregroundColor: Theme.of(context).colorScheme.primary,
         ),
+        icon: const AppIcon(AppIcons.playSolid, size: IconSizes.sm),
       ),
     );
     final sections = groupTemplates(
@@ -143,20 +145,18 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             ),
-          for (final d in sections.unfiled) templateCard(d),
+          for (final d in sections.unfiled) inset(tile(d)),
           for (final s in sections.folders)
-            if (s.templates.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, 0),
-                child: FolderHeader(
-                  folder: s.folder,
-                  count: s.templates.length,
+            if (s.templates.isNotEmpty)
+              inset(
+                FolderCard(
+                  section: s,
                   onToggle: () => toggleFolder(ref, s.folder),
+                  children: [
+                    for (final d in s.templates) tile(d, inFolder: true),
+                  ],
                 ),
               ),
-              if (!s.folder.isCollapsed)
-                for (final d in s.templates) templateCard(d),
-            ],
         ],
       ),
     );
@@ -422,25 +422,21 @@ class _BackupNudge extends ConsumerWidget {
   }
 }
 
-class _TemplatePreviewSheet extends StatelessWidget {
+class _TemplatePreviewSheet extends ConsumerWidget {
   const _TemplatePreviewSheet({required this.detail});
   final TemplateDetail detail;
 
   /// Exercise rows, with each superset in one marked block.
-  List<Widget> _rows(TextTheme t, LiftColors lift, Color accent) {
+  List<Widget> _rows(TextTheme t, WeightUnit unit, Color accent) {
     final items = detail.items;
     Widget row(TemplateItem it) => Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.sm),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.xs,
         children: [
-          Expanded(child: Text(it.exercise.name, style: t.bodyLarge)),
-          Text(
-            !it.exercise.trackingType.hasReps
-                ? '${it.targetSets} ${it.targetSets == 1 ? 'set' : 'sets'}'
-                : '${it.targetSets} $kTimes '
-                      '${it.repsMin == null ? '–' : fmtRepsRange(it.repsMin, it.repsMax)}',
-            style: t.bodyMedium?.copyWith(color: lift.muted),
-          ),
+          Text(it.exercise.name, style: t.titleSmall),
+          PlanList(exercise: it.exercise, sets: it.sets, unit: unit),
         ],
       ),
     );
@@ -479,7 +475,8 @@ class _TemplatePreviewSheet extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final t = Theme.of(context).textTheme;
     final lift = LiftColors.of(context);
     return SafeArea(
@@ -501,6 +498,11 @@ class _TemplatePreviewSheet extends StatelessWidget {
                 ),
               ],
             ),
+            if (detail.items.isNotEmpty)
+              Text(
+                templateCounts(detail.items),
+                style: t.bodyMedium?.copyWith(color: lift.muted),
+              ),
             const SizedBox(height: Space.sm),
             if (detail.items.isEmpty)
               Text(
@@ -510,7 +512,7 @@ class _TemplatePreviewSheet extends StatelessWidget {
             Flexible(
               child: ListView(
                 shrinkWrap: true,
-                children: _rows(t, lift, Theme.of(context).colorScheme.primary),
+                children: _rows(t, unit, Theme.of(context).colorScheme.primary),
               ),
             ),
             const SizedBox(height: Space.lg),

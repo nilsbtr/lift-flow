@@ -8,6 +8,7 @@ import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/domain/loading.dart';
+import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/supersets.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/features/settings/barbell_settings.dart';
@@ -15,6 +16,7 @@ import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/widgets/set_type.dart';
 import 'package:material_ui/material_ui.dart';
 
 Exercise exercise({
@@ -44,6 +46,7 @@ WorkoutSet set(
   int? reps,
   bool done = false,
   SetType type = SetType.normal,
+  SetPlan plan = const SetPlan(),
 }) => WorkoutSet(
   id: id,
   workoutExerciseId: 1,
@@ -52,6 +55,9 @@ WorkoutSet set(
   reps: reps,
   isCompleted: done,
   setType: type,
+  targetLoadKg: plan.loadKg,
+  targetRepsMin: plan.repsMin,
+  targetRepsMax: plan.repsMax,
 );
 
 DraftExercise draft(
@@ -67,13 +73,20 @@ DraftExercise draft(
 }) => DraftExercise(
   id: id,
   exercise: of ?? exercise(id: id),
-  sets: sets,
+  // Sets without a plan of their own get the shared one. Warm-ups have none.
+  sets: [
+    for (final s in sets)
+      s.setType.isWarmup || s.plan.hasTarget
+          ? s
+          : s.copyWith(
+              targetLoadKg: Value(targetWeightKg),
+              targetRepsMin: Value(repsMin),
+              targetRepsMax: Value(repsMax),
+            ),
+  ],
   previous: previous,
-  repsMin: repsMin,
-  repsMax: repsMax,
   stepKg: stepKg,
   barKg: (of?.equipment ?? Equipment.barbell).isBar ? 20 : null,
-  targetWeightKg: targetWeightKg,
   supersetGroup: supersetGroup,
 );
 
@@ -88,6 +101,29 @@ WorkoutDraft workout(List<DraftExercise> exercises) => WorkoutDraft(
   ),
   exercises: exercises,
 );
+
+/// The round ink of every set label has to lie on its material, which cuts it
+/// off otherwise.
+void expectRoundInk(WidgetTester tester) {
+  final buttons = find.byType(SetTypeButton);
+  expect(buttons, findsWidgets);
+  for (final e in buttons.evaluate()) {
+    final button = find.byWidget(e.widget);
+    final ink = find.descendant(
+      of: button,
+      matching: find.byType(InkResponse),
+    );
+    final w = tester.widget<InkResponse>(ink);
+    expect(w.containedInkWell, isFalse);
+    final circle = Rect.fromCircle(
+      center: tester.getCenter(ink),
+      radius: w.radius!,
+    );
+    final box = Material.of(tester.element(ink)) as RenderBox;
+    final ground = box.localToGlobal(Offset.zero) & box.size;
+    expect(ground.intersect(circle), circle);
+  }
+}
 
 void main() {
   group('plates', () {
@@ -326,8 +362,9 @@ void main() {
       expect(ex.hintFor(2), (load: 40.0, reps: 8, increase: false));
       final typed = draft([set(1, kg: 50), set(2)], targetWeightKg: 40);
       expect(typed.hintFor(1).load, 50);
-      final known = draft(open, previous: last([8]), targetWeightKg: 40);
-      expect(known.hintFor(0).load, 60);
+      // A target that wasn’t there last time shows first.
+      final fresh = draft(open, previous: last([8]), targetWeightKg: 40);
+      expect(fresh.hintFor(0).load, 40);
       expect(
         draft(
           open,
@@ -336,6 +373,100 @@ void main() {
         ).hintFor(0).load,
         isNull,
       );
+    });
+  });
+
+  group('targets per set', () {
+    const top = SetPlan(loadKg: 100, repsMin: 3, repsMax: 5);
+    const back = SetPlan(loadKg: 80, repsMin: 8, repsMax: 12);
+    final sets = [set(1, plan: top), set(2, plan: back), set(3, plan: back)];
+
+    test('show until they are reached', () {
+      final fresh = draft(sets);
+      expect(fresh.hintFor(0), (load: 100.0, reps: 3, increase: false));
+      expect(fresh.hintFor(1), (load: 80.0, reps: 8, increase: false));
+      // Logged before there was a target, or for another one.
+      final other = draft(
+        sets,
+        previous: [
+          set(10, kg: 120, reps: 12),
+          set(11, kg: 120, reps: 12, plan: top),
+        ],
+      );
+      expect(other.hintFor(0).load, 100);
+      expect(other.hintFor(1), (load: 80.0, reps: 8, increase: false));
+      // Missed last time.
+      final missed = draft(sets, previous: [set(10, kg: 95, reps: 3, plan: top)]);
+      expect(missed.hintFor(0).load, 100);
+    });
+
+    test('make way for the last session once reached', () {
+      final ex = draft(
+        sets,
+        previous: [
+          set(10, kg: 105, reps: 4, plan: top),
+          set(11, kg: 80, reps: 10, plan: back),
+          // The template was updated to what was lifted.
+          set(12, kg: 80, reps: 9, plan: top),
+        ],
+      );
+      expect(ex.hintFor(0), (load: 105.0, reps: 4, increase: false));
+      expect(ex.hintFor(1), (load: 80.0, reps: 10, increase: false));
+      expect(ex.hintFor(2), (load: 80.0, reps: 9, increase: false));
+    });
+
+    test('follow a weight typed above for the same target only', () {
+      final ex = draft([
+        set(1, kg: 110, plan: top),
+        set(2, kg: 75, reps: 9, plan: back),
+        set(3, plan: back),
+      ]);
+      expect(ex.hintFor(1).load, 80);
+      expect(ex.hintFor(2), (load: 75.0, reps: 9, increase: false));
+    });
+
+    test('reps outside a changed target aren’t repeated', () {
+      const eight = SetPlan(repsMin: 8, repsMax: 10);
+      final ex = draft(
+        [set(1, plan: eight), set(2, plan: eight), set(3, plan: eight)],
+        previous: [
+          set(10, kg: 60, reps: 15),
+          set(11, kg: 60, reps: 9),
+          // Missed, but for the same target.
+          set(12, kg: 60, reps: 6, plan: eight),
+        ],
+      );
+      expect([for (var i = 0; i < 3; i++) ex.hintFor(i).reps], [8, 9, 6]);
+    });
+
+    test('suggest an increase once each set topped its own range', () {
+      List<WorkoutSet> last(int topReps, int backReps) => [
+        set(10, kg: 100, reps: topReps, plan: top),
+        set(11, kg: 80, reps: backReps, plan: back),
+        set(12, kg: 80, reps: backReps, plan: back),
+      ];
+      final ex = draft(sets, previous: last(5, 12));
+      expect(ex.increaseKg, 2.5);
+      expect(ex.hintFor(0), (load: 102.5, reps: 3, increase: true));
+      expect(ex.hintFor(1), (load: 82.5, reps: 8, increase: true));
+      expect(draft(sets, previous: last(5, 11)).increaseKg, isNull);
+      // A set that still shows its target waits for that.
+      final raised = [...sets]
+        ..[0] = set(1, plan: top.copyWith(loadKg: () => 110));
+      expect(draft(raised, previous: last(5, 12)).increaseKg, isNull);
+      // A set to failure needs no range.
+      final failure = [...sets, set(4, type: SetType.failure)];
+      expect(draft(failure, previous: last(5, 12)).increaseKg, 2.5);
+    });
+
+    test('are shared when the working sets agree', () {
+      expect(draft(sets).sharedTarget.hasTarget, isFalse);
+      final same = draft([
+        set(1, type: SetType.warmup),
+        set(2, plan: back),
+        set(3, plan: back, type: SetType.drop),
+      ]);
+      expect(same.sharedTarget.sameTarget(back), isTrue);
     });
   });
 
@@ -805,11 +936,45 @@ void main() {
       );
     });
 
-    test('a template’s range and target weight drive the hints', () async {
+    test('an added set takes the reps of the last one, not its weight', () async {
       final tid = await TemplateRepository(db).save(
         name: 'Push',
         items: [
           TemplateItem(
+            exercise: bench,
+            sets: const [
+              SetPlan(loadKg: 100, repsMin: 3, repsMax: 5),
+              SetPlan(type: SetType.drop, loadKg: 60, repsMin: 12),
+            ],
+          ),
+        ],
+      );
+      final id = await repo.start(templateId: tid);
+      container.listen(workoutEditorProvider(id), (_, _) {});
+      await container.read(workoutEditorProvider(id).future);
+      final editor = container.read(workoutEditorProvider(id).notifier);
+      await editor.addSet(drafts(id).single.id);
+      final added = drafts(id).single.sets.last;
+      expect(added.setType, SetType.normal);
+      expect(
+        added.plan.sameTarget(const SetPlan(repsMin: 3, repsMax: 5)),
+        isTrue,
+      );
+
+      // Another exercise keeps the reps and drops the weight.
+      expect(await editor.replaceExercise(drafts(id).single.id, row), isFalse);
+      editor.flush();
+      await pumpEventQueue();
+      final stored = (await repo.load(id))!.exercises.single.sets;
+      expect([for (final s in stored) s.targetLoadKg], [null, null, null]);
+      expect([for (final s in stored) s.targetRepsMin], [3, 12, 3]);
+    });
+
+    test('a template’s range and target weight drive the hints', () async {
+      final tid = await TemplateRepository(db).save(
+        name: 'Push',
+        items: [
+          TemplateItem.uniform(
             exercise: bench,
             targetSets: 2,
             repsMin: 8,
@@ -884,7 +1049,7 @@ void main() {
       final tid = await TemplateRepository(db).save(
         name: 'Upper',
         items: [
-          TemplateItem(
+          TemplateItem.uniform(
             exercise: bench,
             targetSets: 2,
             repsMin: 8,
@@ -892,7 +1057,7 @@ void main() {
             restSeconds: 120,
             supersetGroup: 1,
           ),
-          TemplateItem(exercise: row, targetSets: 2, supersetGroup: 1),
+          TemplateItem.uniform(exercise: row, targetSets: 2, supersetGroup: 1),
         ],
       );
       await SettingsRepository(db).write(
@@ -963,7 +1128,7 @@ void main() {
         expect(find.text('Short on sleep'), findsOneWidget);
         expect(find.text('Elbows tucked'), findsOneWidget);
         // Both exercises know a working weight and have no warm-ups.
-        expect(find.text('Warm-up sets'), findsNWidgets(2));
+        expect(find.text('Add warm-up'), findsNWidgets(2));
 
         await tester.tap(find.byTooltip('Exercise options').first);
         await settle(tester);
@@ -987,11 +1152,47 @@ void main() {
         await settle(tester);
         expect(find.text('Target 8-12 reps · Rest 2:15'), findsOneWidget);
 
-        await tester.tap(find.text('Warm-up sets').first);
+        await tester.tap(find.text('Add warm-up').first);
         await settle(tester);
         expect(tester.takeException(), isNull);
         expect(find.text('W'), findsNWidgets(4));
-        expect(find.text('Warm-up sets'), findsOneWidget);
+        expect(find.text('Add warm-up'), findsOneWidget);
+        await close(tester);
+      });
+    }
+
+    for (final (width, scale) in [(411.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
+      testWidgets('set targets fit at $width dp, text ×$scale', (tester) async {
+        tester.view.physicalSize = Size(width, 2400);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await seed(tester);
+        await tester.runAsync(() async {
+          final repo = WorkoutRepository(db);
+          final sets = (await repo.load(id))!.exercises.first.sets;
+          await repo.writeSets([
+            sets[0].copyWith(targetLoadKg: const Value(100)),
+            sets[1].copyWith(
+              setType: SetType.drop,
+              targetLoadKg: const Value(80),
+            ),
+          ]);
+        });
+        await tester.pumpWidget(app(WorkoutScreen(workoutId: id)));
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        expectRoundInk(tester);
+        // The sets differ, so each shows its own instead of the card.
+        expect(find.text('Rest 2:00'), findsOneWidget);
+        expect(find.text('Target 100 kg $kTimes 8-12'), findsOneWidget);
+        expect(find.text('Target 80 kg $kTimes 8-12'), findsOneWidget);
+        // A target that isn’t reached yet holds back the suggested increase.
+        expect(find.textContaining('Try +'), findsNothing);
+        await tester.tap(find.byTooltip('Complete set').first);
+        await settle(tester);
+        expect(find.text('Target 100 kg $kTimes 8-12'), findsNothing);
         await close(tester);
       });
     }

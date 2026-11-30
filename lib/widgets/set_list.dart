@@ -9,6 +9,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 import 'common.dart';
+import 'set_type.dart';
 
 /// Logged sets of one exercise, one per line: label, load and reps with the
 /// loads lined up, and the type and effort at the end. Sets in [records] get a
@@ -67,7 +68,7 @@ class SetList extends StatelessWidget {
 
     final scaler = MediaQuery.textScalerOf(context);
     final taken =
-        scaler.scale(_labelWidth) +
+        scaler.scale(SetPill.width) +
         Space.md +
         scaler.scale(records.isEmpty ? 0 : _trophyWidth);
 
@@ -99,8 +100,6 @@ class SetList extends StatelessWidget {
   }
 }
 
-/// Width of a set's label at the normal text size.
-const _labelWidth = 26.0;
 const _trophyWidth = Space.sm + IconSizes.xs;
 
 List<InlineSpan> _valueSpans(SetParts p, CardText text) => [
@@ -138,7 +137,6 @@ class _SetLine extends StatelessWidget {
     final lift = LiftColors.of(context);
     final scheme = Theme.of(context).colorScheme;
     final type = set.setType;
-    final color = setTypeColor(context, type);
     // Warm-ups step back behind the working sets.
     final value = text.item.copyWith(
       color: type.isWarmup ? lift.muted : scheme.onSurface,
@@ -162,19 +160,7 @@ class _SetLine extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: MediaQuery.textScalerOf(context).scale(_labelWidth),
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            decoration: BoxDecoration(
-              color: color?.withValues(alpha: 0.14) ?? lift.raised,
-              borderRadius: Radii.pill,
-            ),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: text.tag.copyWith(color: color ?? lift.muted),
-            ),
-          ),
+          SetPill(label, type: type),
           const SizedBox(width: Space.md),
           Expanded(
             child: Column(

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/enums.dart';
 import '../../domain/finish.dart';
 import '../../domain/loading.dart';
+import '../../domain/set_plan.dart';
 import '../../domain/supersets.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
@@ -15,6 +16,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/set_actions.dart';
 import '../../widgets/periodic_builder.dart';
 import '../gym/exercise_editor_sheet.dart';
 import '../gym/exercise_picker_sheet.dart';
@@ -674,9 +676,8 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
     final lift = LiftColors.of(context);
     final scheme = Theme.of(context).colorScheme;
     final editor = ref.read(provider.notifier);
-    final target = ex.type.hasReps
-        ? fmtRepsRange(ex.repsMin, ex.repsMax)
-        : '';
+    final shared = ex.sharedTarget;
+    final target = fmtPlan(shared, ex.exercise, unit);
     final plates = ref.watch(settingsProvider.select((s) => s.plates));
     final barKg = ex.barKg;
     final bar = ex.type == TrackingType.weights && barKg != null
@@ -691,7 +692,7 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
     final increase = ex.increaseKg;
     final superset = widget.superset;
     final meta = [
-      if (target.isNotEmpty) 'Target $target reps',
+      if (target.isNotEmpty) 'Target $target',
       if (ex.restSeconds case final rest?) 'Rest ${fmtClock(rest)}',
     ].join(' · ');
 
@@ -733,7 +734,9 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                           Text(meta, style: text.support),
                         if (increase != null)
                           Text(
-                            'Every set reached ${ex.repsMax} reps last time. '
+                            'Every set reached '
+                            '${shared.repsMax == null ? 'its top reps' : '${shared.repsMax} reps'} '
+                            'last time. '
                             'Try +${fmtWeight(increase, unit)} ${unit.label}.',
                             style: text.support.copyWith(color: scheme.primary),
                           ),
@@ -894,54 +897,24 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                             records: records[ex.sets[i].id] ?? const {},
                             bar: bar,
                             pictured: live && i == ex.nextOpen,
+                            showTarget: !ex.sets[i].plan.sameTarget(shared),
                           ),
                         ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.xs,
-                          0,
-                          Space.xs,
-                          Space.xs,
-                        ),
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: TextButton.icon(
-                                onPressed: () => editor.addSet(ex.id),
-                                icon: const AppIcon(
-                                  AppIcons.plus,
-                                  size: IconSizes.sm,
-                                ),
-                                label: const Text('Add set'),
-                              ),
-                            ),
-                            if (warmups.isNotEmpty)
-                              Flexible(
-                                child: Tooltip(
-                                  message: [
-                                    for (final w in warmups)
-                                      '${fmtWeight(w.loadKg, unit)} '
-                                          '$kTimes ${w.reps}',
-                                  ].join(', '),
-                                  child: TextButton.icon(
-                                    onPressed: () => editor.addWarmups(ex.id),
-                                    icon: const AppIcon(
-                                      AppIcons.plus,
-                                      size: IconSizes.sm,
-                                    ),
-                                    label: const Text('Warm-up sets'),
-                                  ),
-                                ),
-                              ),
-                            const Spacer(),
-                            if (allDone)
-                              TextButton(
+                      SetActions(
+                        onAdd: () => editor.addSet(ex.id),
+                        onWarmup: () => editor.addWarmups(ex.id),
+                        showWarmup: warmups.isNotEmpty,
+                        warmupTooltip: [
+                          for (final w in warmups)
+                            '${fmtWeight(w.loadKg, unit)} $kTimes ${w.reps}',
+                        ].join(', '),
+                        trailing: allDone
+                            ? TextButton(
                                 onPressed: () =>
                                     setState(() => _collapsed = true),
                                 child: const Text('Hide sets'),
-                              ),
-                          ],
-                        ),
+                              )
+                            : null,
                       ),
                     ],
                   ),

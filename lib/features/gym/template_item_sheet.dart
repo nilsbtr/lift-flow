@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/enums.dart';
 import '../../data/template_repository.dart';
 import '../../domain/units.dart';
 import '../../theme/app_icons.dart';
@@ -23,14 +22,13 @@ const _restStep = 15;
 const _restMin = 15;
 const _restMax = 600;
 
-/// Rest, target weight and superset of one template exercise. Pops an
+/// Rest and superset of one template exercise. Pops an
 /// [ItemEdit] on Done, [removeItem] on Remove, and null if dismissed.
 Future<Object?> showTemplateItemSheet(
   BuildContext context, {
   required TemplateItem item,
   required bool canLink,
   required bool linked,
-  required WeightUnit unit,
   required int defaultRest,
 }) => showAppSheet<Object>(
   context,
@@ -38,29 +36,21 @@ Future<Object?> showTemplateItemSheet(
     item: item,
     canLink: canLink,
     linked: linked,
-    unit: unit,
     defaultRest: defaultRest,
   ),
 );
-
-/// Whether a target weight makes sense for the exercise.
-bool takesLoad(TemplateItem item) =>
-    item.exercise.trackingType == TrackingType.weights ||
-    item.exercise.loadMode != LoadMode.none;
 
 class _ItemSheet extends StatefulWidget {
   const _ItemSheet({
     required this.item,
     required this.canLink,
     required this.linked,
-    required this.unit,
     required this.defaultRest,
   });
 
   final TemplateItem item;
   final bool canLink;
   final bool linked;
-  final WeightUnit unit;
   final int defaultRest;
 
   @override
@@ -68,26 +58,8 @@ class _ItemSheet extends StatefulWidget {
 }
 
 class _ItemSheetState extends State<_ItemSheet> {
-  late final _weight = TextEditingController(
-    text: widget.item.targetWeightKg == null
-        ? ''
-        : fmtWeight(widget.item.targetWeightKg!.abs(), widget.unit),
-  );
   late int? _rest = widget.item.restSeconds;
   late bool _link = widget.linked;
-  late double? _weightKg = widget.item.targetWeightKg;
-  String? _error;
-
-  /// Assisted loads are entered as a positive number but stored negative.
-  bool get _assisted =>
-      widget.item.exercise.trackingType == TrackingType.bodyweight &&
-      widget.item.exercise.loadMode == LoadMode.assisted;
-
-  @override
-  void dispose() {
-    _weight.dispose();
-    super.dispose();
-  }
 
   void _stepRest(int delta) => setState(
     () => _rest = ((_rest ?? widget.defaultRest) + delta).clamp(
@@ -95,21 +67,6 @@ class _ItemSheetState extends State<_ItemSheet> {
       _restMax,
     ),
   );
-
-  void _onWeight(String v) {
-    final n = parseNumber(v);
-    setState(() {
-      if (v.trim().isEmpty || n == 0) {
-        _error = null;
-        _weightKg = null;
-      } else if (n == null || n < 0) {
-        _error = 'Enter a number';
-      } else {
-        _error = null;
-        _weightKg = unitToKg(n, widget.unit) * (_assisted ? -1 : 1);
-      }
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -172,31 +129,6 @@ class _ItemSheetState extends State<_ItemSheet> {
                   ),
               ],
             ),
-            if (takesLoad(widget.item)) ...[
-              const SizedBox(height: Space.lg),
-              Text(
-                _assisted ? 'Target assistance' : 'Target weight',
-                style: t.labelLarge,
-              ),
-              const SizedBox(height: Space.sm),
-              TextField(
-                controller: _weight,
-                onChanged: _onWeight,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Optional',
-                  suffixText:
-                      widget.item.exercise.plateEntry == PlateEntry.oneSide
-                      ? '${widget.unit.label} per side'
-                      : widget.unit.label,
-                  errorText: _error,
-                  helperText: 'Shown until you have a previous session',
-                  helperMaxLines: 2,
-                ),
-              ),
-            ],
             const SizedBox(height: Space.sm),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -213,18 +145,13 @@ class _ItemSheetState extends State<_ItemSheet> {
             ),
             const SizedBox(height: Space.sm),
             FilledButton(
-              onPressed: _error != null
-                  ? null
-                  : () => Navigator.pop(
-                      context,
-                      ItemEdit(
-                        widget.item.copyWith(
-                          restSeconds: () => _rest,
-                          targetWeightKg: () => _weightKg,
-                        ),
-                        link: _link && widget.canLink,
-                      ),
-                    ),
+              onPressed: () => Navigator.pop(
+                context,
+                ItemEdit(
+                  widget.item.copyWith(restSeconds: () => _rest),
+                  link: _link && widget.canLink,
+                ),
+              ),
               child: const Text('Done'),
             ),
             TextButton.icon(

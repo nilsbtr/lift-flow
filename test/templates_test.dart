@@ -1,11 +1,17 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lift_flow/data/backup_service.dart';
 import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
+import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/supersets.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/features/gym/gym_screen.dart';
@@ -13,6 +19,8 @@ import 'package:lift_flow/features/gym/template_editor_screen.dart';
 import 'package:lift_flow/features/gym/template_folders.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/widgets/common.dart';
+import 'package:lift_flow/widgets/set_type.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<Exercise> exercise(
@@ -35,23 +43,50 @@ void narrow(WidgetTester tester, {double scale = 1, double height = 1400}) {
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 }
 
-void main() {
-  group('rep fields', () {
-    test('parse min and max', () {
-      expect(parseRepsFields('', ''), (min: null, max: null, error: null));
-      expect(parseRepsFields('8', ''), (min: 8, max: null, error: null));
-      expect(parseRepsFields('8', '8'), (min: 8, max: null, error: null));
-      expect(parseRepsFields(' 8 ', '12'), (min: 8, max: 12, error: null));
-    });
+/// The round ink of every set label has to lie on its material, which cuts it
+/// off otherwise.
+void expectRoundInk(WidgetTester tester) {
+  final buttons = find.byType(SetTypeButton);
+  expect(buttons, findsWidgets);
+  for (final e in buttons.evaluate()) {
+    final button = find.byWidget(e.widget);
+    final ink = find.descendant(
+      of: button,
+      matching: find.byType(InkResponse),
+    );
+    final w = tester.widget<InkResponse>(ink);
+    expect(w.containedInkWell, isFalse);
+    final circle = Rect.fromCircle(
+      center: tester.getCenter(ink),
+      radius: w.radius!,
+    );
+    final box = Material.of(tester.element(ink)) as RenderBox;
+    final ground = box.localToGlobal(Offset.zero) & box.size;
+    expect(ground.intersect(circle), circle);
+  }
+}
 
-    test('explain what is wrong', () {
-      expect(parseRepsFields('', '12').error, 'Enter the min reps first');
-      expect(parseRepsFields('12', '8').error, 'Max must be at least min');
-      expect(parseRepsFields('0', '').error, 'Use 1–100 reps');
-      expect(parseRepsFields('8', '101').error, 'Use 1–100 reps');
-      expect(parseRepsFields('8', '-').error, 'Use 1–100 reps');
-      expect(parseRepsFields('x', '').error, 'Use 1–100 reps');
-    });
+/// The text field of a set in the editor, e.g. `field('Min reps', '2')`.
+Finder field(String what, String set) => find.descendant(
+  of: find.byWidgetPredicate(
+    (w) => w is Semantics && w.properties.label == '$what, set $set',
+  ),
+  matching: find.byType(TextField),
+);
+
+String textOf(WidgetTester tester, Finder f) =>
+    tester.widget<TextField>(f).controller!.text;
+
+void main() {
+  test('rep fields give a range whatever is in them', () {
+    expect(repsFromFields('', ''), (min: null, max: null));
+    expect(repsFromFields('8', ''), (min: 8, max: null));
+    expect(repsFromFields('8', '8'), (min: 8, max: null));
+    expect(repsFromFields(' 8 ', '12'), (min: 8, max: 12));
+    expect(repsFromFields('', '12'), (min: 12, max: null));
+    expect(repsFromFields('12', '8'), (min: 8, max: 12));
+    expect(repsFromFields('0', '999'), (min: 1, max: 100));
+    expect(repsFromFields('x', '8'), (min: 8, max: null));
   });
 
   group('superset groups', () {
@@ -104,9 +139,9 @@ void main() {
       final b = await exercise(db, 'B');
       final c = await exercise(db, 'C');
       final items = [
-        TemplateItem(exercise: a, targetSets: 3, supersetGroup: 4),
-        TemplateItem(exercise: b, targetSets: 3, supersetGroup: 4),
-        TemplateItem(exercise: c, targetSets: 3, supersetGroup: 9),
+        TemplateItem.uniform(exercise: a, targetSets: 3, supersetGroup: 4),
+        TemplateItem.uniform(exercise: b, targetSets: 3, supersetGroup: 4),
+        TemplateItem.uniform(exercise: c, targetSets: 3, supersetGroup: 9),
       ];
       expect(
         [for (final i in normalizedSupersets(items)) i.supersetGroup],
@@ -120,6 +155,125 @@ void main() {
         ],
         [null, null],
       );
+    });
+  });
+
+  group('plans', () {
+    Exercise of(
+      TrackingType type, [
+      LoadMode mode = LoadMode.none,
+    ]) => Exercise(
+      id: 1,
+      name: 'X',
+      muscleGroup: MuscleGroup.chest,
+      trackingType: type,
+      loadMode: mode,
+      isArchived: false,
+      createdAt: DateTime(2025),
+      equipment: Equipment.none,
+      perSide: false,
+      perDumbbell: false,
+      secondaryMuscles: const [],
+      takesPlates: false,
+      plateEntry: PlateEntry.total,
+    );
+    final weights = of(TrackingType.weights);
+    final pullUp = of(TrackingType.bodyweight, LoadMode.added);
+    final assisted = of(TrackingType.bodyweight, LoadMode.assisted);
+    final plank = of(TrackingType.duration);
+    final carry = of(TrackingType.distance, LoadMode.added);
+
+    test('read like the set they ask for', () {
+      String fmt(SetPlan p, Exercise e) => fmtPlan(p, e, WeightUnit.kg);
+      const range = SetPlan(loadKg: 80, repsMin: 8, repsMax: 12);
+      expect(fmt(range, weights), '80 kg $kTimes 8-12');
+      expect(fmt(const SetPlan(loadKg: 80), weights), '80 kg');
+      expect(fmt(const SetPlan(repsMin: 8, repsMax: 12), weights), '8-12 reps');
+      expect(fmt(const SetPlan(repsMin: 1), weights), '1 rep');
+      expect(
+        fmt(const SetPlan(type: SetType.amrap, repsMin: 5), weights),
+        '5+ reps',
+      );
+      expect(fmt(const SetPlan(), weights), '');
+      expect(
+        fmt(const SetPlan(loadKg: 10, repsMin: 5), pullUp),
+        '+10 kg $kTimes 5',
+      );
+      expect(
+        fmt(const SetPlan(loadKg: -20, repsMin: 5), assisted),
+        '${kMinus}20 kg $kTimes 5',
+      );
+      expect(fmt(const SetPlan(seconds: 90), plank), '1:30');
+      expect(
+        fmt(const SetPlan(loadKg: 32, metres: 40), carry),
+        '32 kg $kTimes 40 m',
+      );
+    });
+
+    test('keep only what the exercise records', () {
+      const all = SetPlan(
+        loadKg: 20,
+        repsMin: 8,
+        repsMax: 12,
+        seconds: 60,
+        metres: 100,
+      );
+      expect(
+        all.fitting(weights),
+        const SetPlan(loadKg: 20, repsMin: 8, repsMax: 12),
+      );
+      expect(all.fitting(plank), const SetPlan(seconds: 60));
+      expect(all.fitting(carry), const SetPlan(loadKg: 20, metres: 100));
+      expect(all.fitting(assisted), const SetPlan(repsMin: 8, repsMax: 12));
+      expect(
+        all.copyWith(type: SetType.amrap).fitting(weights),
+        const SetPlan(type: SetType.amrap, loadKg: 20, repsMin: 8),
+      );
+    });
+
+    test('an edit carries down to equal sets of the same type', () {
+      const a = SetPlan(repsMin: 8);
+      const b = SetPlan(repsMin: 10);
+      const w = SetPlan(type: SetType.warmup, repsMin: 8);
+      List<int> linked(List<SetPlan> plans, int i) =>
+          linkedBelow(plans, i, (p) => p.repsMin);
+      expect(linked([a, a, a], 0), [1, 2]);
+      expect(linked([a, a, a], 1), [2]);
+      expect(linked([a, b, a], 0), isEmpty);
+      expect(linked([w, a, w, a], 1), [3]);
+      expect(linked([w, a, w, a], 0), [2]);
+    });
+
+    test('equal neighbours are one run', () {
+      const a = SetPlan(repsMin: 8);
+      const w = SetPlan(type: SetType.warmup, repsMin: 8);
+      expect(planRuns([w, a, a, w]), [
+        (start: 0, end: 1),
+        (start: 1, end: 3),
+        (start: 3, end: 4),
+      ]);
+      expect(planRuns(const []), isEmpty);
+    });
+
+    test('from before sets had targets', () {
+      List<SetPlan> legacy(List<SetType>? last) => plansFromLegacy(
+        sets: 3,
+        repsMin: 6,
+        repsMax: 10,
+        loadKg: 60,
+        lastTypes: last,
+      );
+      const range = SetPlan(repsMin: 6, repsMax: 10);
+      // The weight only counted until there was a session.
+      expect(
+        legacy(null),
+        List.filled(3, range.copyWith(loadKg: () => 60)),
+      );
+      expect(legacy(const [SetType.warmup, SetType.failure]), [
+        const SetPlan(type: SetType.warmup),
+        range,
+        range,
+      ]);
     });
   });
 
@@ -176,7 +330,7 @@ void main() {
 
     test('new fields survive the editor save path', () async {
       final items = normalizedSupersets([
-        TemplateItem(
+        TemplateItem.uniform(
           exercise: bench,
           targetSets: 4,
           repsMin: 6,
@@ -185,28 +339,30 @@ void main() {
           targetWeightKg: 82.5,
           supersetGroup: 7,
         ),
-        TemplateItem(exercise: row, targetSets: 3, supersetGroup: 7),
+        TemplateItem.uniform(exercise: row, targetSets: 3, supersetGroup: 7),
         // A group of one is cleaned up.
-        TemplateItem(exercise: curl, targetSets: 2, supersetGroup: 8),
+        TemplateItem.uniform(exercise: curl, targetSets: 2, supersetGroup: 8),
       ]);
       final id = await repo.save(name: 'Upper', items: items);
       final got = (await repo.get(id))!.items;
       expect(got[0].restSeconds, 150);
-      expect(got[0].targetWeightKg, 82.5);
-      expect((got[0].repsMin, got[0].repsMax), (6, 10));
+      expect(
+        got[0].sets,
+        List.filled(4, const SetPlan(loadKg: 82.5, repsMin: 6, repsMax: 10)),
+      );
       expect([for (final i in got) i.supersetGroup], [1, 1, null]);
       expect(got[1].restSeconds, isNull);
-      expect(got[1].targetWeightKg, isNull);
+      expect(got[1].sets, List.filled(3, const SetPlan()));
     });
 
     test('supersets survive template, workout and back', () async {
       final items = normalizedSupersets([
-        TemplateItem(exercise: bench, targetSets: 3, supersetGroup: 1),
-        TemplateItem(exercise: row, targetSets: 3, supersetGroup: 1),
-        TemplateItem(exercise: curl, targetSets: 3),
-        TemplateItem(exercise: bench, targetSets: 3, supersetGroup: 2),
-        TemplateItem(exercise: row, targetSets: 3, supersetGroup: 2),
-        TemplateItem(exercise: curl, targetSets: 3, supersetGroup: 2),
+        TemplateItem.uniform(exercise: bench, targetSets: 3, supersetGroup: 1),
+        TemplateItem.uniform(exercise: row, targetSets: 3, supersetGroup: 1),
+        TemplateItem.uniform(exercise: curl, targetSets: 3),
+        TemplateItem.uniform(exercise: bench, targetSets: 3, supersetGroup: 2),
+        TemplateItem.uniform(exercise: row, targetSets: 3, supersetGroup: 2),
+        TemplateItem.uniform(exercise: curl, targetSets: 3, supersetGroup: 2),
       ]);
       final groups = [for (final i in items) i.supersetGroup];
       expect(groups, [1, 1, null, 2, 2, 2]);
@@ -221,6 +377,221 @@ void main() {
       ], groups);
     });
 
+    test('every set keeps its own plan, into the workout and back', () async {
+      const plans = [
+        SetPlan(type: SetType.warmup, loadKg: 40, repsMin: 10),
+        SetPlan(loadKg: 100, repsMin: 3, repsMax: 5),
+        SetPlan(type: SetType.drop, loadKg: 80, repsMin: 8),
+        SetPlan(type: SetType.failure, loadKg: 60),
+      ];
+      final id = await repo.save(
+        name: 'Push',
+        items: [TemplateItem(exercise: bench, sets: plans)],
+      );
+      expect((await repo.get(id))!.items.single.sets, plans);
+
+      final workouts = WorkoutRepository(db);
+      final wid = await workouts.start(templateId: id);
+      final sets = (await workouts.load(wid))!.exercises.single.sets;
+      expect([for (final s in sets) s.plan], plans);
+      expect([for (final s in sets) s.setType], [for (final p in plans) p.type]);
+
+      // The working set is beaten, the drop set missed, and the warm-up ends
+      // in failure, which wasn’t planned.
+      await workouts.writeSets([
+        for (final (s, kg, type) in [
+          (sets[0], 40.0, SetType.failure),
+          (sets[1], 105.0, SetType.normal),
+          (sets[2], 75.0, SetType.drop),
+          (sets[3], 60.0, SetType.failure),
+        ])
+          s.copyWith(
+            loadKg: Value(kg),
+            reps: const Value(5),
+            setType: type,
+            isCompleted: true,
+          ),
+      ]);
+      await workouts.finish(wid, bodyweightKg: null);
+      final back = (await repo.itemsFromWorkout(wid)).single.sets;
+      expect(back, [
+        const SetPlan(loadKg: 40, repsMin: 10),
+        const SetPlan(loadKg: 105, repsMin: 3, repsMax: 5),
+        plans[2],
+        plans[3],
+      ]);
+      expect(await db.select(db.templateSets).get(), hasLength(4));
+      // Saving again replaces the sets, and deleting takes them along.
+      await repo.save(
+        id: id,
+        name: 'Push',
+        items: [TemplateItem(exercise: bench, sets: back.sublist(0, 2))],
+      );
+      expect((await repo.get(id))!.items.single.sets, back.sublist(0, 2));
+      expect(await db.select(db.templateSets).get(), hasLength(2));
+      await repo.delete(id);
+      expect(await db.select(db.templateSets).get(), isEmpty);
+    });
+
+    test('a workout without targets gives the range of its reps', () async {
+      final workouts = WorkoutRepository(db);
+      final wid = await workouts.start();
+      final (_, sets) = await workouts.addExercise(
+        wid,
+        bench.id,
+        position: 0,
+        sets: 3,
+      );
+      await workouts.writeSets([
+        for (final (i, s) in sets.indexed)
+          s.copyWith(
+            loadKg: const Value(60),
+            reps: Value(12 - 2 * i),
+            isCompleted: true,
+          ),
+      ]);
+      await workouts.finish(wid, bodyweightKg: null);
+      expect(
+        (await repo.itemsFromWorkout(wid)).single.sets,
+        List.filled(3, const SetPlan(repsMin: 8, repsMax: 12)),
+      );
+    });
+
+    test('a template follows an exercise that changed its type', () async {
+      final id = await repo.save(
+        name: 'Push',
+        items: [
+          TemplateItem.uniform(exercise: bench, repsMin: 8, targetWeightKg: 60),
+        ],
+      );
+      await (db.update(db.exercises)..where((e) => e.id.equals(bench.id)))
+          .write(
+            const ExercisesCompanion(
+              trackingType: Value(TrackingType.duration),
+            ),
+          );
+      expect(
+        (await repo.get(id))!.items.single.sets,
+        List.filled(3, const SetPlan()),
+      );
+    });
+
+    test('plans survive a backup', () async {
+      final pull = await exercise(
+        db,
+        'Assisted pull-up',
+        type: TrackingType.bodyweight,
+        mode: LoadMode.assisted,
+      );
+      const plans = [
+        SetPlan(loadKg: -30, repsMin: 8, repsMax: 10),
+        SetPlan(type: SetType.amrap, loadKg: -20, repsMin: 5),
+      ];
+      final id = await repo.save(
+        name: 'Pull',
+        items: [
+          TemplateItem(exercise: pull, sets: plans),
+          TemplateItem.uniform(exercise: curl, targetSets: 2),
+        ],
+      );
+      final workouts = WorkoutRepository(db);
+      final wid = await workouts.start(templateId: id);
+      final live = (await workouts.load(wid))!;
+      await workouts.writeSets([
+        for (final s in live.exercises.first.sets)
+          s.copyWith(reps: const Value(8), isCompleted: true),
+      ]);
+      await workouts.finish(wid, bodyweightKg: 80);
+      final backup = BackupService(db);
+      await backup.import(await backup.export());
+      final items = (await repo.get(id))!.items;
+      expect([for (final i in items) i.sets], [
+        plans,
+        List.filled(2, const SetPlan()),
+      ]);
+      final sets = (await workouts.load(wid))!.exercises.single.sets;
+      expect([for (final s in sets) s.plan], plans);
+    });
+
+    test('a backup from before sets had targets is converted', () async {
+      Map<String, Object?> item(int exerciseId) => {
+        'exerciseId': exerciseId,
+        'position': exerciseId,
+        'targetSets': 3,
+        'repsMin': 6,
+        'repsMax': 10,
+        'restSeconds': null,
+        'targetWeightKg': 60,
+        'supersetGroup': null,
+      };
+      // A fresh export has everything a version 6 file had but the targets.
+      final backup = BackupService(db);
+      final json =
+          jsonDecode(utf8.decode(await backup.export())) as Map<String, Object?>;
+      json['version'] = 6;
+      json['templates'] = [
+        {
+          'id': 1,
+          'name': 'Push',
+          'position': 0,
+          'folderId': null,
+          'items': [item(bench.id), item(row.id)],
+        },
+      ];
+      json['workouts'] = [
+        {
+          'id': 1,
+          'templateId': 1,
+          'name': 'Push',
+          'startedAt': '2025-01-05T18:00:00.000Z',
+          'endedAt': '2025-01-05T19:00:00.000Z',
+          'bodyweightKg': null,
+          'totalSets': 1,
+          'totalVolumeKg': 600,
+          'exerciseCount': 1,
+          'note': null,
+          'exercises': [
+            {
+              'exerciseId': bench.id,
+              'position': 0,
+              'targetRepsMin': 6,
+              'targetRepsMax': 10,
+              'note': null,
+              'supersetGroup': null,
+              'restSeconds': null,
+              'targetWeightKg': 60,
+              'sets': [
+                for (final (i, type) in ['warmup', 'normal'].indexed)
+                  {
+                    'position': i,
+                    'loadKg': 60,
+                    'reps': 10,
+                    'isCompleted': true,
+                    'completedAt': null,
+                    'setType': type,
+                    'rpe': null,
+                    'note': null,
+                    'durationSeconds': null,
+                    'distanceM': null,
+                  },
+              ],
+            },
+          ],
+        },
+      ];
+      await backup.import(Uint8List.fromList(utf8.encode(jsonEncode(json))));
+      const range = SetPlan(repsMin: 6, repsMax: 10);
+      expect([for (final i in (await repo.get(1))!.items) i.sets], [
+        [const SetPlan(type: SetType.warmup), range, range],
+        List.filled(3, range.copyWith(loadKg: () => 60)),
+      ]);
+      final sets = (await WorkoutRepository(db).load(1))!.exercises.single.sets;
+      expect([for (final s in sets) s.plan], [
+        const SetPlan(type: SetType.warmup),
+        range,
+      ]);
+    });
+
     test('target weight converts at the UI edge only', () {
       final kg = unitToKg(185, WeightUnit.lb);
       expect(kg, closeTo(83.91, 0.01));
@@ -233,7 +604,7 @@ void main() {
         name: 'Push A',
         folderId: folder,
         items: [
-          TemplateItem(
+          TemplateItem.uniform(
             exercise: bench,
             targetSets: 4,
             repsMin: 5,
@@ -241,7 +612,7 @@ void main() {
             targetWeightKg: 100,
             supersetGroup: 1,
           ),
-          TemplateItem(exercise: row, targetSets: 2, supersetGroup: 1),
+          TemplateItem.uniform(exercise: row, targetSets: 2, supersetGroup: 1),
         ],
       );
       await repo.save(name: 'Legs', items: const []);
@@ -254,8 +625,10 @@ void main() {
       expect(got.items.length, 2);
       expect(got.items[0].exercise.id, bench.id);
       expect(got.items[0].restSeconds, 180);
-      expect(got.items[0].targetWeightKg, 100);
-      expect((got.items[0].repsMin, got.items[0].targetSets), (5, 4));
+      expect(
+        got.items[0].sets,
+        List.filled(4, const SetPlan(loadKg: 100, repsMin: 5)),
+      );
       expect([for (final i in got.items) i.supersetGroup], [1, 1]);
 
       // Positions stay a clean sequence, so Home and Gym agree on the order.
@@ -331,9 +704,9 @@ void main() {
 
     test('summary joins superset members', () {
       final items = [
-        TemplateItem(exercise: bench, targetSets: 3, supersetGroup: 1),
-        TemplateItem(exercise: row, targetSets: 3, supersetGroup: 1),
-        TemplateItem(exercise: curl, targetSets: 3),
+        TemplateItem.uniform(exercise: bench, targetSets: 3, supersetGroup: 1),
+        TemplateItem.uniform(exercise: row, targetSets: 3, supersetGroup: 1),
+        TemplateItem.uniform(exercise: curl, targetSets: 3),
       ];
       expect(templateSummary(items), 'Bench press + Row · Curl');
       expect(templateSummary(const []), '');
@@ -384,7 +757,7 @@ void main() {
           final b = await exercise(db, 'Row');
           final c = await exercise(db, 'Curl');
           return [
-            TemplateItem(
+            TemplateItem.uniform(
               exercise: a,
               targetSets: 3,
               repsMin: 6,
@@ -392,8 +765,8 @@ void main() {
               targetWeightKg: 82.5,
               supersetGroup: 1,
             ),
-            TemplateItem(exercise: b, targetSets: 1, supersetGroup: 1),
-            TemplateItem(exercise: c, targetSets: 3),
+            TemplateItem.uniform(exercise: b, targetSets: 1, supersetGroup: 1),
+            TemplateItem.uniform(exercise: c, targetSets: 3),
           ];
         }))!;
         await tester.pumpWidget(
@@ -416,53 +789,113 @@ void main() {
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.text('Superset'), findsOneWidget);
-        expect(find.text('Rest 2:00 · 82.5 kg'), findsOneWidget);
-        expect(find.text('1 set'), findsOneWidget);
+        expect(find.text('Superset · 1 of 2'), findsOneWidget);
+        expect(find.text('Superset · 2 of 2'), findsOneWidget);
+        expect(find.byType(SupersetLink), findsOneWidget);
+        expect(find.text('Rest 2:00'), findsOneWidget);
+        expect(find.text('3 exercises · 7 sets'), findsOneWidget);
+        expect(find.text('82.5 kg $kTimes 6'), findsOneWidget);
+        expect(find.text('No target'), findsNWidgets(2));
 
-        // An unusable range is explained and blocks saving.
-        final fields = find.byType(TextField);
-        await tester.enterText(fields.at(0), 'Upper');
-        await tester.enterText(fields.at(2), '4');
+        // Closed cards can be dragged, open ones have options. The toggle is
+        // the same in the same place.
+        expect(find.byTooltip('Exercise options'), findsNothing);
+        expect(find.byType(ReorderableDragStartListener), findsNWidgets(3));
+        final toggle = tester.getCenter(find.byTooltip('Edit sets').first);
+        await tester.tap(find.byTooltip('Edit sets').first);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.getCenter(find.byTooltip('Hide sets')), toggle);
+        expect(find.byTooltip('Exercise options'), findsOneWidget);
+        expect(find.byType(ReorderableDragStartListener), findsNWidgets(2));
+        expectRoundInk(tester);
+
+        // A row per set. Exact reps need one field only.
+        String at(String what, String set) => textOf(tester, field(what, set));
+        expect(find.byType(TextField), findsNWidgets(1 + 3 * 2));
+        await tester.enterText(find.byType(TextField).first, 'Upper');
+
+        // Typing reps shows the max, and a value carries down to the sets that
+        // had the same.
+        await tester.showKeyboard(field('Min reps', '1'));
         await tester.pump();
-        expect(find.text('Max must be at least min'), findsOneWidget);
-        await tester.tap(find.text('Save'));
+        expect(field('Max reps', '2'), findsNothing);
+        await tester.enterText(field('Max reps', '1'), '10');
         await tester.pump();
-        expect(find.text('Fix the rep ranges first'), findsOneWidget);
-        expect(find.text('Save'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        for (final set in ['1', '2', '3']) {
+          expect((at('Min reps', set), at('Max reps', set)), ('6', '10'));
+        }
+        // From the second set on only.
+        List<String> loads() => [
+          for (final set in ['1', '2', '3']) at('Weight', set),
+        ];
+        await tester.enterText(field('Weight', '2'), '70');
+        await tester.pump();
+        expect(loads(), ['82.5', '70', '70']);
+        // Passing through the value of a set doesn’t take it along.
+        await tester.enterText(field('Weight', '1'), '70');
+        await tester.enterText(field('Weight', '1'), '90');
+        await tester.pump();
+        expect(loads(), ['90', '70', '70']);
+
+        // A typed set, which has no max, then one more.
+        await tester.tap(find.text('3'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('AMRAP'));
+        await tester.pumpAndSettle();
+        expect(field('Reps', 'A'), findsOneWidget);
+        expect(field('Max reps', 'A'), findsNothing);
+        expect(find.text('+'), findsOneWidget);
+        await tester.ensureVisible(find.text('Add warm-up'));
+        await tester.tap(find.text('Add warm-up'));
+        await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
-        // Fixing it clears the message.
-        await tester.enterText(fields.at(2), '10');
-        await tester.pump();
-        expect(find.text('Max must be at least min'), findsNothing);
+        // A deleted set can be brought back.
+        await tester.tap(find.text('A'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Delete set'));
+        await tester.tap(find.text('Delete set'));
+        await tester.pumpAndSettle();
+        expect(find.text('A'), findsNothing);
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(find.text('A'), findsOneWidget);
 
-        // Options: more rest and a target weight, then unlink.
-        await tester.tap(find.byTooltip('Exercise options').first);
+        // Options: more rest, then unlink.
+        await tester.tap(find.byTooltip('Exercise options'));
         await tester.pumpAndSettle();
         expect(find.text('Rest after each set'), findsOneWidget);
-        expect(find.text('Target weight'), findsOneWidget);
         await tester.tap(find.byTooltip('More rest'));
         await tester.pump();
         expect(find.text('2:15'), findsOneWidget);
-        await tester.enterText(find.byType(TextField).last, '90');
         await tester.tap(find.byType(SwitchListTile));
         await tester.pump();
         await tester.ensureVisible(find.text('Done'));
         await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
-        expect(find.text('Rest 2:15 · 90 kg'), findsOneWidget);
-        expect(find.text('Superset'), findsNothing);
+        expect(find.text('Rest 2:15'), findsOneWidget);
+        expect(find.textContaining('Superset'), findsNothing);
+        expect(find.byType(SupersetLink), findsNothing);
 
-        // Link it again from the sheet.
-        await tester.tap(find.byTooltip('Exercise options').first);
+        await tester.ensureVisible(find.byTooltip('Hide sets'));
+        await tester.tap(find.byTooltip('Hide sets'));
+        await tester.pumpAndSettle();
+        expect(find.text('90 kg $kTimes 6-10'), findsOneWidget);
+        expect(find.text('70 kg $kTimes 6-10'), findsOneWidget);
+        expect(find.text('70 kg $kTimes 6+'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Link it again: a long press opens the options of a closed card.
+        await tester.longPress(find.text('Bench press'));
         await tester.pumpAndSettle();
         await tester.tap(find.byType(SwitchListTile));
         await tester.pump();
         await tester.ensureVisible(find.text('Done'));
         await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
-        expect(find.text('Superset'), findsOneWidget);
+        expect(find.text('Superset · 1 of 2'), findsOneWidget);
 
         await tester.tap(find.text('Save'));
         await tester.runAsync(
@@ -475,18 +908,114 @@ void main() {
         final saved = (await tester.runAsync(() => repo.watchAll().first))!;
         expect(saved.single.template.name, 'Upper');
         final got = saved.single.items;
-        expect((got[0].repsMin, got[0].repsMax), (6, 10));
-        expect((got[0].restSeconds, got[0].targetWeightKg), (135, 90.0));
+        expect(got[0].sets, const [
+          SetPlan(type: SetType.warmup),
+          SetPlan(loadKg: 90, repsMin: 6, repsMax: 10),
+          SetPlan(loadKg: 70, repsMin: 6, repsMax: 10),
+          SetPlan(type: SetType.amrap, loadKg: 70, repsMin: 6),
+        ]);
+        expect(got[0].restSeconds, 135);
         expect([for (final i in got) i.supersetGroup], [1, 1, null]);
       });
     }
 
-    testWidgets('options sheet shows no weight for bodyweight', (tester) async {
-      narrow(tester, scale: 1.6, height: 640);
+    testWidgets('a single value has the whole reps box', (tester) async {
+      narrow(tester, height: 900);
       final items = (await tester.runAsync(() async {
         settings = await SettingsRepository(db).get();
         return [
           TemplateItem(
+            exercise: await exercise(db, 'Squat'),
+            sets: const [
+              SetPlan(repsMin: 5),
+              SetPlan(repsMin: 5, repsMax: 8),
+            ],
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Squat'));
+      await tester.pumpAndSettle();
+      double center(Finder f) => tester.getCenter(f).dx;
+      expect(
+        center(field('Min reps', '1')),
+        closeTo(center(find.text('REPS')), 1),
+      );
+      expect(
+        (center(field('Min reps', '2')) + center(field('Max reps', '2'))) / 2,
+        closeTo(center(find.text('REPS')), 1),
+      );
+
+      // Every box of a row is equally high.
+      final heights = {
+        for (final box in find.byType(InputDecorator).evaluate().skip(1))
+          box.size!.height,
+      };
+      expect(heights, hasLength(1));
+
+      // It makes room for a max while typing, reached with the next key.
+      await tester.tap(field('Min reps', '1'));
+      await tester.pumpAndSettle();
+      expect(field('Max reps', '1'), findsOneWidget);
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(field('Max reps', '1')).focusNode!.hasFocus,
+        isTrue,
+      );
+      // Tapping between the two lands in one of them.
+      final box = tester.getRect(field('Min reps', '2')).expandToInclude(
+        tester.getRect(field('Max reps', '2')),
+      );
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tapAt(box.center);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(field('Min reps', '2')).focusNode!.hasFocus,
+        isTrue,
+      );
+      await tester.tap(field('Min reps', '1'));
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+
+      // And goes back to one value if none is entered.
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(field('Max reps', '1'), findsNothing);
+      expect(
+        tester.widget<TextField>(field('Weight', '2')).focusNode!.hasFocus,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Screen readers get the set and each of its fields on their own.
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      for (final label in [
+        'Set 2',
+        'Weight, set 2',
+        'Min reps, set 2',
+        'Max reps, set 2',
+      ]) {
+        // A field’s hint is part of its label.
+        expect(
+          find.bySemanticsLabel(RegExp('^$label' r'(\n|$)')),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('a bodyweight exercise has no weight', (tester) async {
+      narrow(tester, scale: 1.6, height: 640);
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem.uniform(
             exercise: await exercise(
               db,
               'Pull-up',
@@ -498,9 +1027,13 @@ void main() {
       }))!;
       await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Pull-up'));
+      await tester.pumpAndSettle();
+      expect(find.text('REPS'), findsOneWidget);
+      expect(find.text('+KG'), findsNothing);
+      expect(find.byType(TextField), findsNWidgets(1 + 3));
       await tester.tap(find.byTooltip('Exercise options'));
       await tester.pumpAndSettle();
-      expect(find.text('Target weight'), findsNothing);
       expect(find.text('Rest after each set'), findsOneWidget);
       // The last exercise has nothing to link with.
       expect(
@@ -520,10 +1053,10 @@ void main() {
           final b = await exercise(db, 'Row');
           final f1 = await repo.createFolder('Upper/lower with a long name');
           final f2 = await repo.createFolder('Home gym');
-          final item = TemplateItem(exercise: a, targetSets: 3);
+          final item = TemplateItem.uniform(exercise: a, targetSets: 3);
           final pair = [
-            TemplateItem(exercise: a, targetSets: 3, supersetGroup: 1),
-            TemplateItem(exercise: b, targetSets: 3, supersetGroup: 1),
+            TemplateItem.uniform(exercise: a, targetSets: 3, supersetGroup: 1),
+            TemplateItem.uniform(exercise: b, targetSets: 3, supersetGroup: 1),
           ];
           await repo.save(name: 'Free', items: [item]);
           await repo.save(name: 'Push', items: pair, folderId: f1);
@@ -545,7 +1078,10 @@ void main() {
         expect(find.text('Free'), findsOneWidget);
         expect(find.text('Push'), findsOneWidget);
         expect(find.text('Bench press + Row'), findsOneWidget);
-        expect(find.text('Hidden'), findsNothing);
+        // A closed folder names its templates instead of showing them.
+        expect(find.byType(TemplateCard), findsNWidgets(3));
+        expect(find.text('Hidden'), findsOneWidget);
+        expect(find.text('2 templates'), findsOneWidget);
 
         // Tapping a header stores the new state for Home and Gym alike.
         await tester.tap(find.text('Home gym'));
@@ -571,6 +1107,56 @@ void main() {
       });
     }
 
+    for (final (type, mode, heads, values) in [
+      (TrackingType.duration, LoadMode.added, ['KG', 'TIME'], {'Weight': '15', 'Time': '15'}),
+      (TrackingType.distance, LoadMode.none, ['KM'], {'Distance': '15'}),
+      (
+        TrackingType.bodyweight,
+        LoadMode.assisted,
+        ['${kMinus}KG', 'REPS'],
+        {'Weight': '15', 'Min reps': '15', 'Max reps': '20'},
+      ),
+    ]) {
+      testWidgets('${type.name} sets have their own fields', (tester) async {
+        narrow(tester, scale: 2, height: 1600);
+        final items = (await tester.runAsync(() async {
+          repo = TemplateRepository(db);
+          settings = await SettingsRepository(db).get();
+          return [
+            TemplateItem.uniform(
+              exercise: await exercise(db, 'X', type: type, mode: mode),
+              targetSets: 2,
+            ),
+          ];
+        }))!;
+        await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('X'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        for (final h in heads) {
+          expect(find.text(h), findsOneWidget);
+        }
+        await tester.enterText(find.byType(TextField).first, 'T');
+        for (final MapEntry(:key, :value) in values.entries) {
+          await tester.enterText(field(key, '1'), value);
+          await tester.pump();
+        }
+        await tester.tap(find.text('Save'));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        final saved = (await tester.runAsync(() => repo.watchAll().first))!;
+        final plan = switch (type) {
+          TrackingType.duration => const SetPlan(loadKg: 15, seconds: 15),
+          TrackingType.distance => const SetPlan(metres: 15000),
+          _ => const SetPlan(loadKg: -15, repsMin: 15, repsMax: 20),
+        };
+        expect(saved.single.items.single.sets, [plan, plan]);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('gym templates without folders are a flat list', (
       tester,
     ) async {
@@ -581,7 +1167,7 @@ void main() {
         final a = await exercise(db, 'Bench press');
         await repo.save(
           name: 'Push',
-          items: [TemplateItem(exercise: a, targetSets: 3)],
+          items: [TemplateItem.uniform(exercise: a, targetSets: 3)],
         );
         await repo.save(name: 'Pull', items: const []);
         return repo.watchAll().first;

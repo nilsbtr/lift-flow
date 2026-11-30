@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import '../../data/workout_repository.dart';
 import '../../domain/equipment.dart';
 import '../../domain/loading.dart';
 import '../../domain/records.dart';
+import '../../domain/set_plan.dart';
 import '../../domain/supersets.dart';
 import '../../domain/workout_name.dart';
 import '../../providers.dart';
@@ -23,12 +25,9 @@ class DraftExercise {
     required this.sets,
     required this.previous,
     this.bests,
-    this.repsMin,
-    this.repsMax,
     this.restSeconds,
     this.note,
     this.supersetGroup,
-    this.targetWeightKg,
     this.stepKg,
     this.barKg,
   });
@@ -43,8 +42,6 @@ class DraftExercise {
 
   /// Bests from before this workout. Null without earlier history.
   final ExerciseBests? bests;
-  final int? repsMin;
-  final int? repsMax;
 
   /// Rest after a set. Null uses the default from settings.
   final int? restSeconds;
@@ -54,9 +51,6 @@ class DraftExercise {
 
   /// Neighbours sharing a value form a superset.
   final int? supersetGroup;
-
-  /// Planned weight, the hint while there is no previous session.
-  final double? targetWeightKg;
 
   /// Smallest step the load can go up by. Null turns off suggested increases
   /// and warm-up sets.
@@ -73,7 +67,6 @@ class DraftExercise {
     int? Function()? restSeconds,
     String? Function()? note,
     int? Function()? supersetGroup,
-    double? Function()? targetWeightKg,
     double? Function()? stepKg,
     double? Function()? barKg,
   }) => DraftExercise(
@@ -82,14 +75,9 @@ class DraftExercise {
     sets: sets ?? this.sets,
     previous: previous ?? this.previous,
     bests: bests != null ? bests() : this.bests,
-    repsMin: repsMin,
-    repsMax: repsMax,
     restSeconds: restSeconds != null ? restSeconds() : this.restSeconds,
     note: note != null ? note() : this.note,
     supersetGroup: supersetGroup != null ? supersetGroup() : this.supersetGroup,
-    targetWeightKg: targetWeightKg != null
-        ? targetWeightKg()
-        : this.targetWeightKg,
     stepKg: stepKg != null ? stepKg() : this.stepKg,
     barKg: barKg != null ? barKg() : this.barKg,
   );
@@ -98,16 +86,22 @@ class DraftExercise {
   LoadMode get mode => exercise.loadMode;
 
   /// Whether this exercise has an editable load column.
-  bool get hasLoad => type == TrackingType.weights || mode != LoadMode.none;
+  bool get hasLoad => takesLoad(exercise);
 
-  bool _fits(double? load) {
-    if (load == null) return false;
-    if (type == TrackingType.weights) return load >= 0;
-    return switch (mode) {
-      LoadMode.none => false,
-      LoadMode.added => load >= 0,
-      LoadMode.assisted => load <= 0,
-    };
+  bool _fits(double? load) => fitsLoad(exercise, load);
+
+  /// The target all working sets share, or an empty one.
+  SetPlan get sharedTarget {
+    final working = [
+      for (final s in sets)
+        if (!s.setType.isWarmup) s.plan,
+    ];
+    bool alike(SetPlan a, SetPlan b) =>
+        a.sameTarget(b) &&
+        (a.type == SetType.amrap) == (b.type == SetType.amrap);
+    return working.isNotEmpty && working.every((p) => alike(p, working.first))
+        ? working.first
+        : const SetPlan();
   }
 
   /// The set of the last session that the set at [index] repeats: warm-ups
@@ -121,20 +115,56 @@ class DraftExercise {
     return null;
   }
 
-  /// The step to go up by: set when the exercise has a rep range and every
-  /// working set of the last session reached its top. Null otherwise.
+  /// Whether [logged], a value of the last session, has made up for [target]
+  /// so hints go on from there. It has to reach it, and to have been logged
+  /// for the same target: a target that was changed since shows again.
+  bool _reached(num? logged, num? target, num? loggedFor) {
+    bool same(num? a, num b) => a != null && (a - b).abs() < 0.005;
+    if (logged == null || target == null) return false;
+    return same(logged, target) ||
+        (logged > target && same(loggedFor, target));
+  }
+
+  /// Whether the set at [index] still shows its target load.
+  bool _showsTargetLoad(int index) {
+    final target = sets[index].targetLoadKg;
+    if (!_fits(target)) return false;
+    final prev = previousFor(index);
+    return !_fits(prev?.loadKg) ||
+        !_reached(prev?.loadKg, target, prev?.targetLoadKg);
+  }
+
+  /// The step to go up by: set when every working set of the last session
+  /// reached the top of the rep range its set has now. Null when a set has no
+  /// range or still shows its target load. Drop, failure and AMRAP sets
+  /// may go without a range.
   double? get increaseKg {
-    final min = repsMin;
-    final max = repsMax;
     final step = stepKg;
-    if (min == null || max == null || max <= min || step == null) return null;
+    if (step == null) return null;
     switch (type) {
       case TrackingType.weights:
-        final working = previous.where((s) => !s.setType.isWarmup);
-        final topped = working.every(
-          (s) => _fits(s.loadKg) && (s.reps ?? 0) >= max,
-        );
-        return working.isNotEmpty && topped ? step : null;
+        final now = [
+          for (final (i, s) in sets.indexed)
+            if (!s.setType.isWarmup) i,
+        ];
+        final working = [
+          for (final s in previous)
+            if (!s.setType.isWarmup) s,
+        ];
+        if (now.isEmpty || now.any(_showsTargetLoad)) return null;
+        var topped = false;
+        for (final (n, p) in working.indexed) {
+          final s = sets[now[math.min(n, now.length - 1)]];
+          final min = s.targetRepsMin;
+          final max = s.targetRepsMax;
+          if (min == null || max == null || max <= min) {
+            if (s.setType == SetType.normal) return null;
+            continue;
+          }
+          if (!_fits(p.loadKg) || (p.reps ?? 0) < max) return null;
+          topped = true;
+        }
+        return topped ? step : null;
       case TrackingType.bodyweight:
       case TrackingType.duration:
       case TrackingType.distance:
@@ -152,29 +182,42 @@ class DraftExercise {
         .lastIndexWhere((s) => s.setType.isWarmup == warmup);
   }
 
-  /// Placeholder values for a set: previous session → set above → target.
-  /// With [increaseKg], working sets get the last load plus that step and the
-  /// bottom of the rep range instead, flagged as `increase`.
+  /// Placeholder values for a set. The load is its target until that is
+  /// [_reached], then that of the previous session → set above. The reps are
+  /// those of the previous session if they suit the target → set above →
+  /// bottom of the target. With [increaseKg], working sets get the last load
+  /// plus that step and the bottom of the rep range instead, flagged as
+  /// `increase`.
   ({double? load, int? reps, bool increase}) hintFor(int index) {
+    final plan = sets[index].plan;
     final prev = previousFor(index);
-    final warmup = sets[index].setType.isWarmup;
+    final up = _above(index);
+    final above = up < 0 ? null : sets[up];
+    final aboveHint = up < 0 ? null : hintFor(up);
+    final sameReps =
+        above != null && (plan.repsMin == null || plan.sameReps(above.plan));
     double? load;
     int? reps;
     var increase = false;
-    if (prev != null) {
+    if (_showsTargetLoad(index)) {
+      // An equal target follows what was entered above.
+      final typed = above?.targetLoadKg == plan.loadKg ? above?.loadKg : null;
+      load = _fits(typed) ? typed : plan.loadKg;
+      reps = (sameReps ? above.reps : null) ?? plan.repsMin ?? prev?.reps;
+    } else if (prev != null) {
       if (_fits(prev.loadKg)) load = prev.loadKg;
-      reps = prev.reps;
-      final step = warmup ? null : increaseKg;
+      final last = prev.reps;
+      if (last != null && (plan.covers(last) || plan.sameReps(prev.plan))) {
+        reps = last;
+      }
+      final step = sets[index].setType.isWarmup ? null : increaseKg;
       if (step != null && load != null) {
         load += step;
-        reps = repsMin;
+        reps = plan.repsMin ?? reps;
         increase = true;
       }
     }
-    final up = _above(index);
-    if (up >= 0 && (load == null || reps == null)) {
-      final above = sets[up];
-      final aboveHint = hintFor(up);
+    if (above != null && aboveHint != null) {
       if (hasLoad && load == null) {
         final l = above.loadKg ?? aboveHint.load;
         if (_fits(l)) {
@@ -182,35 +225,40 @@ class DraftExercise {
           increase = above.loadKg == null && aboveHint.increase;
         }
       }
-      reps ??= above.reps ?? aboveHint.reps;
+      if (sameReps) reps ??= above.reps ?? aboveHint.reps;
     }
-    if (!warmup && load == null && _fits(targetWeightKg)) load = targetWeightKg;
-    reps = type.hasReps ? reps ?? repsMin : null;
+    reps = type.hasReps ? reps ?? plan.repsMin : null;
     return hasLoad
         ? (load: load, reps: reps, increase: increase)
         : (load: null, reps: reps, increase: false);
   }
 
-  /// Placeholder time or distance for a set: previous session → set above.
-  /// Only what the type needs has one. The time of a distance set is
-  /// optional, so it never takes a hint.
+  /// Placeholder time or distance for a set: its target until that is
+  /// [_reached] → previous session → set above. Only what the type needs has
+  /// one. The time of a distance set is optional, so it never takes a hint.
   ({int? seconds, double? metres}) timedHintFor(int index) {
     if (type.hasReps) return (seconds: null, metres: null);
     final distance = type == TrackingType.distance;
+    num? logged(WorkoutSet s) => distance ? s.distanceM : s.durationSeconds;
+    num? target(WorkoutSet s) => distance ? s.targetDistanceM : s.targetSeconds;
+    final set = sets[index];
     final prev = previousFor(index);
-    var seconds = distance ? null : prev?.durationSeconds;
-    var metres = distance ? prev?.distanceM : null;
     final up = _above(index);
-    if (up >= 0 && seconds == null && metres == null) {
-      final above = sets[up];
-      final hint = timedHintFor(up);
-      if (distance) {
-        metres = above.distanceM ?? hint.metres;
-      } else {
-        seconds = above.durationSeconds ?? hint.seconds;
-      }
+    final above = up < 0 ? null : sets[up];
+    num? value;
+    if (target(set) case final t?
+        when prev == null || !_reached(logged(prev), t, target(prev))) {
+      value = above != null && target(above) == t ? logged(above) ?? t : t;
+    } else {
+      value = prev == null ? null : logged(prev);
     }
-    return (seconds: seconds, metres: metres);
+    if (above != null && value == null) {
+      final hint = timedHintFor(up);
+      value = logged(above) ?? (distance ? hint.metres : hint.seconds);
+    }
+    return distance
+        ? (seconds: null, metres: value?.toDouble())
+        : (seconds: value?.toInt(), metres: null);
   }
 
   /// The load of the set at [index], entered or hinted.
@@ -619,12 +667,9 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       sets: e.sets,
       previous: previous,
       bests: bests,
-      repsMin: e.row.targetRepsMin,
-      repsMax: e.row.targetRepsMax,
       restSeconds: e.row.restSeconds,
       note: e.row.note,
       supersetGroup: e.row.supersetGroup,
-      targetWeightKg: e.row.targetWeightKg,
       stepKg: loading.stepKg,
       barKg: loading.barKg,
     );
@@ -776,10 +821,18 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     return CompleteResult.ok;
   }
 
+  /// Adds a working set with the rep, time or distance target of the last one.
   Future<void> addSet(int exerciseId) async {
     final ex = _draft.byId(exerciseId);
     if (ex == null) return;
-    final created = await _repo.addSet(exerciseId, position: ex.sets.length);
+    final like =
+        ex.sets.lastWhereOrNull((s) => s.setType == SetType.normal) ??
+        ex.sets.lastWhereOrNull((s) => !s.setType.isWarmup);
+    final created = await _repo.addSet(
+      exerciseId,
+      position: ex.sets.length,
+      plan: like?.plan.copyWith(loadKg: () => null) ?? const SetPlan(),
+    );
     if (!ref.mounted) return;
     final latest = _draft.byId(exerciseId);
     if (latest == null) return;
@@ -925,10 +978,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     final bests = bestsBefore(await _repo.setFacts([e.id]), w.id, w.startedAt);
     await _repo.updateExercise(
       exerciseId,
-      WorkoutExercisesCompanion(
-        exerciseId: Value(e.id),
-        targetWeightKg: const Value(null),
-      ),
+      WorkoutExercisesCompanion(exerciseId: Value(e.id)),
     );
     if (!ref.mounted) return false;
     final old = _draft.byId(exerciseId);
@@ -962,19 +1012,30 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
         isCompleted: done,
         completedAt: Value(done ? s.completedAt : null),
       );
-      if (u == s) return s;
       changed = changed || s.loadKg != load;
-      return _dirty[s.id] = u;
+      return u;
+    }
+
+    // The target weight was meant for the old exercise.
+    WorkoutSet swapped(WorkoutSet s) {
+      final plan = s.plan.copyWith(loadKg: () => null).fitting(e);
+      final u = (same ? s : cleared(s)).copyWith(
+        targetLoadKg: const Value(null),
+        targetRepsMin: Value(plan.repsMin),
+        targetRepsMax: Value(plan.repsMax),
+        targetSeconds: Value(plan.seconds),
+        targetDistanceM: Value(plan.metres),
+      );
+      return u == s ? s : _dirty[s.id] = u;
     }
 
     _replaceExercise(
       _withLoading(
         old.copyWith(
           exercise: e,
-          sets: same ? null : [for (final s in old.sets) cleared(s)],
+          sets: [for (final s in old.sets) swapped(s)],
           previous: previous,
           bests: () => bests[e.id],
-          targetWeightKg: () => null,
         ),
       ),
     );
