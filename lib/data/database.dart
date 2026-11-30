@@ -3,6 +3,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../domain/muscles.dart';
+import '../domain/set_plan.dart';
 import 'database.steps.dart';
 import 'enums.dart';
 
@@ -129,16 +130,34 @@ class TemplateExercises extends Table {
   IntColumn get exerciseId =>
       integer().references(Exercises, #id, onDelete: KeyAction.restrict)();
   IntColumn get position => integer()();
-  IntColumn get targetSets => integer().withDefault(const Constant(3))();
-  IntColumn get repsMin => integer().nullable()();
-  IntColumn get repsMax => integer().nullable()();
 
   /// Rest after a set. Null uses the default from settings.
   IntColumn get restSeconds => integer().nullable()();
-  RealColumn get targetWeightKg => real().nullable()();
 
   /// Rows of one template sharing a value form a superset.
   IntColumn get supersetGroup => integer().nullable()();
+}
+
+/// The planned sets of a template exercise.
+@DataClassName('TemplateSet')
+@TableIndex(name: 'idx_template_sets_exercise', columns: {#templateExerciseId})
+class TemplateSets extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get templateExerciseId => integer().references(
+    TemplateExercises,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+  IntColumn get position => integer()();
+  TextColumn get setType =>
+      textEnum<SetType>().withDefault(Constant(SetType.normal.name))();
+
+  /// Canonical kg, signed like [WorkoutSets.loadKg].
+  RealColumn get loadKg => real().nullable()();
+  IntColumn get repsMin => integer().nullable()();
+  IntColumn get repsMax => integer().nullable()();
+  IntColumn get durationSeconds => integer().nullable()();
+  RealColumn get distanceM => real().nullable()();
 }
 
 @DataClassName('Workout')
@@ -176,8 +195,6 @@ class WorkoutExercises extends Table {
   IntColumn get exerciseId =>
       integer().references(Exercises, #id, onDelete: KeyAction.restrict)();
   IntColumn get position => integer()();
-  IntColumn get targetRepsMin => integer().nullable()();
-  IntColumn get targetRepsMax => integer().nullable()();
   TextColumn get note => text().nullable()();
 
   /// Rows of one workout sharing a value form a superset.
@@ -185,7 +202,6 @@ class WorkoutExercises extends Table {
 
   /// Rest after a set. Null uses the default from settings.
   IntColumn get restSeconds => integer().nullable()();
-  RealColumn get targetWeightKg => real().nullable()();
 }
 
 @DataClassName('WorkoutSet')
@@ -212,6 +228,15 @@ class WorkoutSets extends Table {
   TextColumn get note => text().nullable()();
   IntColumn get durationSeconds => integer().nullable()();
   RealColumn get distanceM => real().nullable()();
+
+  /// The plan the set was started with, see `PlannedSet.plan`. [targetType]
+  /// stays when [setType] is changed.
+  TextColumn get targetType => textEnum<SetType>().nullable()();
+  RealColumn get targetLoadKg => real().nullable()();
+  IntColumn get targetRepsMin => integer().nullable()();
+  IntColumn get targetRepsMax => integer().nullable()();
+  IntColumn get targetSeconds => integer().nullable()();
+  RealColumn get targetDistanceM => real().nullable()();
 }
 
 @DataClassName('UserSettings')
@@ -299,6 +324,7 @@ class RestState extends Table {
     TemplateFolders,
     WorkoutTemplates,
     TemplateExercises,
+    TemplateSets,
     Workouts,
     WorkoutExercises,
     WorkoutSets,
@@ -318,7 +344,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -445,6 +471,101 @@ class AppDatabase extends _$AppDatabase {
         final e = schema.exercises;
         await m.addColumn(e, e.takesPlates);
         await m.addColumn(e, e.plateEntry);
+      },
+      // Targets move from the exercise to its sets.
+      from6To7: (m, schema) async {
+        final s = schema.workoutSets;
+        for (final c in [
+          s.targetType,
+          s.targetLoadKg,
+          s.targetRepsMin,
+          s.targetRepsMax,
+          s.targetSeconds,
+          s.targetDistanceM,
+        ]) {
+          await m.addColumn(s, c);
+        }
+        await m.createTable(schema.templateSets);
+        await m.createIndex(schema.idxTemplateSetsExercise);
+
+        /// Set types of the last session of an exercise. Null without one.
+        Future<List<SetType>?> lastTypes(int exerciseId) async {
+          final last = await customSelect(
+            'SELECT we.id FROM workout_exercises we '
+            'JOIN workouts w ON w.id = we.workout_id '
+            'WHERE we.exercise_id = ? AND w.ended_at IS NOT NULL '
+            'ORDER BY w.started_at DESC LIMIT 1',
+            variables: [Variable<int>(exerciseId)],
+            readsFrom: {},
+          ).getSingleOrNull();
+          if (last == null) return null;
+          final sets = await customSelect(
+            'SELECT set_type FROM workout_sets '
+            'WHERE workout_exercise_id = ? AND is_completed = 1 '
+            'ORDER BY position',
+            variables: [Variable<int>(last.read<int>('id'))],
+            readsFrom: {},
+          ).get();
+          return [
+            for (final r in sets)
+              SetType.values.byName(r.read<String>('set_type')),
+          ];
+        }
+
+        final items = await customSelect(
+          'SELECT id, exercise_id, target_sets, reps_min, reps_max, '
+          'target_weight_kg FROM template_exercises',
+          readsFrom: {},
+        ).get();
+        for (final r in items) {
+          final plans = plansFromLegacy(
+            sets: r.read<int>('target_sets'),
+            repsMin: r.readNullable<int>('reps_min'),
+            repsMax: r.readNullable<int>('reps_max'),
+            loadKg: r.readNullable<double>('target_weight_kg'),
+            lastTypes: await lastTypes(r.read<int>('exercise_id')),
+          );
+          for (final (i, p) in plans.indexed) {
+            await customInsert(
+              'INSERT INTO template_sets (template_exercise_id, position, '
+              'set_type, load_kg, reps_min, reps_max) '
+              'VALUES (?, ?, ?, ?, ?, ?)',
+              variables: [
+                Variable<int>(r.read<int>('id')),
+                Variable<int>(i),
+                Variable<String>(p.type.name),
+                Variable<double>(p.loadKg),
+                Variable<int>(p.repsMin),
+                Variable<int>(p.repsMax),
+              ],
+            );
+          }
+        }
+
+        // Warm-ups had no targets, and a target weight only counted for an
+        // exercise without a session, so it matters in a live workout only.
+        await customStatement(
+          'UPDATE workout_sets SET '
+          'target_reps_min = we.target_reps_min, '
+          'target_reps_max = we.target_reps_max '
+          'FROM workout_exercises we '
+          'WHERE we.id = workout_sets.workout_exercise_id '
+          "AND workout_sets.set_type <> 'warmup'",
+        );
+        await customStatement(
+          'UPDATE workout_sets SET target_load_kg = we.target_weight_kg '
+          'FROM workout_exercises we JOIN workouts w ON w.id = we.workout_id '
+          'WHERE we.id = workout_sets.workout_exercise_id '
+          "AND workout_sets.set_type <> 'warmup' AND w.ended_at IS NULL "
+          'AND NOT EXISTS (SELECT 1 FROM workout_exercises o '
+          'JOIN workouts ow ON ow.id = o.workout_id '
+          'WHERE o.exercise_id = we.exercise_id AND ow.ended_at IS NOT NULL)',
+        );
+
+        // Rebuilds both tables without the old columns. Foreign keys are
+        // still off here, so nothing that refers to them is deleted.
+        await m.alterTable(TableMigration(schema.templateExercises));
+        await m.alterTable(TableMigration(schema.workoutExercises));
       },
     ),
     beforeOpen: (details) async {

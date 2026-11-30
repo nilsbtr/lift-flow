@@ -13,6 +13,7 @@ import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v5.dart' as v5;
 import 'generated/schema_v6.dart' as v6;
+import 'generated/schema_v7.dart' as v7;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -406,6 +407,162 @@ void main() {
           (e.name, e.equipment, e.takesPlates, e.plateEntry),
           ('Leg press', 'machine', 0, 'total'),
         );
+      },
+    );
+  });
+
+  test('v6 to v7 moves targets to the sets', () async {
+    int at(int day) => DateTime(2025, 1, day, 18).millisecondsSinceEpoch ~/ 1000;
+    v6.ExercisesData exercise(int id) => v6.ExercisesData(
+      id: id,
+      name: 'Exercise $id',
+      muscleGroup: 'chest',
+      trackingType: 'weights',
+      loadMode: 'none',
+      isArchived: 0,
+      createdAt: at(1),
+      equipment: 'barbell',
+      perSide: 0,
+      perDumbbell: 0,
+      secondaryMuscles: '',
+      takesPlates: 0,
+      plateEntry: 'total',
+    );
+    v6.WorkoutsData workout(int id, {int? endedAt}) => v6.WorkoutsData(
+      id: id,
+      name: 'Push',
+      startedAt: at(id),
+      endedAt: endedAt,
+      totalSets: 0,
+      totalVolumeKg: 0,
+      exerciseCount: 0,
+    );
+    v6.WorkoutExercisesData row(int id, int workout, int exercise) =>
+        v6.WorkoutExercisesData(
+          id: id,
+          workoutId: workout,
+          exerciseId: exercise,
+          position: 0,
+          targetRepsMin: 6,
+          targetRepsMax: 10,
+          targetWeightKg: 60,
+          restSeconds: 120,
+          note: 'Note $id',
+        );
+    v6.WorkoutSetsData set(int id, int row, int position, String type) =>
+        v6.WorkoutSetsData(
+          id: id,
+          workoutExerciseId: row,
+          position: position,
+          loadKg: 50,
+          reps: 8,
+          isCompleted: 1,
+          setType: type,
+        );
+    await verifier.testWithDataIntegrity(
+      oldVersion: 6,
+      newVersion: 7,
+      createOld: v6.DatabaseAtV6.new,
+      createNew: v7.DatabaseAtV7.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: (batch, oldDb) {
+        // 1 was trained, 2 is new in the live workout.
+        batch.insertAll(oldDb.exercises, [exercise(1), exercise(2)]);
+        batch.insert(
+          oldDb.workoutTemplates,
+          const v6.WorkoutTemplatesData(id: 1, name: 'Push', position: 0),
+        );
+        batch.insertAll(oldDb.templateExercises, [
+          for (final id in [1, 2])
+            v6.TemplateExercisesData(
+              id: id,
+              templateId: 1,
+              exerciseId: id,
+              position: id,
+              targetSets: 3,
+              repsMin: 6,
+              repsMax: 10,
+              restSeconds: 120,
+              targetWeightKg: 60,
+              supersetGroup: 1,
+            ),
+        ]);
+        batch.insertAll(oldDb.workouts, [
+          workout(1, endedAt: at(1) + 3600),
+          workout(2, endedAt: at(2) + 3600),
+          workout(3),
+        ]);
+        batch.insertAll(oldDb.workoutExercises, [
+          row(1, 1, 1),
+          row(2, 2, 1),
+          row(3, 3, 1),
+          row(4, 3, 2),
+        ]);
+        batch.insertAll(oldDb.workoutSets, [
+          set(1, 1, 0, 'drop'),
+          set(2, 2, 0, 'warmup'),
+          set(3, 2, 1, 'failure'),
+          set(4, 3, 0, 'normal'),
+          set(5, 4, 0, 'normal'),
+        ]);
+      },
+      validateItems: (newDb) async {
+        // Types follow the last session, the weight counts without one.
+        final planned = await newDb.select(newDb.templateSets).get();
+        expect(
+          [
+            for (final s in planned)
+              (
+                s.templateExerciseId,
+                s.position,
+                s.setType,
+                s.loadKg,
+                s.repsMin,
+                s.repsMax,
+              ),
+          ],
+          [
+            (1, 0, 'warmup', null, null, null),
+            (1, 1, 'normal', null, 6, 10),
+            (1, 2, 'normal', null, 6, 10),
+            (2, 0, 'normal', 60.0, 6, 10),
+            (2, 1, 'normal', 60.0, 6, 10),
+            (2, 2, 'normal', 60.0, 6, 10),
+          ],
+        );
+        final items = await newDb.select(newDb.templateExercises).get();
+        expect(
+          [for (final i in items) (i.id, i.restSeconds, i.supersetGroup)],
+          [(1, 120, 1), (2, 120, 1)],
+        );
+        final rows = await newDb.select(newDb.workoutExercises).get();
+        expect(
+          [for (final r in rows) (r.id, r.workoutId, r.restSeconds, r.note)],
+          [
+            (1, 1, 120, 'Note 1'),
+            (2, 2, 120, 'Note 2'),
+            (3, 3, 120, 'Note 3'),
+            (4, 3, 120, 'Note 4'),
+          ],
+        );
+        // Rebuilding the tables loses no set.
+        final sets = await newDb.select(newDb.workoutSets).get();
+        expect(
+          [
+            for (final s in sets)
+              (s.id, s.setType, s.targetLoadKg, s.targetRepsMin),
+          ],
+          [
+            (1, 'drop', null, 6),
+            (2, 'warmup', null, null),
+            (3, 'failure', null, 6),
+            (4, 'normal', null, 6),
+            (5, 'normal', 60.0, 6),
+          ],
+        );
+        expect([for (final s in sets) (s.loadKg, s.reps)], [
+          for (var i = 0; i < 5; i++) (50.0, 8),
+        ]);
       },
     );
   });

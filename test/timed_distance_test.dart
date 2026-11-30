@@ -81,11 +81,15 @@ DraftExercise draft(
 }) => DraftExercise(
   id: 1,
   exercise: of,
-  sets: sets,
+  sets: [
+    for (final s in sets)
+      s.copyWith(
+        targetRepsMin: Value(repsMin),
+        targetRepsMax: Value(repsMax),
+      ),
+  ],
   previous: previous,
   bests: bests,
-  repsMin: repsMin,
-  repsMax: repsMax,
   stepKg: 2.5,
   barKg: 20,
 );
@@ -432,6 +436,41 @@ void main() {
       expect(ex.hintFor(1), (load: null, reps: null, increase: false));
       expect(ex.increaseKg, isNull);
       expect(ex.warmups(), isEmpty);
+    });
+
+    test('a time or distance target shows until it is reached', () {
+      WorkoutSet planned(WorkoutSet s, {int? secs, double? metres}) =>
+          s.copyWith(
+            targetSeconds: Value(secs),
+            targetDistanceM: Value(metres),
+          );
+      final open = [planned(set(1), secs: 60), planned(set(2), secs: 60)];
+      final fresh = draft(open, of: exercise());
+      expect(fresh.timedHintFor(0), (seconds: 60, metres: null));
+      final short = draft(
+        open,
+        of: exercise(),
+        previous: [planned(set(10, secs: 50, done: true), secs: 60)],
+      );
+      expect(short.timedHintFor(0).seconds, 60);
+      final beaten = draft(
+        open,
+        of: exercise(),
+        previous: [planned(set(10, secs: 70, done: true), secs: 60)],
+      );
+      expect(beaten.timedHintFor(0).seconds, 70);
+      final typed = draft([
+        planned(set(1, secs: 45), secs: 60),
+        planned(set(2), secs: 60),
+        planned(set(3), secs: 30),
+      ], of: exercise());
+      expect(typed.timedHintFor(1).seconds, 45);
+      expect(typed.timedHintFor(2).seconds, 30);
+
+      final run = draft([
+        planned(set(1), metres: 5000),
+      ], of: exercise(type: TrackingType.distance));
+      expect(run.timedHintFor(0), (seconds: null, metres: 5000.0));
     });
 
     test('a typed time above is the hint without a previous session', () {
@@ -943,8 +982,8 @@ void main() {
       final backup = BackupService(db);
       final bytes = await backup.export();
       final json = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
-      expect(kBackupVersion, 6);
-      expect(json['version'], 6);
+      expect(kBackupVersion, 7);
+      expect(json['version'], 7);
       expect(
         [
           for (final e in json['exercises']! as List<Object?>)

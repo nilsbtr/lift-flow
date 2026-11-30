@@ -5,9 +5,11 @@ import 'package:drift/drift.dart';
 
 import '../domain/csv_export.dart';
 import '../domain/muscles.dart';
+import '../domain/set_plan.dart';
+import '../domain/units.dart';
 import 'database.dart';
 
-const int kBackupVersion = 6;
+const int kBackupVersion = 7;
 const int kMaxBackupBytes = 20 * 1024 * 1024;
 
 class BackupFormatException implements Exception {
@@ -41,6 +43,9 @@ class BackupService {
     final folders = await _db.select(_db.templateFolders).get();
     final templates = await _db.select(_db.workoutTemplates).get();
     final templateItems = await _db.select(_db.templateExercises).get();
+    final templateSets = await (_db.select(
+      _db.templateSets,
+    )..orderBy([(s) => OrderingTerm.asc(s.position)])).get();
     final workouts = await _db.select(_db.workouts).get();
     final wExercises = await _db.select(_db.workoutExercises).get();
     final sets = await _db.select(_db.workoutSets).get();
@@ -126,12 +131,20 @@ class BackupService {
                   {
                     'exerciseId': i.exerciseId,
                     'position': i.position,
-                    'targetSets': i.targetSets,
-                    'repsMin': i.repsMin,
-                    'repsMax': i.repsMax,
                     'restSeconds': i.restSeconds,
-                    'targetWeightKg': i.targetWeightKg,
                     'supersetGroup': i.supersetGroup,
+                    'sets': [
+                      for (final s in templateSets)
+                        if (s.templateExerciseId == i.id)
+                          {
+                            'setType': s.setType.name,
+                            'loadKg': s.loadKg,
+                            'repsMin': s.repsMin,
+                            'repsMax': s.repsMax,
+                            'durationSeconds': s.durationSeconds,
+                            'distanceM': s.distanceM,
+                          },
+                    ],
                   },
             ],
           },
@@ -155,12 +168,9 @@ class BackupService {
                   {
                     'exerciseId': we.exerciseId,
                     'position': we.position,
-                    'targetRepsMin': we.targetRepsMin,
-                    'targetRepsMax': we.targetRepsMax,
                     'note': we.note,
                     'supersetGroup': we.supersetGroup,
                     'restSeconds': we.restSeconds,
-                    'targetWeightKg': we.targetWeightKg,
                     'sets': [
                       for (final s in sets)
                         if (s.workoutExerciseId == we.id)
@@ -177,6 +187,12 @@ class BackupService {
                             'note': s.note,
                             'durationSeconds': s.durationSeconds,
                             'distanceM': s.distanceM,
+                            'targetType': s.targetType?.name,
+                            'targetLoadKg': s.targetLoadKg,
+                            'targetRepsMin': s.targetRepsMin,
+                            'targetRepsMax': s.targetRepsMax,
+                            'targetSeconds': s.targetSeconds,
+                            'targetDistanceM': s.targetDistanceM,
                           },
                     ],
                   },
@@ -233,10 +249,17 @@ class BackupService {
         b.insertAll(_db.exercises, parsed.exercises);
         b.insertAll(_db.templateFolders, parsed.folders);
         b.insertAll(_db.workoutTemplates, parsed.templates);
-        b.insertAll(_db.templateExercises, parsed.templateItems);
         b.insertAll(_db.workouts, parsed.workouts);
         b.insertAll(_db.bodyweightEntries, parsed.bodyweight);
       });
+      for (final item in parsed.templateItems) {
+        final id = await _db.into(_db.templateExercises).insert(item.row);
+        await _db.batch((b) {
+          b.insertAll(_db.templateSets, [
+            for (final s in item.sets) s.copyWith(templateExerciseId: Value(id)),
+          ]);
+        });
+      }
       for (final we in parsed.workoutExercises) {
         final id = await _db.into(_db.workoutExercises).insert(we.row);
         await _db.batch((b) {
@@ -271,6 +294,7 @@ class BackupService {
     await _db.delete(_db.workoutSets).go();
     await _db.delete(_db.workoutExercises).go();
     await _db.delete(_db.workouts).go();
+    await _db.delete(_db.templateSets).go();
     await _db.delete(_db.templateExercises).go();
     await _db.delete(_db.workoutTemplates).go();
     await _db.delete(_db.templateFolders).go();
@@ -288,6 +312,12 @@ class BackupService {
 }
 
 // ---------------------------------------------------------------- parsing
+
+class ParsedTemplateItem {
+  ParsedTemplateItem(this.row, this.sets);
+  final TemplateExercisesCompanion row;
+  final List<TemplateSetsCompanion> sets;
+}
 
 class ParsedWorkoutExercise {
   ParsedWorkoutExercise(this.row, this.sets);
@@ -313,7 +343,7 @@ class ParsedBackup {
   final List<ExercisesCompanion> exercises;
   final List<TemplateFoldersCompanion> folders;
   final List<WorkoutTemplatesCompanion> templates;
-  final List<TemplateExercisesCompanion> templateItems;
+  final List<ParsedTemplateItem> templateItems;
   final List<WorkoutsCompanion> workouts;
   final List<ParsedWorkoutExercise> workoutExercises;
   final List<BodyweightEntriesCompanion> bodyweight;
@@ -422,8 +452,46 @@ List<T> _enumList<T extends Enum>(
 int? _restOrNull(Map<String, Object?> m) =>
     _intOrNull(m, 'restSeconds', min: 0, max: 3600);
 
-double? _targetOrNull(Map<String, Object?> m) =>
-    _numOrNull(m, 'targetWeightKg', min: 0, max: 2000);
+/// An assisted exercise has a negative target.
+double? _targetOrNull(Map<String, Object?> m, [String k = 'targetWeightKg']) =>
+    _numOrNull(m, k, min: -2000, max: 2000);
+
+({int? min, int? max}) _repsOrNull(
+  Map<String, Object?> m,
+  String minKey,
+  String maxKey,
+) {
+  final min = _intOrNull(m, minKey, min: 1, max: 100);
+  final max = _intOrNull(m, maxKey, min: 1, max: 100);
+  if (min != null && max != null && max < min) _fail('invalid reps range');
+  return (min: min, max: max);
+}
+
+/// The planned sets of a template item.
+List<SetPlan> _plans(Map<String, Object?> item) {
+  final plans = [
+    for (final raw in _list(item, 'sets'))
+      if (_map(raw, 'template set') case final p)
+        if (_repsOrNull(p, 'repsMin', 'repsMax') case final reps)
+          SetPlan(
+            type: _enum(SetType.values, p, 'setType'),
+            loadKg: _targetOrNull(p, 'loadKg'),
+            repsMin: reps.min,
+            repsMax: reps.max,
+            seconds: _intOrNull(
+              p,
+              'durationSeconds',
+              min: 1,
+              max: kMaxSetSeconds,
+            ),
+            metres: _numOrNull(p, 'distanceM', min: 0, max: kMaxSetMetres),
+          ),
+  ];
+  if (plans.isEmpty || plans.length > kMaxPlannedSets) {
+    _fail('“sets” has invalid length');
+  }
+  return plans;
+}
 
 /// Comma-separated positive kg values, e.g. "25,20,10,5,2.5,1.25".
 String? _platesOrNull(Map<String, Object?> m, String k) {
@@ -458,6 +526,7 @@ ParsedBackup parseBackup(Uint8List bytes) {
   final v3 = version >= 3;
   final v5 = version >= 5;
   final v6 = version >= 6;
+  final v7 = version >= 7;
 
   // Settings
   final s = _map(m['settings'], 'settings');
@@ -609,7 +678,10 @@ ParsedBackup parseBackup(Uint8List bytes) {
   // Templates
   final templateIds = <int>{};
   final templates = <WorkoutTemplatesCompanion>[];
-  final templateItems = <TemplateExercisesCompanion>[];
+  // Built once the workouts are known: older files plan sets by the last
+  // session of the exercise.
+  final templateItems =
+      <ParsedTemplateItem Function(Map<int, List<SetType>> lastTypes)>[];
   for (final raw in _list(m, 'templates')) {
     final t = _map(raw, 'template');
     final id = _int(t, 'id', min: 1);
@@ -625,21 +697,44 @@ ParsedBackup parseBackup(Uint8List bytes) {
     );
     for (final rawItem in _list(t, 'items')) {
       final i = _map(rawItem, 'template item');
-      final min = _intOrNull(i, 'repsMin', min: 1, max: 100);
-      final max = _intOrNull(i, 'repsMax', min: 1, max: 100);
-      if (min != null && max != null && max < min) _fail('invalid reps range');
+      final exerciseId = exerciseRef(i);
+      final row = TemplateExercisesCompanion.insert(
+        templateId: id,
+        exerciseId: exerciseId,
+        position: _int(i, 'position', min: 0),
+        restSeconds: Value(v3 ? _restOrNull(i) : null),
+        supersetGroup: Value(v3 ? _intOrNull(i, 'supersetGroup') : null),
+      );
+      final List<SetPlan> Function(Map<int, List<SetType>>) plans;
+      if (v7) {
+        final sets = _plans(i);
+        plans = (_) => sets;
+      } else {
+        final count = _int(i, 'targetSets', min: 1, max: 10);
+        final reps = _repsOrNull(i, 'repsMin', 'repsMax');
+        final load = v3 ? _targetOrNull(i) : null;
+        plans = (lastTypes) => plansFromLegacy(
+          sets: count,
+          repsMin: reps.min,
+          repsMax: reps.max,
+          loadKg: load,
+          lastTypes: lastTypes[exerciseId],
+        );
+      }
       templateItems.add(
-        TemplateExercisesCompanion.insert(
-          templateId: id,
-          exerciseId: exerciseRef(i),
-          position: _int(i, 'position', min: 0),
-          targetSets: Value(_int(i, 'targetSets', min: 1, max: 10)),
-          repsMin: Value(min),
-          repsMax: Value(max),
-          restSeconds: Value(v3 ? _restOrNull(i) : null),
-          targetWeightKg: Value(v3 ? _targetOrNull(i) : null),
-          supersetGroup: Value(v3 ? _intOrNull(i, 'supersetGroup') : null),
-        ),
+        (lastTypes) => ParsedTemplateItem(row, [
+          for (final (n, p) in plans(lastTypes).indexed)
+            TemplateSetsCompanion.insert(
+              templateExerciseId: 0,
+              position: n,
+              setType: Value(p.type),
+              loadKg: Value(p.loadKg),
+              repsMin: Value(p.repsMin),
+              repsMax: Value(p.repsMax),
+              durationSeconds: Value(p.seconds),
+              distanceM: Value(p.metres),
+            ),
+        ]),
       );
     }
   }
@@ -650,6 +745,7 @@ ParsedBackup parseBackup(Uint8List bytes) {
   final workouts = <WorkoutsCompanion>[];
   final workoutExercises = <ParsedWorkoutExercise>[];
   final snapshots = <(DateTime, double)>[];
+  final lastSessions = <int, (DateTime, List<SetType>)>{};
   for (final raw in _list(m, 'workouts')) {
     final w = _map(raw, 'workout');
     final id = _int(w, 'id', min: 1);
@@ -688,6 +784,10 @@ ParsedBackup parseBackup(Uint8List bytes) {
       final e = _map(rawEx, 'workout exercise');
       final exId = exerciseRef(e);
       final (type, mode) = exerciseInfo[exId]!;
+      // Before version 7 the targets were those of the exercise.
+      final legacyReps = v7
+          ? null
+          : _repsOrNull(e, 'targetRepsMin', 'targetRepsMax');
       final sets = <WorkoutSetsCompanion>[];
       for (final rawSet in _list(e, 'sets')) {
         final st = _map(rawSet, 'set');
@@ -699,6 +799,16 @@ ParsedBackup parseBackup(Uint8List bytes) {
           (_, LoadMode.assisted) => load == null || load <= 0,
         };
         if (!ok) _fail('set load does not match exercise type');
+        final setType = switch (version) {
+          1 => SetType.normal,
+          2 => _bool(st, 'isWarmup') ? SetType.warmup : SetType.normal,
+          _ => _enum(SetType.values, st, 'setType'),
+        };
+        final reps = legacyReps == null
+            ? _repsOrNull(st, 'targetRepsMin', 'targetRepsMax')
+            : setType.isWarmup
+            ? (min: null, max: null)
+            : legacyReps;
         sets.add(
           WorkoutSetsCompanion.insert(
             workoutExerciseId: 0,
@@ -711,11 +821,7 @@ ParsedBackup parseBackup(Uint8List bytes) {
             reps: Value(_intOrNull(st, 'reps', min: 0, max: 1000)),
             isCompleted: Value(_bool(st, 'isCompleted')),
             completedAt: Value(_dateOrNull(st, 'completedAt')),
-            setType: Value(switch (version) {
-              1 => SetType.normal,
-              2 => _bool(st, 'isWarmup') ? SetType.warmup : SetType.normal,
-              _ => _enum(SetType.values, st, 'setType'),
-            }),
+            setType: Value(setType),
             rpe: Value(v3 ? _numOrNull(st, 'rpe', min: 1, max: 10) : null),
             note: Value(v3 ? _strOrNull(st, 'note', max: 500) : null),
             durationSeconds: Value(
@@ -724,7 +830,35 @@ ParsedBackup parseBackup(Uint8List bytes) {
             distanceM: Value(
               v3 ? _numOrNull(st, 'distanceM', min: 0, max: 1000000) : null,
             ),
+            targetType: Value(
+              v7 && st['targetType'] != null
+                  ? _enum(SetType.values, st, 'targetType')
+                  : null,
+            ),
+            targetLoadKg: Value(v7 ? _targetOrNull(st, 'targetLoadKg') : null),
+            targetRepsMin: Value(reps.min),
+            targetRepsMax: Value(reps.max),
+            targetSeconds: Value(
+              v7
+                  ? _intOrNull(st, 'targetSeconds', min: 1, max: kMaxSetSeconds)
+                  : null,
+            ),
+            targetDistanceM: Value(
+              v7
+                  ? _numOrNull(st, 'targetDistanceM', min: 0, max: kMaxSetMetres)
+                  : null,
+            ),
           ),
+        );
+      }
+      final last = lastSessions[exId];
+      if (endedAt != null && (last == null || startedAt.isAfter(last.$1))) {
+        lastSessions[exId] = (
+          startedAt,
+          [
+            for (final s in sets)
+              if (s.isCompleted.value) s.setType.value,
+          ],
         );
       }
       workoutExercises.add(
@@ -733,16 +867,9 @@ ParsedBackup parseBackup(Uint8List bytes) {
             workoutId: id,
             exerciseId: exId,
             position: _int(e, 'position', min: 0),
-            targetRepsMin: Value(
-              _intOrNull(e, 'targetRepsMin', min: 1, max: 100),
-            ),
-            targetRepsMax: Value(
-              _intOrNull(e, 'targetRepsMax', min: 1, max: 100),
-            ),
             note: Value(v3 ? _strOrNull(e, 'note', max: 500) : null),
             supersetGroup: Value(v3 ? _intOrNull(e, 'supersetGroup') : null),
             restSeconds: Value(v3 ? _restOrNull(e) : null),
-            targetWeightKg: Value(v3 ? _targetOrNull(e) : null),
           ),
           sets,
         ),
@@ -765,13 +892,16 @@ ParsedBackup parseBackup(Uint8List bytes) {
     log = bodyweightChanges(snapshots);
   }
 
+  final lastTypes = {
+    for (final MapEntry(:key, :value) in lastSessions.entries) key: value.$2,
+  };
   return ParsedBackup(
     settings: settings,
     equipment: equipment,
     exercises: exercises,
     folders: folders,
     templates: templates,
-    templateItems: templateItems,
+    templateItems: [for (final build in templateItems) build(lastTypes)],
     workouts: workouts,
     workoutExercises: workoutExercises,
     bodyweight: [

@@ -1,9 +1,9 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/enums.dart';
 import '../../data/template_repository.dart';
+import '../../domain/set_plan.dart';
 import '../../domain/supersets.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
@@ -11,7 +11,9 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/plan_list.dart';
 import 'exercise_picker_sheet.dart';
+import 'plan_table.dart';
 import 'template_folders.dart';
 import 'template_item_sheet.dart';
 
@@ -39,8 +41,8 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   int? _folderId;
   int? _savedFolderId;
 
-  /// Keys of items whose rep fields hold something unusable.
-  final Set<int> _badReps = {};
+  /// Keys of the items whose sets are shown.
+  final Set<int> _open = {};
 
   @override
   void initState() {
@@ -91,9 +93,10 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     setState(() {
       _dirty = true;
       for (final e in picked) {
-        _items.add(TemplateItem(exercise: e, targetSets: 3));
+        _items.add(TemplateItem.uniform(exercise: e));
         _keys.add(_nextKey++);
       }
+      if (picked.length == 1) _open.add(_keys.last);
     });
   }
 
@@ -101,10 +104,6 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _nameError = 'Give your template a name');
-      return;
-    }
-    if (_badReps.isNotEmpty) {
-      toast(context, 'Fix the rep ranges first');
       return;
     }
     final repo = ref.read(templateRepoProvider);
@@ -117,7 +116,10 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     if (widget.templateId != null && _folderId != _savedFolderId) {
       await repo.moveToFolder(id, _folderId);
     }
-    if (mounted) Navigator.pop(context);
+    if (!mounted) return;
+    // Nothing to undo in here any more.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    Navigator.pop(context);
   }
 
   Future<void> _delete() async {
@@ -155,21 +157,42 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   void _removeAt(int i) => setState(() {
     _dirty = true;
     _items.removeAt(i);
-    _badReps.remove(_keys.removeAt(i));
+    _open.remove(_keys.removeAt(i));
     _items = normalizedSupersets(_items);
   });
+
+  void _undoDelete(int key, int index, SetPlan plan) {
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Set deleted'),
+        duration: const Duration(seconds: 4),
+        persist: false,
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            final i = _keys.indexOf(key);
+            if (!mounted || i < 0) return;
+            final sets = [..._items[i].sets];
+            sets.insert(index.clamp(0, sets.length), plan);
+            setState(() => _items[i] = _items[i].copyWith(sets: sets));
+          },
+        ),
+      ),
+    );
+  }
 
   Future<void> _options(int i) async {
     final linked = isLinkedWithNext([
       for (final it in _items) it.supersetGroup,
     ], i);
     final settings = ref.read(settingsProvider);
+    FocusManager.instance.primaryFocus?.unfocus();
     final result = await showTemplateItemSheet(
       context,
       item: _items[i],
       canLink: i + 1 < _items.length,
       linked: linked,
-      unit: settings.weightUnit,
       defaultRest: settings.defaultRestSeconds,
     );
     if (!mounted) return;
@@ -193,9 +216,13 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   void _reorder(int from, int to) => setState(() {
     _dirty = true;
     final groups = normalizeGroups([for (final it in _items) it.supersetGroup]);
-    final order = moveGrouped([
-      for (var i = 0; i < groups.length; i++) i,
-    ], from, to, (i) => groups[i], nearest: true);
+    final order = moveGrouped(
+      [for (var i = 0; i < groups.length; i++) i],
+      from,
+      to,
+      (i) => groups[i],
+      nearest: true,
+    );
     final keys = [for (final i in order) _keys[i]];
     _items = [for (final i in order) _items[i]];
     _keys
@@ -215,6 +242,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
         if (didPop) return;
         if (await _confirmDiscard() && context.mounted) {
           setState(() => _dirty = false);
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
           Navigator.pop(context);
         }
       },
@@ -280,6 +308,17 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                           onTap: _pickFolder,
                         ),
                       ],
+                      if (_items.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: Space.lg,
+                            left: Space.xs,
+                          ),
+                          child: Text(
+                            templateCounts(_items),
+                            style: CardText.of(context).support,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -325,12 +364,16 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                           item: _items[i],
                           unit: unit,
                           linked: linkedNext || linkedPrev,
-                          onChanged: (v) => setState(() {
+                          open: _open.contains(key),
+                          onToggle: () => setState(
+                            () => _open.remove(key) || _open.add(key),
+                          ),
+                          onSets: (sets) => setState(() {
                             _dirty = true;
-                            _items[i] = v;
+                            _items[i] = _items[i].copyWith(sets: sets);
                           }),
-                          onBadReps: (bad) =>
-                              bad ? _badReps.add(key) : _badReps.remove(key),
+                          onSetDeleted: (index, plan) =>
+                              _undoDelete(key, index, plan),
                           onOptions: () => _options(i),
                         ),
                       ],
@@ -360,6 +403,8 @@ class _FolderField extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: kMinTap),
         child: Row(
           children: [
+            AppIcon(AppIcons.folder, size: IconSizes.sm, color: muted),
+            const SizedBox(width: Space.sm),
             Text('Folder', style: text.support),
             const SizedBox(width: Space.md),
             Expanded(
@@ -378,14 +423,16 @@ class _FolderField extends StatelessWidget {
   }
 }
 
-class _ItemCard extends StatefulWidget {
+class _ItemCard extends StatelessWidget {
   const _ItemCard({
     required this.index,
     required this.item,
     required this.unit,
     required this.linked,
-    required this.onChanged,
-    required this.onBadReps,
+    required this.open,
+    required this.onToggle,
+    required this.onSets,
+    required this.onSetDeleted,
     required this.onOptions,
   });
 
@@ -395,119 +442,72 @@ class _ItemCard extends StatefulWidget {
 
   /// In a superset with a neighbor.
   final bool linked;
-  final ValueChanged<TemplateItem> onChanged;
 
-  /// Tells the editor whether the rep fields are currently unusable.
-  final ValueChanged<bool> onBadReps;
+  /// Whether the sets are shown to edit, instead of summed up.
+  final bool open;
+  final VoidCallback onToggle;
+  final ValueChanged<List<SetPlan>> onSets;
+  final void Function(int index, SetPlan plan) onSetDeleted;
   final VoidCallback onOptions;
 
   @override
-  State<_ItemCard> createState() => _ItemCardState();
-}
-
-class _ItemCardState extends State<_ItemCard> {
-  late final TextEditingController _min = TextEditingController(
-    text: widget.item.repsMin?.toString() ?? '',
-  );
-  late final TextEditingController _max = TextEditingController(
-    text: widget.item.repsMax?.toString() ?? '',
-  );
-  String? _repsError;
-
-  @override
-  void dispose() {
-    _min.dispose();
-    _max.dispose();
-    super.dispose();
-  }
-
-  void _onReps(String _) {
-    final r = parseRepsFields(_min.text, _max.text);
-    setState(() => _repsError = r.error);
-    widget.onBadReps(r.error != null);
-    if (r.error != null) return;
-    widget.onChanged(
-      widget.item.copyWith(repsMin: () => r.min, repsMax: () => r.max),
-    );
-  }
-
-  /// “Rest 2:00 · 80 kg” for what differs from the defaults.
-  String? get _summary {
-    final item = widget.item;
-    final kg = item.targetWeightKg;
-    final parts = [
-      if (item.restSeconds != null) 'Rest ${fmtClock(item.restSeconds!)}',
-      if (kg != null && takesLoad(item))
-        '${kg < 0 ? kMinus : ''}${fmtWeight(kg.abs(), widget.unit)} '
-            '${widget.unit.label}',
-    ];
-    return parts.isEmpty ? null : parts.join(' · ');
-  }
-
-  Widget _repsField(String hint, TextEditingController c) {
-    final bad = _repsError != null;
-    return Semantics(
-      label: '$hint reps',
-      child: SizedBox(
-        width: MediaQuery.textScalerOf(context)
-            .scale(48)
-            .clamp(48.0, 72.0)
-            .toDouble(),
-        child: TextField(
-          controller: c,
-          onChanged: _onReps,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          maxLength: 3,
-          textAlign: TextAlign.center,
-          decoration: InputDecoration(
-            hintText: hint,
-            counterText: '',
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: Space.xs,
-              vertical: Space.md,
-            ),
-            errorText: bad ? '' : null,
-            errorStyle: const TextStyle(height: 0, fontSize: 0),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final text = CardText.of(context);
     final scheme = Theme.of(context).colorScheme;
     final muted = LiftColors.of(context).muted;
-    final item = widget.item;
-    final summary = _summary;
+    final rest = item.restSeconds;
     return FlatCard(
-      color: widget.linked
+      color: linked
           ? Color.alphaBlend(
               scheme.primary.withValues(alpha: 0.08),
               scheme.surface,
             )
           : null,
-      padding: const EdgeInsets.fromLTRB(
-        Space.lg,
-        Space.sm,
-        Space.xs,
-        Space.md,
-      ),
+      padding: EdgeInsets.zero,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Expanded(child: Text(item.exercise.name, style: text.title)),
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  expanded: open,
+                  hint: open ? 'Hide sets' : 'Edit sets',
+                  child: InkWell(
+                    onTap: onToggle,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: kMinTap + Space.sm,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          Space.lg,
+                          Space.sm,
+                          0,
+                          Space.sm,
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          heightFactor: 1,
+                          child: CardHeading(
+                            item.exercise.name,
+                            caption: rest == null
+                                ? null
+                                : 'Rest ${fmtClock(rest)}',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: 'Exercise options',
-                onPressed: widget.onOptions,
+                onPressed: onOptions,
                 icon: AppIcon(AppIcons.more, color: muted),
               ),
               ReorderableDragStartListener(
-                index: widget.index,
+                index: index,
                 child: Padding(
                   padding: const EdgeInsets.all(Space.md),
                   child: AppIcon(AppIcons.drag, color: muted),
@@ -515,87 +515,51 @@ class _ItemCardState extends State<_ItemCard> {
               ),
             ],
           ),
-          if (summary != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.xs),
-              child: GestureDetector(
-                onTap: widget.onOptions,
-                child: Text(
-                  summary,
-                  style: text.support,
-                ),
-              ),
-            ),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: 'Fewer sets',
-                    onPressed: item.targetSets > 1
-                        ? () => widget.onChanged(
-                            item.copyWith(targetSets: item.targetSets - 1),
-                          )
-                        : null,
-                    icon: const AppIcon(AppIcons.minus),
-                  ),
-                  Flexible(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 56),
-                      child: Text(
-                        item.targetSets == 1
-                            ? '1 set'
-                            : '${item.targetSets} sets',
-                        textAlign: TextAlign.center,
-                        style: text.value,
+          AnimatedSize(
+            duration: Motion.of(context, Motion.medium),
+            curve: Motion.curve,
+            alignment: Alignment.topCenter,
+            child: open
+                ? PlanTable(
+                    exercise: item.exercise,
+                    sets: item.sets,
+                    unit: unit,
+                    onChanged: onSets,
+                    onDeleted: onSetDeleted,
+                    onHide: onToggle,
+                  )
+                : InkWell(
+                    onTap: onToggle,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Space.lg,
+                        0,
+                        Space.md,
+                        Space.md,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: PlanList(
+                              exercise: item.exercise,
+                              sets: item.sets,
+                              unit: unit,
+                            ),
+                          ),
+                          const SizedBox(width: Space.sm),
+                          RotatedBox(
+                            quarterTurns: 1,
+                            child: AppIcon(
+                              AppIcons.chevronRight,
+                              size: IconSizes.sm,
+                              color: muted,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'More sets',
-                    onPressed: item.targetSets < 10
-                        ? () => widget.onChanged(
-                            item.copyWith(targetSets: item.targetSets + 1),
-                          )
-                        : null,
-                    icon: const AppIcon(AppIcons.plus),
-                  ),
-                ],
-              ),
-              // Time and distance exercises have no rep target.
-              if (item.exercise.trackingType.hasReps)
-                Padding(
-                  padding: const EdgeInsets.only(right: Space.md),
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: Space.xs,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: Space.xs),
-                        child: Text(
-                          'Reps',
-                          style: text.support,
-                        ),
-                      ),
-                      _repsField('Min', _min),
-                      Text('–', style: text.body),
-                      _repsField('Max', _max),
-                    ],
-                  ),
-                ),
-            ],
           ),
-          if (_repsError != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, Space.xs, Space.md, 0),
-              child: Text(
-                _repsError!,
-                style: text.caption.copyWith(color: scheme.error),
-              ),
-            ),
         ],
       ),
     );

@@ -12,6 +12,7 @@ import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
+import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
 import 'package:lift_flow/domain/finish.dart';
 import 'package:lift_flow/domain/history.dart';
@@ -1002,7 +1003,7 @@ void main() {
       expect(w.exercises.single.sets, hasLength(1));
     });
 
-    test('starting a template mirrors set types but failure', () async {
+    test('starting a template takes the planned set types', () async {
       final (repo, id, sets) = await bench();
       await repo.writeSets([
         done(sets[0], 40, 10, warmup: true),
@@ -1013,13 +1014,22 @@ void main() {
       final ex = (await repo.load(id))!.exercises.single.exercise;
       final tid = await TemplateRepository(db).save(
         name: 'Push',
-        items: [TemplateItem(exercise: ex, targetSets: 4)],
+        items: [
+          TemplateItem(
+            exercise: ex,
+            sets: const [
+              SetPlan(type: SetType.warmup),
+              SetPlan(),
+              SetPlan(type: SetType.failure),
+            ],
+          ),
+        ],
       );
 
       final next = (await repo.load(await repo.start(templateId: tid)))!;
       expect(
         [for (final s in next.exercises.single.sets) s.setType],
-        [SetType.warmup, SetType.normal, SetType.drop, SetType.normal],
+        [SetType.warmup, SetType.normal, SetType.failure],
       );
     });
 
@@ -1106,8 +1116,8 @@ void main() {
       final tid = await TemplateRepository(db).save(
         name: 'Upper',
         items: [
-          TemplateItem(exercise: a, targetSets: 3, restSeconds: 90),
-          TemplateItem(exercise: b, targetSets: 2, supersetGroup: 1),
+          TemplateItem.uniform(exercise: a, targetSets: 3, restSeconds: 90),
+          TemplateItem.uniform(exercise: b, targetSets: 2, supersetGroup: 1),
         ],
       );
       final first = await repo.start(templateId: tid);
@@ -1515,26 +1525,26 @@ void main() {
       final tid = await templates.save(
         name: 'Upper',
         items: [
-          TemplateItem(
+          TemplateItem.uniform(
             exercise: a,
             targetSets: 1,
             restSeconds: 120,
             targetWeightKg: 82.5,
             supersetGroup: 1,
           ),
-          TemplateItem(exercise: b, targetSets: 1, supersetGroup: 1),
+          TemplateItem.uniform(exercise: b, targetSets: 1, supersetGroup: 1),
         ],
       );
       final stored = (await templates.get(tid))!.items;
       expect(stored.first.restSeconds, 120);
-      expect(stored.first.targetWeightKg, 82.5);
+      expect(stored.first.sets.single.loadKg, 82.5);
       expect([for (final i in stored) i.supersetGroup], [1, 1]);
 
       final repo = WorkoutRepository(db);
       final id = await repo.start(templateId: tid);
       final w = (await repo.load(id))!;
       expect(w.exercises.first.row.restSeconds, 120);
-      expect(w.exercises.first.row.targetWeightKg, 82.5);
+      expect(w.exercises.first.sets.single.targetLoadKg, 82.5);
       expect([for (final e in w.exercises) e.row.supersetGroup], [1, 1]);
       expect(w.exercises.last.row.restSeconds, isNull);
 
@@ -1557,7 +1567,7 @@ void main() {
 
       final items = await templates.itemsFromWorkout(id);
       expect([for (final i in items) i.restSeconds], [120, 60]);
-      expect([for (final i in items) i.targetWeightKg], [82.5, null]);
+      expect([for (final i in items) i.sets.single.loadKg], [82.5, null]);
       expect([for (final i in items) i.supersetGroup], [1, 1]);
       await templates.save(id: tid, name: 'Upper', items: items);
       expect((await templates.get(tid))!.items.last.restSeconds, 60);
@@ -1612,7 +1622,7 @@ void main() {
         name: 'Arm day',
         folderId: folder,
         items: [
-          TemplateItem(
+          TemplateItem.uniform(
             exercise: ex,
             targetSets: 1,
             restSeconds: 75,
@@ -1703,7 +1713,7 @@ void main() {
       final tpl = (await templates.get(tid))!;
       expect(tpl.template.folderId, folder);
       final item = tpl.items.single;
-      expect((item.restSeconds, item.targetWeightKg, item.supersetGroup), (
+      expect((item.restSeconds, item.sets.single.loadKg, item.supersetGroup), (
         75,
         12.5,
         2,
@@ -1714,8 +1724,8 @@ void main() {
       expect(w.workout.totalVolumeKg, 25 * 20);
       final row = w.exercises.single.row;
       expect(
-        (row.note, row.restSeconds, row.targetWeightKg, row.supersetGroup),
-        ('Strict', 75, 12.5, 2),
+        (row.note, row.restSeconds, row.supersetGroup),
+        ('Strict', 75, 2),
       );
       final set = w.exercises.single.sets.single;
       expect(set.setType, SetType.drop);

@@ -5,21 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/enums.dart';
 import '../../domain/loading.dart';
 import '../../theme/app_icons.dart';
-import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/bar_view.dart';
 import '../../widgets/common.dart';
+import '../../widgets/set_type.dart';
 import 'workout_controller.dart';
 
 enum _SetAction { note, delete }
-
-String _typeHint(SetType t) => switch (t) {
-  SetType.normal => 'A regular working set',
-  SetType.warmup => 'Left out of totals and records',
-  SetType.drop => 'Lighter, right after the set above',
-  SetType.failure => 'No more reps were possible',
-  SetType.amrap => 'As many reps as possible',
-};
 
 /// Set type, note and delete for one set of [exercise]. With a [bar], it shows
 /// the plates for the weight of the set.
@@ -185,7 +177,6 @@ class _SetMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final muted = LiftColors.of(context).muted;
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -204,23 +195,9 @@ class _SetMenu extends StatelessWidget {
               child: Text(title, style: t.titleLarge),
             ),
             for (final v in SetType.values)
-              ListTile(
+              SetTypeTile(
+                v,
                 selected: v == type,
-                leading: SizedBox(
-                  width: IconSizes.md,
-                  child: Text(
-                    v.letter.isEmpty ? '1' : v.letter,
-                    textAlign: TextAlign.center,
-                    style: t.titleMedium?.copyWith(
-                      color: setTypeColor(context, v) ?? muted,
-                    ),
-                  ),
-                ),
-                title: Text(v.label),
-                subtitle: Text(_typeHint(v)),
-                trailing: v == type
-                    ? AppIcon(AppIcons.check, color: scheme.primary)
-                    : null,
                 onTap: () => Navigator.pop(context, v),
               ),
             const Divider(),

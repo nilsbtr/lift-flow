@@ -46,6 +46,8 @@ abstract final class AppIcons {
   static const trophySolid = AppIconData('trophy_solid');
   static const timer = AppIconData('timer');
   static const edit = AppIconData('edit');
+  static const folder = AppIconData('folder');
+  static const folderSolid = AppIconData('folder_solid');
   static const notepad = AppIconData('notepad');
   static const note = AppIconData('note');
   static const warning = AppIconData('warning');

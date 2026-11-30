@@ -9,20 +9,23 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/database.dart';
 import '../../domain/loading.dart';
 import '../../domain/records.dart';
+import '../../domain/set_plan.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/hms_formatter.dart';
 import '../../widgets/periodic_builder.dart';
+import '../../widgets/set_type.dart';
 import 'next_load.dart';
 import 'set_menu_sheet.dart';
 import 'workout_controller.dart';
 
 /// Column widths shared by the header and rows, at text scale 1.
 abstract final class SetCols {
-  static const double set = 32;
+  static const double set = SetTypeButton.width;
   static const double load = 76;
   static const double reps = 64;
   static const double distance = 64;
@@ -55,7 +58,7 @@ abstract final class SetCols {
     bool timer = false,
   }) {
     final scale = textScale.clamp(1.0, 2.0);
-    final set = SetCols.set * math.min(scale, 1.5);
+    final set = SetTypeButton.widthFor(scale);
     final gaps =
         gap *
         (1 +
@@ -251,23 +254,6 @@ void markSetMenuHintSeen(WidgetRef ref) {
   );
 }
 
-/// Puts the colons into a time as its digits are typed, see [hmsInput].
-class _HmsFormatter extends TextInputFormatter {
-  const _HmsFormatter();
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final text = hmsInput(newValue.text);
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-  }
-}
-
 class SetRow extends ConsumerStatefulWidget {
   const SetRow({
     super.key,
@@ -279,6 +265,7 @@ class SetRow extends ConsumerStatefulWidget {
     this.records = const {},
     this.bar,
     this.pictured = false,
+    this.showTarget = false,
   });
 
   final int workoutId;
@@ -297,6 +284,9 @@ class SetRow extends ConsumerStatefulWidget {
 
   /// Whether the picture above the sets already shows those plates.
   final bool pictured;
+
+  /// Whether this set has a target of its own to show while it is open.
+  final bool showTarget;
 
   @override
   ConsumerState<SetRow> createState() => _SetRowState();
@@ -322,8 +312,7 @@ class _SetRowState extends ConsumerState<SetRow> {
   bool get _assisted =>
       widget.exercise.type == TrackingType.bodyweight &&
       widget.exercise.mode == LoadMode.assisted;
-  DistanceUnit get _du =>
-      DistanceUnit.of(widget.unit, widget.exercise.mode);
+  DistanceUnit get _du => DistanceUnit.of(widget.unit, widget.exercise.mode);
 
   WorkoutEditor get _editor =>
       ref.read(workoutEditorProvider(widget.workoutId).notifier);
@@ -422,8 +411,7 @@ class _SetRowState extends ConsumerState<SetRow> {
     final sameDistance = metres == null || s.distanceM == null
         ? metres == s.distanceM
         : (metres - s.distanceM!).abs() < 0.005;
-    if (!sameDistance ||
-        _du != DistanceUnit.of(old.unit, old.exercise.mode)) {
+    if (!sameDistance || _du != DistanceUnit.of(old.unit, old.exercise.mode)) {
       _distance.text = _distanceText(s.distanceM);
     }
     if (parseEffort(_effort.text, widget.effort) != s.rpe ||
@@ -479,6 +467,22 @@ class _SetRowState extends ConsumerState<SetRow> {
     }
   }
 
+  /// Whether [target] has room under the previous set, inside the row.
+  bool _fitsPrevious(BuildContext context, String target, double width) {
+    final text = CardText.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(TextStyle s) => scaler.scale(s.fontSize!) * s.height!;
+    if (line(text.support) + line(text.caption) > kMinTap) return false;
+    final painter = TextPainter(
+      text: TextSpan(text: target, style: text.caption),
+      textScaler: scaler,
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final fits = painter.width <= width;
+    painter.dispose();
+    return fits;
+  }
+
   void _menu() {
     unawaited(HapticFeedback.selectionClick());
     markSetMenuHintSeen(ref);
@@ -517,6 +521,9 @@ class _SetRowState extends ConsumerState<SetRow> {
     final prev = ex.previousFor(widget.index);
     // While typing in a set on a bar, its plates show under the row.
     final plates = _typing && !done && !widget.pictured ? _plates() : null;
+    final target = widget.showTarget && !done && s.plan.hasTarget
+        ? 'Target ${fmtPlan(s.plan, ex.exercise, widget.unit)}'
+        : null;
 
     final prevText = prev == null
         ? '–'
@@ -547,336 +554,339 @@ class _SetRowState extends ConsumerState<SetRow> {
       duration: Motion.of(context, Motion.medium),
       curve: Motion.curve,
       color: done ? lift.done.withValues(alpha: 0.12) : Colors.transparent,
-      padding: const EdgeInsets.symmetric(
-        horizontal: Space.md,
-        vertical: Space.xs,
-      ),
+      // The padding goes inside: ink is cut off at the edge of the material.
       child: Material(
         type: MaterialType.transparency,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LayoutBuilder(
-              builder: (context, box) {
-                final w = SetCols.of(
-                  context,
-                  box.maxWidth,
-                  exercise: ex,
-                  effort: hasEffort,
-                );
-                Widget input(double width, Widget field) => SizedBox(
-                  width: width,
-                  child: MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: w.inputScale,
-                    child: field,
-                  ),
-                );
-                return Row(
-                  children: [
-                    SizedBox(
-                      width: w.set,
-                      height: kMinTap,
-                      child: Semantics(
-                        button: true,
-                        label: setSemantics(s.setType, label),
-                        hint: 'Set options',
-                        excludeSemantics: true,
-                        child: InkWell(
-                          customBorder: const StadiumBorder(),
-                          onTap: _menu,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.md,
+            vertical: Space.xs,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LayoutBuilder(
+                builder: (context, box) {
+                  final w = SetCols.of(
+                    context,
+                    box.maxWidth,
+                    exercise: ex,
+                    effort: hasEffort,
+                  );
+                  Widget input(double width, Widget field) => SizedBox(
+                    width: width,
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: w.inputScale,
+                      child: field,
+                    ),
+                  );
+                  final below =
+                      target != null &&
+                      !_fitsPrevious(context, target, w.previous);
+                  final row = Row(
+                    children: [
+                      SetTypeButton(
+                        label,
+                        type: s.setType,
+                        done: done,
+                        onTap: _menu,
+                      ),
+                      const SizedBox(width: SetCols.gap),
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
                           onLongPress: _menu,
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                label,
-                                textAlign: TextAlign.center,
-                                style: text.value.copyWith(
-                                  color:
-                                      setTypeColor(context, s.setType) ??
-                                      (done ? lift.done : lift.muted),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: SetCols.gap),
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onLongPress: _menu,
-                        child: Container(
-                          height: kMinTap,
-                          alignment: Alignment.centerLeft,
-                          child: w.previous < SetCols.minPrevious
-                              ? null
-                              : Text(
-                                  prevText,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.support,
-                                ),
-                        ),
-                      ),
-                    ),
-                    if (ex.hasLoad) ...[
-                      input(
-                        w.load,
-                        TextField(
-                          controller: _load,
-                          focusNode: _loadFocus,
-                          textAlign: TextAlign.center,
-                          style: numStyle,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9.,]'),
-                            ),
-                            LengthLimitingTextInputFormatter(6),
-                          ],
-                          textInputAction: TextInputAction.next,
-                          decoration: deco(
-                            hint.load == null ? null : _loadText(hint.load),
-                            increase: hint.increase,
-                          ),
-                          onChanged: (v) =>
-                              _editor.setLoad(ex.id, s.id, _parseLoad(v)),
-                        ),
-                      ),
-                      const SizedBox(width: SetCols.gap),
-                    ],
-                    if (ex.type == TrackingType.distance) ...[
-                      input(
-                        w.distance,
-                        TextField(
-                          controller: _distance,
-                          focusNode: _distanceFocus,
-                          textAlign: TextAlign.center,
-                          style: numStyle,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9.,]'),
-                            ),
-                            LengthLimitingTextInputFormatter(6),
-                          ],
-                          textInputAction: TextInputAction.next,
-                          decoration: deco(_distanceText(timedHint.metres)),
-                          onChanged: (v) => _editor.setDistance(
-                            ex.id,
-                            s.id,
-                            parseDistance(v, _du),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: SetCols.gap),
-                    ],
-                    if (ex.type.hasReps)
-                      input(
-                        w.reps,
-                        TextField(
-                          controller: _reps,
-                          focusNode: _repsFocus,
-                          textAlign: TextAlign.center,
-                          style: numStyle,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(3),
-                          ],
-                          textInputAction: hasEffort
-                              ? TextInputAction.next
-                              : TextInputAction.done,
-                          // Done completes the set; _toggle decides the focus.
-                          onEditingComplete: hasEffort
-                              ? _effortFocus.requestFocus
-                              : _toggle,
-                          decoration: deco(
-                            hint.reps?.toString(),
-                            increase: hint.increase,
-                          ),
-                          onChanged: (v) =>
-                              _editor.setReps(ex.id, s.id, int.tryParse(v)),
-                        ),
-                      )
-                    else
-                      input(
-                        w.reps,
-                        timing != null
-                            ? PeriodicBuilder(
-                                period: const Duration(seconds: 1),
-                                anchor: timing,
-                                builder: (_) => InputDecorator(
-                                  decoration: deco(null),
-                                  child: Text(
-                                    fmtHms(
-                                      DateTime.now()
-                                          .difference(timing)
-                                          .inSeconds,
-                                    ),
-                                    textAlign: TextAlign.center,
-                                    maxLines: 1,
-                                    style: numStyle?.copyWith(
-                                      color: scheme.primary,
-                                    ),
+                          child: Container(
+                            height: kMinTap,
+                            alignment: Alignment.centerLeft,
+                            child: w.previous < SetCols.minPrevious
+                                ? null
+                                : Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        prevText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: text.support,
+                                      ),
+                                      if (target != null && !below)
+                                        Text(target, style: text.caption),
+                                    ],
                                   ),
-                                ),
-                              )
-                            : TextField(
-                                controller: _time,
-                                focusNode: _timeFocus,
-                                textAlign: TextAlign.center,
-                                style: numStyle,
-                                keyboardType: TextInputType.number,
-                                inputFormatters: const [_HmsFormatter()],
-                                textInputAction: hasEffort
-                                    ? TextInputAction.next
-                                    : TextInputAction.done,
-                                onEditingComplete: hasEffort
-                                    ? _effortFocus.requestFocus
-                                    : _toggle,
-                                decoration: deco(
-                                  timedHint.seconds == null
-                                      ? null
-                                      : fmtHms(timedHint.seconds!),
-                                ),
-                                onChanged: (v) => _editor.setDuration(
-                                  ex.id,
-                                  s.id,
-                                  parseHms(v),
-                                ),
-                              ),
+                          ),
+                        ),
                       ),
-                    if (ex.type == TrackingType.duration) ...[
-                      const SizedBox(width: SetCols.gap),
-                      SizedBox(
-                        width: SetCols.timer,
-                        height: kMinTap,
-                        child: done
-                            ? null
-                            : IconButton(
-                                tooltip: timing == null
-                                    ? 'Start timer'
-                                    : 'Stop timer',
-                                padding: EdgeInsets.zero,
-                                // Stopping completes the set with its time.
-                                onPressed: timing == null
-                                    ? () => ref
-                                          .read(setStopwatchProvider.notifier)
-                                          .start(s.id)
-                                    : _toggle,
-                                icon: timing == null
-                                    ? AppIcon(
-                                        AppIcons.playSolid,
-                                        size: IconSizes.sm,
-                                        color: scheme.onSurfaceVariant,
-                                      )
-                                    : AppIcon(
-                                        AppIcons.stopSolid,
-                                        size: IconSizes.sm,
+                      if (ex.hasLoad) ...[
+                        input(
+                          w.load,
+                          TextField(
+                            controller: _load,
+                            focusNode: _loadFocus,
+                            textAlign: TextAlign.center,
+                            style: numStyle,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9.,]'),
+                              ),
+                              LengthLimitingTextInputFormatter(6),
+                            ],
+                            textInputAction: TextInputAction.next,
+                            decoration: deco(
+                              hint.load == null ? null : _loadText(hint.load),
+                              increase: hint.increase,
+                            ),
+                            onChanged: (v) =>
+                                _editor.setLoad(ex.id, s.id, _parseLoad(v)),
+                          ),
+                        ),
+                        const SizedBox(width: SetCols.gap),
+                      ],
+                      if (ex.type == TrackingType.distance) ...[
+                        input(
+                          w.distance,
+                          TextField(
+                            controller: _distance,
+                            focusNode: _distanceFocus,
+                            textAlign: TextAlign.center,
+                            style: numStyle,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9.,]'),
+                              ),
+                              LengthLimitingTextInputFormatter(6),
+                            ],
+                            textInputAction: TextInputAction.next,
+                            decoration: deco(_distanceText(timedHint.metres)),
+                            onChanged: (v) => _editor.setDistance(
+                              ex.id,
+                              s.id,
+                              parseDistance(v, _du),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: SetCols.gap),
+                      ],
+                      if (ex.type.hasReps)
+                        input(
+                          w.reps,
+                          TextField(
+                            controller: _reps,
+                            focusNode: _repsFocus,
+                            textAlign: TextAlign.center,
+                            style: numStyle,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(3),
+                            ],
+                            textInputAction: hasEffort
+                                ? TextInputAction.next
+                                : TextInputAction.done,
+                            // Done completes the set; _toggle decides the focus.
+                            onEditingComplete: hasEffort
+                                ? _effortFocus.requestFocus
+                                : _toggle,
+                            decoration: deco(
+                              hint.reps?.toString(),
+                              increase: hint.increase,
+                            ),
+                            onChanged: (v) =>
+                                _editor.setReps(ex.id, s.id, int.tryParse(v)),
+                          ),
+                        )
+                      else
+                        input(
+                          w.reps,
+                          timing != null
+                              ? PeriodicBuilder(
+                                  period: const Duration(seconds: 1),
+                                  anchor: timing,
+                                  builder: (_) => InputDecorator(
+                                    decoration: deco(null),
+                                    child: Text(
+                                      fmtHms(
+                                        DateTime.now()
+                                            .difference(timing)
+                                            .inSeconds,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      style: numStyle?.copyWith(
                                         color: scheme.primary,
                                       ),
-                              ),
-                      ),
-                    ],
-                    if (hasEffort) ...[
-                      const SizedBox(width: SetCols.gap),
-                      input(
-                        w.effort,
-                        TextField(
-                          controller: _effort,
-                          focusNode: _effortFocus,
-                          textAlign: TextAlign.center,
-                          style: numStyle,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9.,]'),
-                            ),
-                            LengthLimitingTextInputFormatter(3),
-                          ],
-                          textInputAction: TextInputAction.done,
-                          onEditingComplete: _toggle,
-                          decoration: deco(null),
-                          onChanged: (v) => _editor.setRpe(
-                            ex.id,
-                            s.id,
-                            parseEffort(v, widget.effort),
-                          ),
-                        ),
-                      ),
-                    ],
-                    SizedBox(
-                      width: SetCols.check,
-                      height: kMinTap,
-                      child: IconButton(
-                        tooltip: done ? 'Mark not done' : 'Complete set',
-                        onPressed: _toggle,
-                        icon: AnimatedSwitcher(
-                          duration: Motion.of(context, Motion.fast),
-                          transitionBuilder: (child, a) =>
-                              ScaleTransition(scale: a, child: child),
-                          child: done
-                              ? AppIcon(
-                                  AppIcons.checkSolid,
-                                  key: const ValueKey(true),
-                                  color: lift.done,
+                                    ),
+                                  ),
                                 )
-                              : AppIcon(
-                                  AppIcons.check,
-                                  key: const ValueKey(false),
-                                  color: scheme.onSurfaceVariant,
+                              : TextField(
+                                  controller: _time,
+                                  focusNode: _timeFocus,
+                                  textAlign: TextAlign.center,
+                                  style: numStyle,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: const [HmsFormatter()],
+                                  textInputAction: hasEffort
+                                      ? TextInputAction.next
+                                      : TextInputAction.done,
+                                  onEditingComplete: hasEffort
+                                      ? _effortFocus.requestFocus
+                                      : _toggle,
+                                  decoration: deco(
+                                    timedHint.seconds == null
+                                        ? null
+                                        : fmtHms(timedHint.seconds!),
+                                  ),
+                                  onChanged: (v) => _editor.setDuration(
+                                    ex.id,
+                                    s.id,
+                                    parseHms(v),
+                                  ),
                                 ),
                         ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            if (plates != null)
-              Padding(
-                padding: const EdgeInsets.only(
-                  left: SetCols.set + SetCols.gap,
-                  bottom: Space.xs,
-                ),
-                child: Text(
-                  plates,
-                  style: text.caption,
-                ),
-              ),
-            if (widget.records.isNotEmpty || s.note != null)
-              Padding(
-                padding: const EdgeInsets.only(
-                  left: SetCols.set + SetCols.gap,
-                  bottom: Space.xs,
-                ),
-                child: Wrap(
-                  spacing: Space.xs,
-                  runSpacing: Space.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    for (final k in PrKind.values)
-                      if (widget.records.contains(k))
-                        Tag(
-                          k.label,
-                          color: lift.record,
-                          icon: AppIcons.trophySolid,
+                      if (ex.type == TrackingType.duration) ...[
+                        const SizedBox(width: SetCols.gap),
+                        SizedBox(
+                          width: SetCols.timer,
+                          height: kMinTap,
+                          child: done
+                              ? null
+                              : IconButton(
+                                  tooltip: timing == null
+                                      ? 'Start timer'
+                                      : 'Stop timer',
+                                  padding: EdgeInsets.zero,
+                                  // Stopping completes the set with its time.
+                                  onPressed: timing == null
+                                      ? () => ref
+                                            .read(setStopwatchProvider.notifier)
+                                            .start(s.id)
+                                      : _toggle,
+                                  icon: timing == null
+                                      ? AppIcon(
+                                          AppIcons.playSolid,
+                                          size: IconSizes.sm,
+                                          color: scheme.onSurfaceVariant,
+                                        )
+                                      : AppIcon(
+                                          AppIcons.stopSolid,
+                                          size: IconSizes.sm,
+                                          color: scheme.primary,
+                                        ),
+                                ),
                         ),
-                    if (s.note case final note?)
-                      Text(note, style: text.caption),
-                  ],
-                ),
+                      ],
+                      if (hasEffort) ...[
+                        const SizedBox(width: SetCols.gap),
+                        input(
+                          w.effort,
+                          TextField(
+                            controller: _effort,
+                            focusNode: _effortFocus,
+                            textAlign: TextAlign.center,
+                            style: numStyle,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9.,]'),
+                              ),
+                              LengthLimitingTextInputFormatter(3),
+                            ],
+                            textInputAction: TextInputAction.done,
+                            onEditingComplete: _toggle,
+                            decoration: deco(null),
+                            onChanged: (v) => _editor.setRpe(
+                              ex.id,
+                              s.id,
+                              parseEffort(v, widget.effort),
+                            ),
+                          ),
+                        ),
+                      ],
+                      SizedBox(
+                        width: SetCols.check,
+                        height: kMinTap,
+                        child: IconButton(
+                          tooltip: done ? 'Mark not done' : 'Complete set',
+                          onPressed: _toggle,
+                          icon: AnimatedSwitcher(
+                            duration: Motion.of(context, Motion.fast),
+                            transitionBuilder: (child, a) =>
+                                ScaleTransition(scale: a, child: child),
+                            child: done
+                                ? AppIcon(
+                                    AppIcons.checkSolid,
+                                    key: const ValueKey(true),
+                                    color: lift.done,
+                                  )
+                                : AppIcon(
+                                    AppIcons.check,
+                                    key: const ValueKey(false),
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                  if (!below) return row;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      row,
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          left: SetCols.set + SetCols.gap,
+                          bottom: Space.xs,
+                        ),
+                        child: Text(target, style: text.caption),
+                      ),
+                    ],
+                  );
+                },
               ),
-          ],
+              if (plates != null)
+                Padding(
+                  padding: const EdgeInsets.only(
+                    left: SetCols.set + SetCols.gap,
+                    bottom: Space.xs,
+                  ),
+                  child: Text(plates, style: text.caption),
+                ),
+              if (widget.records.isNotEmpty || s.note != null)
+                Padding(
+                  padding: const EdgeInsets.only(
+                    left: SetCols.set + SetCols.gap,
+                    bottom: Space.xs,
+                  ),
+                  child: Wrap(
+                    spacing: Space.xs,
+                    runSpacing: Space.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (final k in PrKind.values)
+                        if (widget.records.contains(k))
+                          Tag(
+                            k.label,
+                            color: lift.record,
+                            icon: AppIcons.trophySolid,
+                          ),
+                      if (s.note case final note?)
+                        Text(note, style: text.caption),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

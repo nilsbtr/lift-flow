@@ -231,47 +231,53 @@ class _TemplateListState extends ConsumerState<_TemplateList> {
     });
   }
 
-  Widget _section(List<TemplateDetail> all, List<TemplateDetail> section) =>
-      SliverReorderableList(
-        itemCount: section.length,
-        onReorderItem: (from, to) => _reorder(all, section, from, to),
-        proxyDecorator: (child, _, animation) => AnimatedBuilder(
-          animation: animation,
-          builder: (_, child) => Material(
-            elevation: Curves.easeInOut.transform(animation.value) * 6,
-            color: Colors.transparent,
-            child: child,
-          ),
-          child: child,
-        ),
-        itemBuilder: (context, i) {
-          final d = section[i];
-          return Padding(
-            key: ValueKey(d.template.id),
-            padding: const EdgeInsets.only(bottom: Space.sm),
-            child: TemplateCard(
-              detail: d,
-              onTap: () => context.push('/gym/template/${d.template.id}'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TemplateMenu(template: d.template),
-                  ReorderableDragStartListener(
-                    index: i,
-                    child: Padding(
-                      padding: const EdgeInsets.all(Space.md),
-                      child: AppIcon(
-                        AppIcons.drag,
-                        color: LiftColors.of(context).muted,
-                      ),
-                    ),
+  Widget _section(
+    List<TemplateDetail> all,
+    List<TemplateDetail> section, {
+    bool inFolder = false,
+  }) => SliverReorderableList(
+    itemCount: section.length,
+    onReorderItem: (from, to) => _reorder(all, section, from, to),
+    proxyDecorator: (child, _, animation) => AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) => Material(
+        elevation: Curves.easeInOut.transform(animation.value) * 6,
+        // A row has no ground of its own once it leaves its folder.
+        color: inFolder ? LiftColors.of(context).raised : Colors.transparent,
+        borderRadius: inFolder ? Radii.smAll : null,
+        child: child,
+      ),
+      child: child,
+    ),
+    itemBuilder: (context, i) {
+      final d = section[i];
+      return Padding(
+        key: ValueKey(d.template.id),
+        padding: EdgeInsets.only(bottom: inFolder ? 0 : Space.sm),
+        child: TemplateCard(
+          detail: d,
+          inFolder: inFolder,
+          onTap: () => context.push('/gym/template/${d.template.id}'),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TemplateMenu(template: d.template),
+              ReorderableDragStartListener(
+                index: i,
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.md),
+                  child: AppIcon(
+                    AppIcons.drag,
+                    color: LiftColors.of(context).muted,
                   ),
-                ],
+                ),
               ),
-            ),
-          );
-        },
+            ],
+          ),
+        ),
       );
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -294,47 +300,51 @@ class _TemplateListState extends ConsumerState<_TemplateList> {
     }
     final folders = ref.watch(templateFoldersProvider).value ?? const [];
     final sections = groupTemplates(templates, folders);
-    final muted = Theme.of(context).textTheme.bodyMedium
-        ?.copyWith(color: LiftColors.of(context).muted);
+    final text = CardText.of(context);
     return CustomScrollView(
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
           sliver: _section(templates, sections.unfiled),
         ),
-        for (final s in sections.folders) ...[
+        for (final s in sections.folders)
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.sm, 0),
-            sliver: SliverToBoxAdapter(
-              child: FolderHeader(
-                folder: s.folder,
-                count: s.templates.length,
-                onToggle: () => toggleFolder(ref, s.folder),
-                trailing: FolderMenu(folder: s.folder, folders: folders),
+            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+            sliver: DecoratedSliver(
+              decoration: folderDecoration(context),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: FolderHeader(
+                      section: s,
+                      onToggle: () => toggleFolder(ref, s.folder),
+                      trailing: FolderMenu(folder: s.folder, folders: folders),
+                    ),
+                  ),
+                  if (!s.folder.isCollapsed) ...[
+                    if (s.templates.isEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            FolderHeader.textInset,
+                            0,
+                            Space.lg,
+                            Space.md,
+                          ),
+                          child: Text(
+                            'Move templates here from their menu.',
+                            style: text.support,
+                          ),
+                        ),
+                      )
+                    else
+                      _section(templates, s.templates, inFolder: true),
+                    const SliverToBoxAdapter(child: SizedBox(height: Space.xs)),
+                  ],
+                ],
               ),
             ),
           ),
-          if (!s.folder.isCollapsed)
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-              sliver: s.templates.isEmpty
-                  ? SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.sm,
-                          0,
-                          Space.sm,
-                          Space.md,
-                        ),
-                        child: Text(
-                          'No templates in this folder',
-                          style: muted,
-                        ),
-                      ),
-                    )
-                  : _section(templates, s.templates),
-            ),
-        ],
         const SliverToBoxAdapter(child: SizedBox(height: 96)),
       ],
     );
@@ -348,6 +358,7 @@ class TemplateCard extends StatelessWidget {
     this.onTap,
     this.trailing,
     this.caption,
+    this.inFolder = false,
   });
 
   final TemplateDetail detail;
@@ -355,28 +366,40 @@ class TemplateCard extends StatelessWidget {
   final Widget? trailing;
   final String? caption;
 
+  /// A row of its folder's card instead of a card of its own.
+  final bool inFolder;
+
   @override
   Widget build(BuildContext context) {
     final names = templateSummary(detail.items);
-    return FlatCard(
-      onTap: onTap,
-      padding: const EdgeInsets.fromLTRB(
-        Space.lg,
-        Space.md,
-        Space.sm,
-        Space.md,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: CardHeading(
-              detail.template.name,
-              support: detail.items.isEmpty ? 'No exercises' : names,
-              supportLines: 2,
-              caption: caption,
-            ),
+    final content = Row(
+      children: [
+        Expanded(
+          child: CardHeading(
+            detail.template.name,
+            support: detail.items.isEmpty ? 'No exercises' : names,
+            supportLines: 2,
+            caption: caption,
           ),
-          ?trailing,
+        ),
+        if (trailing case final t?) ...[const SizedBox(width: Space.sm), t],
+      ],
+    );
+    const padding = EdgeInsets.fromLTRB(Space.lg, Space.md, Space.sm, Space.md);
+    if (!inFolder) {
+      return FlatCard(onTap: onTap, padding: padding, child: content);
+    }
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Divider(indent: Space.lg, endIndent: Space.lg),
+          InkWell(
+            onTap: onTap,
+            child: Padding(padding: padding, child: content),
+          ),
         ],
       ),
     );

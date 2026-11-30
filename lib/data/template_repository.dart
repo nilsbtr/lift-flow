@@ -1,55 +1,51 @@
 import 'package:drift/drift.dart';
 
+import '../domain/set_plan.dart';
 import '../domain/supersets.dart';
 import 'database.dart';
 
+/// One exercise of a template with its planned sets.
 class TemplateItem {
   const TemplateItem({
     required this.exercise,
-    required this.targetSets,
-    this.repsMin,
-    this.repsMax,
+    required this.sets,
     this.restSeconds,
-    this.targetWeightKg,
     this.supersetGroup,
   });
 
-  TemplateItem.fromRow(TemplateExercise row, this.exercise)
-    : targetSets = row.targetSets,
-      repsMin = row.repsMin,
-      repsMax = row.repsMax,
-      restSeconds = row.restSeconds,
-      targetWeightKg = row.targetWeightKg,
-      supersetGroup = row.supersetGroup;
+  /// [targetSets] sets with the same targets.
+  TemplateItem.uniform({
+    required this.exercise,
+    int targetSets = 3,
+    int? repsMin,
+    int? repsMax,
+    double? targetWeightKg,
+    this.restSeconds,
+    this.supersetGroup,
+  }) : sets = List.filled(
+         targetSets,
+         SetPlan(loadKg: targetWeightKg, repsMin: repsMin, repsMax: repsMax),
+       );
 
   final Exercise exercise;
-  final int targetSets;
-  final int? repsMin;
-  final int? repsMax;
+
+  /// Never empty once saved.
+  final List<SetPlan> sets;
 
   /// Null uses the default rest from settings.
   final int? restSeconds;
-  final double? targetWeightKg;
 
   /// Items of one template sharing a value form a superset.
   final int? supersetGroup;
 
   TemplateItem copyWith({
-    int? targetSets,
-    int? Function()? repsMin,
-    int? Function()? repsMax,
+    List<SetPlan>? sets,
     int? Function()? restSeconds,
-    double? Function()? targetWeightKg,
     int? Function()? supersetGroup,
   }) => TemplateItem(
     exercise: exercise,
-    targetSets: targetSets ?? this.targetSets,
-    repsMin: repsMin != null ? repsMin() : this.repsMin,
-    repsMax: repsMax != null ? repsMax() : this.repsMax,
+    sets: sets ?? this.sets,
     restSeconds: restSeconds != null ? restSeconds() : this.restSeconds,
-    targetWeightKg: targetWeightKg != null
-        ? targetWeightKg()
-        : this.targetWeightKg,
     supersetGroup: supersetGroup != null ? supersetGroup() : this.supersetGroup,
   );
 }
@@ -103,52 +99,58 @@ class TemplateRepository {
   $TemplateFoldersTable get _f => _db.templateFolders;
 
   /// All templates with their items, ordered by position.
-  Stream<List<TemplateDetail>> watchAll() {
+  Stream<List<TemplateDetail>> watchAll() => _query().watch().map(_details);
+
+  Future<TemplateDetail?> get(int id) async =>
+      _details(await _query(id).get()).singleOrNull;
+
+  JoinedSelectStatement<HasResultSet, dynamic> _query([int? id]) {
     final t = _db.workoutTemplates;
     final te = _db.templateExercises;
+    final ts = _db.templateSets;
     final e = _db.exercises;
-    final q =
-        _db.select(t).join([
-          leftOuterJoin(te, te.templateId.equalsExp(t.id)),
-          leftOuterJoin(e, e.id.equalsExp(te.exerciseId)),
-        ])..orderBy([
-          OrderingTerm.asc(t.position),
-          OrderingTerm.asc(t.id),
-          OrderingTerm.asc(te.position),
-        ]);
-    return q.watch().map((rows) {
-      final byId = <int, (WorkoutTemplate, List<TemplateItem>)>{};
-      for (final r in rows) {
-        final tpl = r.readTable(t);
-        final entry = byId.putIfAbsent(tpl.id, () => (tpl, <TemplateItem>[]));
-        final row = r.readTableOrNull(te);
-        final ex = r.readTableOrNull(e);
-        if (row != null && ex != null) {
-          entry.$2.add(TemplateItem.fromRow(row, ex));
-        }
-      }
-      return [for (final v in byId.values) TemplateDetail(v.$1, v.$2)];
-    });
+    final q = _db.select(t).join([
+      leftOuterJoin(te, te.templateId.equalsExp(t.id)),
+      leftOuterJoin(e, e.id.equalsExp(te.exerciseId)),
+      leftOuterJoin(ts, ts.templateExerciseId.equalsExp(te.id)),
+    ]);
+    if (id != null) q.where(t.id.equals(id));
+    return q..orderBy([
+      OrderingTerm.asc(t.position),
+      OrderingTerm.asc(t.id),
+      OrderingTerm.asc(te.position),
+      OrderingTerm.asc(te.id),
+      OrderingTerm.asc(ts.position),
+    ]);
   }
 
-  Future<TemplateDetail?> get(int id) async {
-    final tpl = await (_db.select(
-      _db.workoutTemplates,
-    )..where((t) => t.id.equals(id))).getSingleOrNull();
-    if (tpl == null) return null;
-    final te = _db.templateExercises;
-    final e = _db.exercises;
-    final rows =
-        await (_db.select(te).join([
-                innerJoin(e, e.id.equalsExp(te.exerciseId)),
-              ])
-              ..where(te.templateId.equals(id))
-              ..orderBy([OrderingTerm.asc(te.position)]))
-            .get();
-    return TemplateDetail(tpl, [
-      for (final r in rows)
-        TemplateItem.fromRow(r.readTable(te), r.readTable(e)),
-    ]);
+  /// One row per set, in order.
+  List<TemplateDetail> _details(List<TypedResult> rows) {
+    final templates = <int, TemplateDetail>{};
+    final sets = <int, List<SetPlan>>{};
+    for (final r in rows) {
+      final tpl = r.readTable(_db.workoutTemplates);
+      final detail = templates[tpl.id] ??= TemplateDetail(tpl, []);
+      final row = r.readTableOrNull(_db.templateExercises);
+      final ex = r.readTableOrNull(_db.exercises);
+      if (row == null || ex == null) continue;
+      final plans = sets[row.id] ??= () {
+        final list = <SetPlan>[];
+        detail.items.add(
+          TemplateItem(
+            exercise: ex,
+            sets: list,
+            restSeconds: row.restSeconds,
+            supersetGroup: row.supersetGroup,
+          ),
+        );
+        return list;
+      }();
+      final set = r.readTableOrNull(_db.templateSets);
+      // The exercise may have changed what it records since.
+      if (set != null) plans.add(SetPlan.fromRow(set).fitting(ex));
+    }
+    return templates.values.toList();
   }
 
   /// Creates or replaces a template. Returns its id. [folderId] only applies
@@ -182,25 +184,38 @@ class TemplateRepository {
         _db.templateExercises,
       )..where((t) => t.templateId.equals(tid!))).go();
     }
-    await _db.batch((b) {
-      for (var i = 0; i < items.length; i++) {
-        final it = items[i];
-        b.insert(
-          _db.templateExercises,
-          TemplateExercisesCompanion.insert(
-            templateId: tid!,
-            exerciseId: it.exercise.id,
-            position: i,
-            targetSets: Value(it.targetSets.clamp(1, 10)),
-            repsMin: Value(it.repsMin),
-            repsMax: Value(it.repsMax),
-            restSeconds: Value(it.restSeconds),
-            targetWeightKg: Value(it.targetWeightKg),
-            supersetGroup: Value(it.supersetGroup),
-          ),
-        );
-      }
-    });
+    for (final (i, it) in items.indexed) {
+      final itemId = await _db
+          .into(_db.templateExercises)
+          .insert(
+            TemplateExercisesCompanion.insert(
+              templateId: tid,
+              exerciseId: it.exercise.id,
+              position: i,
+              restSeconds: Value(it.restSeconds),
+              supersetGroup: Value(it.supersetGroup),
+            ),
+          );
+      final sets = it.sets.isEmpty ? const [SetPlan()] : it.sets;
+      await _db.batch((b) {
+        for (final (p, s) in sets.take(kMaxPlannedSets).indexed) {
+          final plan = s.fitting(it.exercise);
+          b.insert(
+            _db.templateSets,
+            TemplateSetsCompanion.insert(
+              templateExerciseId: itemId,
+              position: p,
+              setType: Value(plan.type),
+              loadKg: Value(plan.loadKg),
+              repsMin: Value(plan.repsMin),
+              repsMax: Value(plan.repsMax),
+              durationSeconds: Value(plan.seconds),
+              distanceM: Value(plan.metres),
+            ),
+          );
+        }
+      });
+    }
     return tid;
   });
 
@@ -291,7 +306,9 @@ class TemplateRepository {
         TemplateFoldersCompanion(isCollapsed: Value(collapsed)),
       );
 
-  /// Builds template items from a finished workout's structure.
+  /// Builds template items from a workout: its exercises, and for each set its
+  /// type and target. A target that was beaten is raised to what was logged.
+  /// Exercises without any target get the range of their logged reps.
   Future<List<TemplateItem>> itemsFromWorkout(int workoutId) async {
     final we = _db.workoutExercises;
     final e = _db.exercises;
@@ -305,29 +322,56 @@ class TemplateRepository {
     final items = <TemplateItem>[];
     for (final r in rows) {
       final w = r.readTable(we);
-      final sets = await (_db.select(
-        _db.workoutSets,
-      )..where((s) => s.workoutExerciseId.equals(w.id))).get();
-      int? min = w.targetRepsMin;
-      int? max = w.targetRepsMax;
-      if (min == null) {
+      final ex = r.readTable(e);
+      final sets =
+          await (_db.select(_db.workoutSets)
+                ..where((s) => s.workoutExerciseId.equals(w.id))
+                ..orderBy([
+                  (s) => OrderingTerm.asc(s.position),
+                  (s) => OrderingTerm.asc(s.id),
+                ]))
+              .get();
+      ({int? min, int? max}) range = (min: null, max: null);
+      if (!sets.any((s) => s.plan.hasTarget)) {
         final reps = [
           for (final s in sets)
             if (!s.setType.isWarmup) ?s.reps,
         ]..sort();
         if (reps.isNotEmpty) {
-          min = reps.first;
-          max = reps.last == reps.first ? null : reps.last;
+          range = (
+            min: reps.first,
+            max: reps.last == reps.first ? null : reps.last,
+          );
         }
       }
+      T? raised<T extends num>(T? target, T? logged) =>
+          target == null || logged == null || logged < target ? target : logged;
       items.add(
         TemplateItem(
-          exercise: r.readTable(e),
-          targetSets: sets.isEmpty ? 3 : sets.length.clamp(1, 10),
-          repsMin: min,
-          repsMax: max,
+          exercise: ex,
+          sets: sets.isEmpty
+              ? List.filled(3, const SetPlan())
+              : [
+                  for (final s in sets.take(kMaxPlannedSets))
+                    SetPlan(
+                      // Failure is an outcome, unless it was the plan.
+                      type:
+                          s.setType == SetType.failure &&
+                              s.targetType != SetType.failure
+                          ? SetType.normal
+                          : s.setType,
+                      loadKg: raised(s.targetLoadKg, s.loadKg),
+                      repsMin:
+                          s.targetRepsMin ??
+                          (s.setType.isWarmup ? null : range.min),
+                      repsMax:
+                          s.targetRepsMax ??
+                          (s.setType.isWarmup ? null : range.max),
+                      seconds: raised(s.targetSeconds, s.durationSeconds),
+                      metres: raised(s.targetDistanceM, s.distanceM),
+                    ).fitting(ex),
+                ],
           restSeconds: w.restSeconds,
-          targetWeightKg: w.targetWeightKg,
           supersetGroup: w.supersetGroup,
         ),
       );
