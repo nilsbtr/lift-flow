@@ -81,14 +81,6 @@ class SetTypeButton extends StatelessWidget {
         onTap: onTap,
         onLongPress: onTap,
         radius: math.max(kCompactTap, w) / 2,
-        // The tint of an icon button, so the label stays readable.
-        overlayColor: WidgetStateProperty.resolveWith(
-          (s) => s.isEmpty
-              ? null
-              : lift.muted.withValues(
-                  alpha: s.contains(WidgetState.pressed) ? 0.1 : 0.08,
-                ),
-        ),
         child: SizedBox(
           width: w,
           height: kMinTap,

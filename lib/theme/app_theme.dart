@@ -285,6 +285,12 @@ abstract final class AppTheme {
       colorScheme: scheme,
       fontFamily: Fonts.body,
       splashFactory: InkRipple.splashFactory,
+      // Soft, like the ink of buttons: Material's own greys hide the text of a
+      // pressed card. A press shows the splash on top of the highlight.
+      splashColor: muted.withValues(alpha: 0.08),
+      highlightColor: muted.withValues(alpha: 0.08),
+      hoverColor: muted.withValues(alpha: 0.06),
+      focusColor: muted.withValues(alpha: 0.12),
       materialTapTargetSize: MaterialTapTargetSize.padded,
       visualDensity: VisualDensity.standard,
     );
