@@ -236,6 +236,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     final folders = ref.watch(templateFoldersProvider).value ?? const [];
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final groups = [for (final it in _items) it.supersetGroup];
+    final spans = supersetSpans(groups);
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) async {
@@ -252,23 +253,32 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
             widget.templateId == null ? 'New template' : 'Edit template',
           ),
           actions: [
-            if (widget.templateId != null)
-              IconButton(
-                tooltip: 'Delete template',
-                onPressed: _delete,
-                icon: const AppIcon(AppIcons.trash),
+            FilledButton(
+              onPressed: _save,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, kCompactTap),
+                padding: const EdgeInsets.symmetric(horizontal: Space.lg),
               ),
-            Padding(
-              padding: const EdgeInsets.only(right: Space.lg),
-              child: FilledButton(
-                onPressed: _save,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, kCompactTap),
-                  padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-                ),
-                child: const Text('Save'),
-              ),
+              child: const Text('Save'),
             ),
+            if (widget.templateId == null)
+              const SizedBox(width: Space.lg)
+            else
+              PopupMenuButton<void>(
+                tooltip: 'Template options',
+                icon: const AppIcon(AppIcons.more),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    onTap: _delete,
+                    child: Text(
+                      'Delete template',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
         body: _loading
@@ -281,8 +291,12 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                   Space.xxl,
                 ),
                 buildDefaultDragHandles: false,
+                // The card has its own ground. The default one would cover
+                // the edges of its neighbors.
+                proxyDecorator: (child, _, _) =>
+                    Material(type: MaterialType.transparency, child: child),
                 header: Padding(
-                  padding: const EdgeInsets.only(bottom: Space.lg),
+                  padding: const EdgeInsets.only(bottom: Space.sm),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -298,27 +312,14 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                           counterText: '',
                         ),
                       ),
-                      if (folders.isNotEmpty) ...[
-                        const SizedBox(height: Space.sm),
-                        _FolderField(
-                          name: folders
-                              .where((f) => f.id == _folderId)
-                              .firstOrNull
-                              ?.name,
-                          onTap: _pickFolder,
-                        ),
-                      ],
-                      if (_items.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            top: Space.lg,
-                            left: Space.xs,
-                          ),
-                          child: Text(
-                            templateCounts(_items),
-                            style: CardText.of(context).support,
-                          ),
-                        ),
+                      _Info(
+                        folder: folders
+                            .where((f) => f.id == _folderId)
+                            .firstOrNull
+                            ?.name,
+                        onFolder: folders.isEmpty ? null : _pickFolder,
+                        counts: _items.isEmpty ? null : templateCounts(_items),
+                      ),
                     ],
                   ),
                 ),
@@ -333,37 +334,19 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                 itemCount: _items.length,
                 onReorderItem: _reorder,
                 itemBuilder: (context, i) {
-                  final linkedNext = isLinkedWithNext(groups, i);
-                  final linkedPrev = i > 0 && isLinkedWithNext(groups, i - 1);
+                  final linked = isLinkedWithNext(groups, i);
                   final key = _keys[i];
                   return Padding(
                     key: ValueKey(key),
-                    padding: EdgeInsets.only(
-                      bottom: linkedNext ? Space.xs : Space.sm,
-                    ),
+                    padding: EdgeInsets.only(bottom: linked ? 0 : Space.sm),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (linkedNext && !linkedPrev)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              Space.xs,
-                              0,
-                              0,
-                              Space.xs,
-                            ),
-                            child: Text(
-                              'Superset',
-                              style: CardText.of(context).tag.copyWith(
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                            ),
-                          ),
                         _ItemCard(
                           index: i,
                           item: _items[i],
                           unit: unit,
-                          linked: linkedNext || linkedPrev,
+                          superset: spans[i],
                           open: _open.contains(key),
                           onToggle: () => setState(
                             () => _open.remove(key) || _open.add(key),
@@ -376,6 +359,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                               _undoDelete(key, index, plan),
                           onOptions: () => _options(i),
                         ),
+                        if (linked) const SupersetLink(),
                       ],
                     ),
                   );
@@ -386,49 +370,60 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   }
 }
 
-/// Tappable “Folder” row under the name.
-class _FolderField extends StatelessWidget {
-  const _FolderField({required this.name, required this.onTap});
-  final String? name;
-  final VoidCallback onTap;
+/// The line below the name: the folder, which opens the folder picker, and
+/// what the template holds.
+class _Info extends StatelessWidget {
+  const _Info({this.folder, this.onFolder, this.counts});
+  final String? folder;
+
+  /// Null without folders to pick from.
+  final VoidCallback? onFolder;
+  final String? counts;
 
   @override
   Widget build(BuildContext context) {
     final text = CardText.of(context);
-    final muted = LiftColors.of(context).muted;
-    return FlatCard(
-      onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: kMinTap),
-        child: Row(
-          children: [
-            AppIcon(AppIcons.folder, size: IconSizes.sm, color: muted),
-            const SizedBox(width: Space.sm),
-            Text('Folder', style: text.support),
-            const SizedBox(width: Space.md),
-            Expanded(
-              child: Text(
-                name ?? 'None',
-                style: text.item,
-                textAlign: TextAlign.end,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (onFolder != null)
+          Tooltip(
+            message: 'Move to folder',
+            child: TextButton.icon(
+              onPressed: onFolder,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+              ),
+              icon: const AppIcon(AppIcons.folder, size: IconSizes.sm),
+              label: Text(
+                folder ?? 'No folder',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: Space.sm),
-            AppIcon(AppIcons.chevronRight, color: muted),
-          ],
-        ),
-      ),
+          ),
+        if (counts case final c?)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.xs,
+              vertical: Space.md,
+            ),
+            child: Text(c, style: text.support),
+          ),
+      ],
     );
   }
 }
 
+/// An exercise of the template. Closed, it sums up its sets and can be
+/// dragged. Open, it edits them.
 class _ItemCard extends StatelessWidget {
   const _ItemCard({
     required this.index,
     required this.item,
     required this.unit,
-    required this.linked,
+    required this.superset,
     required this.open,
     required this.onToggle,
     required this.onSets,
@@ -440,10 +435,8 @@ class _ItemCard extends StatelessWidget {
   final TemplateItem item;
   final WeightUnit unit;
 
-  /// In a superset with a neighbor.
-  final bool linked;
-
-  /// Whether the sets are shown to edit, instead of summed up.
+  /// Its place in a superset, if it is in one.
+  final ({int index, int count})? superset;
   final bool open;
   final VoidCallback onToggle;
   final ValueChanged<List<SetPlan>> onSets;
@@ -452,68 +445,75 @@ class _ItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final text = CardText.of(context);
     final scheme = Theme.of(context).colorScheme;
     final muted = LiftColors.of(context).muted;
     final rest = item.restSeconds;
+    final header = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, 0, Space.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(item.exercise.name, style: text.title),
+                if (superset case final s?)
+                  Tag(
+                    '${supersetLabel(s.count)} · ${s.index + 1} of ${s.count}',
+                    color: scheme.primary,
+                  ),
+                if (rest != null)
+                  Text('Rest ${fmtClock(rest)}', style: text.support),
+              ],
+            ),
+          ),
+        ),
+        if (open)
+          IconButton(
+            tooltip: 'Exercise options',
+            onPressed: onOptions,
+            icon: AppIcon(AppIcons.more, color: muted),
+          )
+        else
+          ReorderableDragStartListener(
+            index: index,
+            child: Padding(
+              padding: const EdgeInsets.all(Space.md),
+              child: AppIcon(AppIcons.drag, color: muted),
+            ),
+          ),
+        IconButton(
+          tooltip: open ? 'Hide sets' : 'Edit sets',
+          onPressed: onToggle,
+          icon: AnimatedRotation(
+            turns: open ? 0.25 : 0,
+            duration: Motion.of(context, Motion.fast),
+            child: AppIcon(
+              AppIcons.chevronRight,
+              size: IconSizes.sm,
+              color: muted,
+            ),
+          ),
+        ),
+      ],
+    );
+    // The chevron says the same to screen readers.
     return FlatCard(
-      color: linked
-          ? Color.alphaBlend(
-              scheme.primary.withValues(alpha: 0.08),
-              scheme.surface,
-            )
-          : null,
       padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  expanded: open,
-                  hint: open ? 'Hide sets' : 'Edit sets',
-                  child: InkWell(
-                    onTap: onToggle,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minHeight: kMinTap + Space.sm,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.lg,
-                          Space.sm,
-                          0,
-                          Space.sm,
-                        ),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          heightFactor: 1,
-                          child: CardHeading(
-                            item.exercise.name,
-                            caption: rest == null
-                                ? null
-                                : 'Rest ${fmtClock(rest)}',
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Exercise options',
-                onPressed: onOptions,
-                icon: AppIcon(AppIcons.more, color: muted),
-              ),
-              ReorderableDragStartListener(
-                index: index,
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.md),
-                  child: AppIcon(AppIcons.drag, color: muted),
-                ),
-              ),
-            ],
+          InkWell(
+            excludeFromSemantics: true,
+            onTap: onToggle,
+            onLongPress: onOptions,
+            child: Padding(
+              padding: const EdgeInsets.only(right: Space.xs),
+              child: header,
+            ),
           ),
           AnimatedSize(
             duration: Motion.of(context, Motion.medium),
@@ -526,36 +526,22 @@ class _ItemCard extends StatelessWidget {
                     unit: unit,
                     onChanged: onSets,
                     onDeleted: onSetDeleted,
-                    onHide: onToggle,
                   )
                 : InkWell(
+                    excludeFromSemantics: true,
                     onTap: onToggle,
+                    onLongPress: onOptions,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(
                         Space.lg,
                         0,
-                        Space.md,
+                        Space.lg,
                         Space.md,
                       ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: PlanList(
-                              exercise: item.exercise,
-                              sets: item.sets,
-                              unit: unit,
-                            ),
-                          ),
-                          const SizedBox(width: Space.sm),
-                          RotatedBox(
-                            quarterTurns: 1,
-                            child: AppIcon(
-                              AppIcons.chevronRight,
-                              size: IconSizes.sm,
-                              color: muted,
-                            ),
-                          ),
-                        ],
+                      child: PlanList(
+                        exercise: item.exercise,
+                        sets: item.sets,
+                        unit: unit,
                       ),
                     ),
                   ),

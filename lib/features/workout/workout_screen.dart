@@ -16,6 +16,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/set_actions.dart';
 import '../../widgets/periodic_builder.dart';
 import '../gym/exercise_editor_sheet.dart';
 import '../gym/exercise_picker_sheet.dart';
@@ -899,52 +900,21 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                             showTarget: !ex.sets[i].plan.sameTarget(shared),
                           ),
                         ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.xs,
-                          0,
-                          Space.xs,
-                          Space.xs,
-                        ),
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: TextButton.icon(
-                                onPressed: () => editor.addSet(ex.id),
-                                icon: const AppIcon(
-                                  AppIcons.plus,
-                                  size: IconSizes.sm,
-                                ),
-                                label: const Text('Add set'),
-                              ),
-                            ),
-                            if (warmups.isNotEmpty)
-                              Flexible(
-                                child: Tooltip(
-                                  message: [
-                                    for (final w in warmups)
-                                      '${fmtWeight(w.loadKg, unit)} '
-                                          '$kTimes ${w.reps}',
-                                  ].join(', '),
-                                  child: TextButton.icon(
-                                    onPressed: () => editor.addWarmups(ex.id),
-                                    icon: const AppIcon(
-                                      AppIcons.plus,
-                                      size: IconSizes.sm,
-                                    ),
-                                    label: const Text('Warm-up sets'),
-                                  ),
-                                ),
-                              ),
-                            const Spacer(),
-                            if (allDone)
-                              TextButton(
+                      SetActions(
+                        onAdd: () => editor.addSet(ex.id),
+                        onWarmup: () => editor.addWarmups(ex.id),
+                        showWarmup: warmups.isNotEmpty,
+                        warmupTooltip: [
+                          for (final w in warmups)
+                            '${fmtWeight(w.loadKg, unit)} $kTimes ${w.reps}',
+                        ].join(', '),
+                        trailing: allDone
+                            ? TextButton(
                                 onPressed: () =>
                                     setState(() => _collapsed = true),
                                 child: const Text('Hide sets'),
-                              ),
-                          ],
-                        ),
+                              )
+                            : null,
                       ),
                     ],
                   ),

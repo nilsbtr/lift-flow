@@ -19,6 +19,7 @@ import 'package:lift_flow/features/gym/template_editor_screen.dart';
 import 'package:lift_flow/features/gym/template_folders.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/widgets/common.dart';
 import 'package:lift_flow/widgets/set_type.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -64,6 +65,17 @@ void expectRoundInk(WidgetTester tester) {
     expect(ground.intersect(circle), circle);
   }
 }
+
+/// The text field of a set in the editor, e.g. `field('Min reps', '2')`.
+Finder field(String what, String set) => find.descendant(
+  of: find.byWidgetPredicate(
+    (w) => w is Semantics && w.properties.label == '$what, set $set',
+  ),
+  matching: find.byType(TextField),
+);
+
+String textOf(WidgetTester tester, Finder f) =>
+    tester.widget<TextField>(f).controller!.text;
 
 void main() {
   test('rep fields give a range whatever is in them', () {
@@ -777,44 +789,66 @@ void main() {
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.text('Superset'), findsOneWidget);
+        expect(find.text('Superset · 1 of 2'), findsOneWidget);
+        expect(find.text('Superset · 2 of 2'), findsOneWidget);
+        expect(find.byType(SupersetLink), findsOneWidget);
         expect(find.text('Rest 2:00'), findsOneWidget);
         expect(find.text('3 exercises · 7 sets'), findsOneWidget);
         expect(find.text('82.5 kg $kTimes 6'), findsOneWidget);
         expect(find.text('No target'), findsNWidgets(2));
 
-        // Opening a card shows a row of fields per set.
-        await tester.tap(find.text('Bench press'));
+        // Closed cards can be dragged, open ones have options. The toggle is
+        // the same in the same place.
+        expect(find.byTooltip('Exercise options'), findsNothing);
+        expect(find.byType(ReorderableDragStartListener), findsNWidgets(3));
+        final toggle = tester.getCenter(find.byTooltip('Edit sets').first);
+        await tester.tap(find.byTooltip('Edit sets').first);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        final fields = find.byType(TextField);
-        expect(fields, findsNWidgets(1 + 3 * 3));
+        expect(tester.getCenter(find.byTooltip('Hide sets')), toggle);
+        expect(find.byTooltip('Exercise options'), findsOneWidget);
+        expect(find.byType(ReorderableDragStartListener), findsNWidgets(2));
         expectRoundInk(tester);
-        await tester.enterText(fields.at(0), 'Upper');
 
-        // A value carries down to the sets that had the same.
-        await tester.enterText(fields.at(3), '10');
+        // A row per set. Exact reps need one field only.
+        String at(String what, String set) => textOf(tester, field(what, set));
+        expect(find.byType(TextField), findsNWidgets(1 + 3 * 2));
+        await tester.enterText(find.byType(TextField).first, 'Upper');
+
+        // Typing reps shows the max, and a value carries down to the sets that
+        // had the same.
+        await tester.showKeyboard(field('Min reps', '1'));
         await tester.pump();
-        String at(int i) => tester.widget<TextField>(fields.at(i)).controller!.text;
-        expect([at(3), at(6), at(9)], ['10', '10', '10']);
+        expect(field('Max reps', '2'), findsNothing);
+        await tester.enterText(field('Max reps', '1'), '10');
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        for (final set in ['1', '2', '3']) {
+          expect((at('Min reps', set), at('Max reps', set)), ('6', '10'));
+        }
         // From the second set on only.
-        await tester.enterText(fields.at(4), '70');
+        List<String> loads() => [
+          for (final set in ['1', '2', '3']) at('Weight', set),
+        ];
+        await tester.enterText(field('Weight', '2'), '70');
         await tester.pump();
-        expect([at(1), at(4), at(7)], ['82.5', '70', '70']);
+        expect(loads(), ['82.5', '70', '70']);
         // Passing through the value of a set doesn’t take it along.
-        await tester.enterText(fields.at(1), '70');
-        await tester.enterText(fields.at(1), '90');
+        await tester.enterText(field('Weight', '1'), '70');
+        await tester.enterText(field('Weight', '1'), '90');
         await tester.pump();
-        expect([at(1), at(4), at(7)], ['90', '70', '70']);
+        expect(loads(), ['90', '70', '70']);
 
-        // A typed set, then one more.
+        // A typed set, which has no max, then one more.
         await tester.tap(find.text('3'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('AMRAP'));
         await tester.pumpAndSettle();
-        expect(find.byType(TextField), findsNWidgets(1 + 3 + 3 + 2));
-        await tester.ensureVisible(find.text('Warm-up'));
-        await tester.tap(find.text('Warm-up'));
+        expect(field('Reps', 'A'), findsOneWidget);
+        expect(field('Max reps', 'A'), findsNothing);
+        expect(find.text('+'), findsOneWidget);
+        await tester.ensureVisible(find.text('Add warm-up'));
+        await tester.tap(find.text('Add warm-up'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
@@ -829,16 +863,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('A'), findsOneWidget);
 
-        await tester.ensureVisible(find.text('Hide sets'));
-        await tester.tap(find.text('Hide sets'));
-        await tester.pumpAndSettle();
-        expect(find.text('90 kg $kTimes 6-10'), findsOneWidget);
-        expect(find.text('70 kg $kTimes 6-10'), findsOneWidget);
-        expect(find.text('70 kg $kTimes 6+'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-
         // Options: more rest, then unlink.
-        await tester.tap(find.byTooltip('Exercise options').first);
+        await tester.tap(find.byTooltip('Exercise options'));
         await tester.pumpAndSettle();
         expect(find.text('Rest after each set'), findsOneWidget);
         await tester.tap(find.byTooltip('More rest'));
@@ -850,17 +876,26 @@ void main() {
         await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
         expect(find.text('Rest 2:15'), findsOneWidget);
-        expect(find.text('Superset'), findsNothing);
+        expect(find.textContaining('Superset'), findsNothing);
+        expect(find.byType(SupersetLink), findsNothing);
 
-        // Link it again from the sheet.
-        await tester.tap(find.byTooltip('Exercise options').first);
+        await tester.ensureVisible(find.byTooltip('Hide sets'));
+        await tester.tap(find.byTooltip('Hide sets'));
+        await tester.pumpAndSettle();
+        expect(find.text('90 kg $kTimes 6-10'), findsOneWidget);
+        expect(find.text('70 kg $kTimes 6-10'), findsOneWidget);
+        expect(find.text('70 kg $kTimes 6+'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Link it again: a long press opens the options of a closed card.
+        await tester.longPress(find.text('Bench press'));
         await tester.pumpAndSettle();
         await tester.tap(find.byType(SwitchListTile));
         await tester.pump();
         await tester.ensureVisible(find.text('Done'));
         await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
-        expect(find.text('Superset'), findsOneWidget);
+        expect(find.text('Superset · 1 of 2'), findsOneWidget);
 
         await tester.tap(find.text('Save'));
         await tester.runAsync(
@@ -884,6 +919,97 @@ void main() {
       });
     }
 
+    testWidgets('a single value has the whole reps box', (tester) async {
+      narrow(tester, height: 900);
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem(
+            exercise: await exercise(db, 'Squat'),
+            sets: const [
+              SetPlan(repsMin: 5),
+              SetPlan(repsMin: 5, repsMax: 8),
+            ],
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Squat'));
+      await tester.pumpAndSettle();
+      double center(Finder f) => tester.getCenter(f).dx;
+      expect(
+        center(field('Min reps', '1')),
+        closeTo(center(find.text('REPS')), 1),
+      );
+      expect(
+        (center(field('Min reps', '2')) + center(field('Max reps', '2'))) / 2,
+        closeTo(center(find.text('REPS')), 1),
+      );
+
+      // Every box of a row is equally high.
+      final heights = {
+        for (final box in find.byType(InputDecorator).evaluate().skip(1))
+          box.size!.height,
+      };
+      expect(heights, hasLength(1));
+
+      // It makes room for a max while typing, reached with the next key.
+      await tester.tap(field('Min reps', '1'));
+      await tester.pumpAndSettle();
+      expect(field('Max reps', '1'), findsOneWidget);
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(field('Max reps', '1')).focusNode!.hasFocus,
+        isTrue,
+      );
+      // Tapping between the two lands in one of them.
+      final box = tester.getRect(field('Min reps', '2')).expandToInclude(
+        tester.getRect(field('Max reps', '2')),
+      );
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tapAt(box.center);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(field('Min reps', '2')).focusNode!.hasFocus,
+        isTrue,
+      );
+      await tester.tap(field('Min reps', '1'));
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+
+      // And goes back to one value if none is entered.
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(field('Max reps', '1'), findsNothing);
+      expect(
+        tester.widget<TextField>(field('Weight', '2')).focusNode!.hasFocus,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Screen readers get the set and each of its fields on their own.
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      for (final label in [
+        'Set 2',
+        'Weight, set 2',
+        'Min reps, set 2',
+        'Max reps, set 2',
+      ]) {
+        // A field’s hint is part of its label.
+        expect(
+          find.bySemanticsLabel(RegExp('^$label' r'(\n|$)')),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+      semantics.dispose();
+    });
+
     testWidgets('a bodyweight exercise has no weight', (tester) async {
       narrow(tester, scale: 1.6, height: 640);
       final items = (await tester.runAsync(() async {
@@ -905,7 +1031,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('REPS'), findsOneWidget);
       expect(find.text('+KG'), findsNothing);
-      expect(find.byType(TextField), findsNWidgets(1 + 3 * 2));
+      expect(find.byType(TextField), findsNWidgets(1 + 3));
       await tester.tap(find.byTooltip('Exercise options'));
       await tester.pumpAndSettle();
       expect(find.text('Rest after each set'), findsOneWidget);
@@ -981,10 +1107,15 @@ void main() {
       });
     }
 
-    for (final (type, mode, heads, fields) in [
-      (TrackingType.duration, LoadMode.added, ['KG', 'TIME'], 2),
-      (TrackingType.distance, LoadMode.none, ['KM'], 1),
-      (TrackingType.bodyweight, LoadMode.assisted, ['${kMinus}KG', 'REPS'], 3),
+    for (final (type, mode, heads, values) in [
+      (TrackingType.duration, LoadMode.added, ['KG', 'TIME'], {'Weight': '15', 'Time': '15'}),
+      (TrackingType.distance, LoadMode.none, ['KM'], {'Distance': '15'}),
+      (
+        TrackingType.bodyweight,
+        LoadMode.assisted,
+        ['${kMinus}KG', 'REPS'],
+        {'Weight': '15', 'Min reps': '15', 'Max reps': '20'},
+      ),
     ]) {
       testWidgets('${type.name} sets have their own fields', (tester) async {
         narrow(tester, scale: 2, height: 1600);
@@ -1006,11 +1137,10 @@ void main() {
         for (final h in heads) {
           expect(find.text(h), findsOneWidget);
         }
-        final all = find.byType(TextField);
-        expect(all, findsNWidgets(1 + 2 * fields));
-        await tester.enterText(all.at(0), 'T');
-        for (var i = 0; i < fields; i++) {
-          await tester.enterText(all.at(1 + i), i == 2 ? '20' : '15');
+        await tester.enterText(find.byType(TextField).first, 'T');
+        for (final MapEntry(:key, :value) in values.entries) {
+          await tester.enterText(field(key, '1'), value);
+          await tester.pump();
         }
         await tester.tap(find.text('Save'));
         await tester.runAsync(

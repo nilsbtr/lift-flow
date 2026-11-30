@@ -11,16 +11,15 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/hms_formatter.dart';
+import '../../widgets/set_actions.dart';
 import '../../widgets/set_type.dart';
 
 /// The columns of a [PlanTable]. Header and rows lay them out the same way.
 abstract final class _Cols {
   static const double gap = Space.sm;
-  static const double load = 88;
-  static const double value = 56;
 
-  /// Between the min and max reps.
-  static const double dash = 16;
+  /// What a field needs at the normal text size.
+  static const double field = 88;
 
   /// Fields don't grow any wider than they are useful.
   static const double maxWidth = 420;
@@ -45,7 +44,6 @@ class PlanTable extends StatefulWidget {
     required this.unit,
     required this.onChanged,
     required this.onDeleted,
-    required this.onHide,
   });
 
   final Exercise exercise;
@@ -55,7 +53,6 @@ class PlanTable extends StatefulWidget {
 
   /// After the set that was at `index` is taken out, so it can be undone.
   final void Function(int index, SetPlan plan) onDeleted;
-  final VoidCallback onHide;
 
   @override
   State<PlanTable> createState() => _PlanTableState();
@@ -178,31 +175,9 @@ class _PlanTableState extends State<PlanTable> {
               onMenu: () => _menu(i),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.xs, 0, Space.xs, Space.xs),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Wrap(
-                children: [
-                  TextButton.icon(
-                    onPressed: full ? null : _addSet,
-                    icon: const AppIcon(AppIcons.plus, size: IconSizes.sm),
-                    label: const Text('Set'),
-                  ),
-                  TextButton.icon(
-                    onPressed: full ? null : _addWarmup,
-                    icon: const AppIcon(AppIcons.plus, size: IconSizes.sm),
-                    label: const Text('Warm-up'),
-                  ),
-                ],
-              ),
-              TextButton(
-                onPressed: widget.onHide,
-                child: const Text('Hide sets'),
-              ),
-            ],
-          ),
+        SetActions(
+          onAdd: full ? null : _addSet,
+          onWarmup: full ? null : _addWarmup,
         ),
       ],
     );
@@ -215,19 +190,16 @@ class _Line extends StatelessWidget {
   const _Line({
     required this.set,
     required this.hasLoad,
-    required this.hasReps,
     required this.load,
     required this.value,
   });
 
   final Widget set;
   final bool hasLoad;
-  final bool hasReps;
   final Widget load;
 
-  /// Widgets of the value column: the min reps and what goes after them, or
-  /// the time or distance.
-  final List<Widget> value;
+  /// The reps, time or distance.
+  final Widget value;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -238,9 +210,7 @@ class _Line extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: _Cols.maxWidth),
         child: LayoutBuilder(
           builder: (context, box) {
-            final wanted =
-                (hasLoad ? _Cols.load + _Cols.gap : 0) +
-                (hasReps ? 2 * _Cols.value + _Cols.dash : _Cols.load);
+            final wanted = hasLoad ? 2 * _Cols.field + _Cols.gap : _Cols.field;
             final set = SetTypeButton.widthFor(
               MediaQuery.textScalerOf(context).scale(100) / 100,
             );
@@ -255,13 +225,10 @@ class _Line extends StatelessWidget {
                     child: Row(
                       children: [
                         if (hasLoad) ...[
-                          Expanded(flex: 4, child: load),
+                          Expanded(child: load),
                           const SizedBox(width: _Cols.gap),
                         ],
-                        Expanded(
-                          flex: hasReps ? 6 : 4,
-                          child: Row(children: value),
-                        ),
+                        Expanded(child: value),
                       ],
                     ),
                   ),
@@ -292,7 +259,6 @@ class _Header extends StatelessWidget {
     return _Line(
       set: cell('SET'),
       hasLoad: takesLoad(exercise),
-      hasReps: type.hasReps,
       load: cell(
         exercise.plateEntry == PlateEntry.oneSide
             ? '$u / SIDE'
@@ -302,18 +268,14 @@ class _Header extends StatelessWidget {
             ? '$kMinus$u'
             : '+$u',
       ),
-      value: [
-        Expanded(
-          child: cell(switch (type) {
-            TrackingType.duration => 'TIME',
-            TrackingType.distance => DistanceUnit.of(
-              unit,
-              exercise.loadMode,
-            ).label.toUpperCase(),
-            _ => 'REPS',
-          }),
-        ),
-      ],
+      value: cell(switch (type) {
+        TrackingType.duration => 'TIME',
+        TrackingType.distance => DistanceUnit.of(
+          unit,
+          exercise.loadMode,
+        ).label.toUpperCase(),
+        _ => 'REPS',
+      }),
     );
   }
 }
@@ -402,7 +364,10 @@ class _PlanRowState extends State<_PlanRow> {
             extentOffset: c.text.length,
           );
         }
-        if (mounted) _show();
+        if (!mounted) return;
+        _show();
+        // The reps show their max while they are typed in.
+        if (field == _Field.reps) setState(() {});
       });
 
   /// Shows what is stored in the fields that aren't being typed in. A pair of
@@ -478,31 +443,128 @@ class _PlanRowState extends State<_PlanRow> {
     TextEditingController c,
     FocusNode focus,
     ValueChanged<String> onChanged, {
+    Key? key,
     List<TextInputFormatter>? formatters,
     bool decimal = false,
-    String? hint,
+    String hint = '–',
+    TextAlign align = TextAlign.center,
+    bool bare = false,
   }) => Semantics(
+    key: key,
+    // A node of its own, or it would become part of the row.
+    container: true,
     label: '$label, set ${widget.label}',
     child: TextField(
       controller: c,
       focusNode: focus,
       onChanged: onChanged,
-      textAlign: TextAlign.center,
+      textAlign: align,
       style: Theme.of(context).textTheme.titleMedium
           ?.copyWith(fontFeatures: Fonts.tabular),
       keyboardType: TextInputType.numberWithOptions(decimal: decimal),
       inputFormatters: formatters,
       textInputAction: TextInputAction.next,
       decoration: InputDecoration(
-        hintText: hint ?? '–',
+        hintText: hint,
         contentPadding: const EdgeInsets.symmetric(vertical: Space.md),
+        filled: !bare,
+        enabledBorder: bare ? InputBorder.none : null,
+        focusedBorder: bare ? InputBorder.none : null,
       ),
     ),
   );
 
+  /// Min and max reps in one box. The max is only there when it is set or
+  /// while typing. An AMRAP set has none.
+  Widget _reps() {
+    final scheme = Theme.of(context).colorScheme;
+    final typing = _minFocus.hasFocus || _maxFocus.hasFocus;
+    final empty = widget.plan.repsMin == null;
+    final pair = !_amrap && (typing || widget.plan.repsMax != null);
+    final plus = _amrap && (typing || !empty);
+    // Tapping between the fields must not miss them both.
+    Widget sign(String s, {double padding = 0}) => ExcludeSemantics(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _minFocus.requestFocus,
+        child: Container(
+          // Less than a field, which sets the height of the box.
+          height: kCompactTap,
+          alignment: Alignment.center,
+          padding: EdgeInsets.symmetric(horizontal: padding),
+          child: Text(
+            s,
+            textScaler: TextScaler.noScaling,
+            style: CardText.of(context).support,
+          ),
+        ),
+      ),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: LiftColors.of(context).raised,
+        borderRadius: Radii.smAll,
+      ),
+      // Always there: adding it on focus would rebuild the fields and drop
+      // their keyboard.
+      foregroundDecoration: BoxDecoration(
+        borderRadius: Radii.smAll,
+        border: Border.all(
+          color: typing ? scheme.primary : Colors.transparent,
+          width: 1.5,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _field(
+              _amrap ? 'Reps' : 'Min reps',
+              _min,
+              _minFocus,
+              _onReps,
+              formatters: _digits,
+              align: pair || plus ? TextAlign.end : TextAlign.center,
+              hint: !typing
+                  ? '–'
+                  : _amrap
+                  ? ''
+                  : 'Min',
+              bare: true,
+            ),
+          ),
+          if (pair) ...[
+            sign('–', padding: Space.sm),
+            Expanded(
+              child: _field(
+                'Max reps',
+                _max,
+                _maxFocus,
+                _onReps,
+                key: const ValueKey('max'),
+                formatters: _digits,
+                hint: 'Max',
+                align: TextAlign.start,
+                bare: true,
+              ),
+            ),
+          ],
+          if (plus) ...[
+            sign('+'),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _minFocus.requestFocus,
+                child: const SizedBox(height: kCompactTap),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final text = CardText.of(context);
     final type = widget.plan.type;
     final distance = _type == TrackingType.distance;
     return Padding(
@@ -515,7 +577,6 @@ class _PlanRowState extends State<_PlanRow> {
           onTap: widget.onMenu,
         ),
         hasLoad: takesLoad(widget.exercise),
-        hasReps: _type.hasReps,
         load: _field(
           'Weight',
           _load,
@@ -525,51 +586,15 @@ class _PlanRowState extends State<_PlanRow> {
           decimal: true,
         ),
         value: _type.hasReps
-            ? [
-                Expanded(
-                  child: _field(
-                    _amrap ? 'Reps' : 'Min reps',
-                    _min,
-                    _minFocus,
-                    _onReps,
-                    formatters: _digits,
-                    hint: _amrap ? '–' : 'Min',
-                  ),
-                ),
-                SizedBox(
-                  width: _Cols.dash,
-                  child: Text(
-                    _amrap ? '+' : '–',
-                    textAlign: TextAlign.center,
-                    textScaler: TextScaler.noScaling,
-                    style: text.support,
-                  ),
-                ),
-                Expanded(
-                  child: _amrap
-                      ? const SizedBox.shrink()
-                      : _field(
-                          'Max reps',
-                          _max,
-                          _maxFocus,
-                          _onReps,
-                          formatters: _digits,
-                          hint: 'Max',
-                        ),
-                ),
-              ]
-            : [
-                Expanded(
-                  child: _field(
-                    distance ? 'Distance' : 'Time',
-                    _value,
-                    _valueFocus,
-                    _onValue,
-                    formatters: distance ? _decimal : const [HmsFormatter()],
-                    decimal: distance,
-                  ),
-                ),
-              ],
+            ? _reps()
+            : _field(
+                distance ? 'Distance' : 'Time',
+                _value,
+                _valueFocus,
+                _onValue,
+                formatters: distance ? _decimal : const [HmsFormatter()],
+                decimal: distance,
+              ),
       ),
     );
   }

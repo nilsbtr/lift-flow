@@ -1361,7 +1361,7 @@ void main() {
     await settle();
     expect(find.text('TIME'), findsOneWidget);
     // Nothing that only fits reps and weights.
-    expect(find.text('Warm-up sets'), findsNothing);
+    expect(find.text('Add warm-up'), findsNothing);
     expect(find.textContaining('Target'), findsNothing);
 
     // ✓ with nothing to use asks for the time.

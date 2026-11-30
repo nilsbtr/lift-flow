@@ -71,6 +71,7 @@ class SetTypeButton extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(100) / 100;
     final w = widthFor(scale);
     return Semantics(
+      container: true,
       button: true,
       label: setSemantics(type, label),
       hint: 'Set options',

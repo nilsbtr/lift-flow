@@ -1128,7 +1128,7 @@ void main() {
         expect(find.text('Short on sleep'), findsOneWidget);
         expect(find.text('Elbows tucked'), findsOneWidget);
         // Both exercises know a working weight and have no warm-ups.
-        expect(find.text('Warm-up sets'), findsNWidgets(2));
+        expect(find.text('Add warm-up'), findsNWidgets(2));
 
         await tester.tap(find.byTooltip('Exercise options').first);
         await settle(tester);
@@ -1152,11 +1152,11 @@ void main() {
         await settle(tester);
         expect(find.text('Target 8-12 reps · Rest 2:15'), findsOneWidget);
 
-        await tester.tap(find.text('Warm-up sets').first);
+        await tester.tap(find.text('Add warm-up').first);
         await settle(tester);
         expect(tester.takeException(), isNull);
         expect(find.text('W'), findsNWidgets(4));
-        expect(find.text('Warm-up sets'), findsOneWidget);
+        expect(find.text('Add warm-up'), findsOneWidget);
         await close(tester);
       });
     }
