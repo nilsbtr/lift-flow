@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -20,9 +18,18 @@ import 'template_folders.dart';
 
 enum GymTab { exercises, templates }
 
+/// Search state of the exercise list. It outlives the screen, which is rebuilt
+/// when the window crosses the list-detail breakpoint.
+class _ExerciseSearch {
+  String query = '';
+  bool searching = false;
+}
+
+final _exerciseSearchProvider = Provider((ref) => _ExerciseSearch());
+
 /// The segment lives in the URL (`/gym?tab=templates`) so links and the
 /// restored tab stack land on the right list.
-class GymScreen extends ConsumerWidget {
+class GymScreen extends ConsumerStatefulWidget {
   const GymScreen({super.key, this.tab = GymTab.exercises, this.selectedId});
   final GymTab tab;
 
@@ -30,7 +37,73 @@ class GymScreen extends ConsumerWidget {
   final int? selectedId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GymScreen> createState() => _GymScreenState();
+}
+
+class _GymScreenState extends ConsumerState<GymScreen> {
+  late final _ExerciseSearch _search;
+  late final TextEditingController _query;
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _search = ref.read(_exerciseSearchProvider);
+    _query = TextEditingController(text: _search.query);
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _setQuery(String text) {
+    setState(() => _search.query = text);
+    // The field and the best matches are at the top.
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _toggleSearch() {
+    _search.searching = !_search.searching;
+    _query.clear();
+    _setQuery('');
+  }
+
+  Future<void> _pickGrouping() async {
+    final picked = await _pickOption(
+      context,
+      title: 'Group by',
+      values: ExerciseGrouping.values,
+      label: (g) => g.label,
+      selected: ref.read(settingsProvider).exerciseGrouping,
+    );
+    if (picked == null || !mounted) return;
+    await ref
+        .read(settingsProvider.notifier)
+        .update(AppSettingsCompanion(exerciseGrouping: Value(picked)));
+  }
+
+  Future<void> _pickSort() async {
+    final picked = await _pickOption(
+      context,
+      title: 'Sort by',
+      values: ExerciseSort.values,
+      label: (s) => s.label,
+      selected: ref.read(settingsProvider).exerciseSort,
+    );
+    if (picked == null || !mounted) return;
+    await ref
+        .read(settingsProvider.notifier)
+        .update(AppSettingsCompanion(exerciseSort: Value(picked)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tab = widget.tab;
+    // Search results are in order of their match.
+    final canArrange = _search.query.trim().isEmpty;
     // The empty state has its own create button.
     final isEmpty =
         switch (tab) {
@@ -41,6 +114,27 @@ class GymScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Gym'),
+        actions: [
+          if (tab == GymTab.exercises && !isEmpty) ...[
+            IconButton(
+              tooltip: _search.searching ? 'Close search' : 'Search',
+              onPressed: _toggleSearch,
+              icon: AppIcon(
+                _search.searching ? AppIcons.close : AppIcons.search,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Group by',
+              onPressed: canArrange ? _pickGrouping : null,
+              icon: const AppIcon(AppIcons.layers),
+            ),
+            IconButton(
+              tooltip: 'Sort by',
+              onPressed: canArrange ? _pickSort : null,
+              icon: const AppIcon(AppIcons.sort),
+            ),
+          ],
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(kMinTap + Space.md),
           child: Padding(
@@ -76,7 +170,19 @@ class GymScreen extends ConsumerWidget {
             // Closes the keyboard when the templates cover the search field.
             child: ExcludeFocus(
               excluding: tab != GymTab.exercises,
-              child: _ExerciseList(selectedId: selectedId),
+              child: _ExerciseList(
+                selectedId: widget.selectedId,
+                scroll: _scroll,
+                query: _search.query.trim(),
+                searchField: _search.searching
+                    ? SearchField(
+                        controller: _query,
+                        hintText: 'Search exercises',
+                        onChanged: _setQuery,
+                      )
+                    : null,
+                onCloseSearch: _toggleSearch,
+              ),
             ),
           ),
           TickerMode(
@@ -109,65 +215,24 @@ class _SegmentLabel extends StatelessWidget {
       FittedBox(fit: BoxFit.scaleDown, child: Text(text, softWrap: false));
 }
 
-/// The search text. It outlives the list, which is rebuilt when the window
-/// crosses the list-detail breakpoint.
-class _ExerciseSearch {
-  String query = '';
-}
-
-final _exerciseSearchProvider = Provider((ref) => _ExerciseSearch());
-
-class _ExerciseList extends ConsumerStatefulWidget {
-  const _ExerciseList({this.selectedId});
+class _ExerciseList extends ConsumerWidget {
+  const _ExerciseList({
+    required this.selectedId,
+    required this.scroll,
+    required this.query,
+    required this.searchField,
+    required this.onCloseSearch,
+  });
   final int? selectedId;
+  final ScrollController scroll;
+  final String query;
+
+  /// Null while the search is closed.
+  final Widget? searchField;
+  final VoidCallback onCloseSearch;
 
   @override
-  ConsumerState<_ExerciseList> createState() => _ExerciseListState();
-}
-
-class _ExerciseListState extends ConsumerState<_ExerciseList> {
-  late final _ExerciseSearch _search;
-  late final TextEditingController _query;
-  final _scroll = ScrollController();
-
-  // Not lazily: the fields stay unused, until dispose, while there is no list.
-  @override
-  void initState() {
-    super.initState();
-    _search = ref.read(_exerciseSearchProvider);
-    _query = TextEditingController(text: _search.query);
-  }
-
-  @override
-  void dispose() {
-    _query.dispose();
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _setQuery(String text) {
-    setState(() => _search.query = text);
-    // The best matches are at the top.
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-  }
-
-  void _clear() {
-    _query.clear();
-    _setQuery('');
-  }
-
-  Future<void> _create(String name) async {
-    final created = await showExerciseEditor(context, initialName: name);
-    if (created != null && mounted) _clear();
-  }
-
-  void _open(Exercise e) {
-    FocusScope.of(context).unfocus();
-    context.go('/gym/exercise/${e.id}');
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final list = ref.watch(exercisesProvider).value;
     if (list == null) return const SizedBox.shrink();
     if (list.isEmpty) {
@@ -194,8 +259,17 @@ class _ExerciseListState extends ConsumerState<_ExerciseList> {
       return const SizedBox.shrink();
     }
     final custom = ref.watch(customEquipmentProvider);
-    final query = _query.text.trim();
     final searching = query.isNotEmpty;
+
+    void open(Exercise e) {
+      FocusScope.of(context).unfocus();
+      context.go('/gym/exercise/${e.id}');
+    }
+
+    Future<void> create() async {
+      final created = await showExerciseEditor(context, initialName: query);
+      if (created != null && context.mounted) onCloseSearch();
+    }
 
     List<Exercise> matching(List<Exercise> from) => rankExercises(
       from,
@@ -239,57 +313,14 @@ class _ExerciseListState extends ConsumerState<_ExerciseList> {
 
     final theme = Theme.of(context);
     return CustomScrollView(
-      controller: _scroll,
+      controller: scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         // Scrolls away, so a short window keeps its room for the list.
-        SliverFloatingHeader(
-          child: Material(
-            color: theme.scaffoldBackgroundColor,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                0,
-                Space.sm,
-                Space.sm,
-              ),
-              child: Row(
-                spacing: Space.xs,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _query,
-                      textInputAction: TextInputAction.search,
-                      onChanged: _setQuery,
-                      decoration: InputDecoration(
-                        hintText: 'Search exercises',
-                        prefixIcon: const AppIcon(AppIcons.search),
-                        suffixIcon: _query.text.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: 'Clear search',
-                                onPressed: _clear,
-                                icon: const AppIcon(AppIcons.close),
-                              ),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Group and sort',
-                    // Search results are in order of their match.
-                    onPressed: searching
-                        ? null
-                        : () => showAppSheet<void>(
-                            context,
-                            (_) => const _ExerciseViewSheet(),
-                          ),
-                    icon: const AppIcon(AppIcons.sliders),
-                  ),
-                ],
-              ),
-            ),
+        if (searchField case final field?)
+          SliverFloatingHeader(
+            child: Material(color: theme.scaffoldBackgroundColor, child: field),
           ),
-        ),
         if (rows.isEmpty && archived.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
@@ -298,7 +329,7 @@ class _ExerciseListState extends ConsumerState<_ExerciseList> {
               title: 'No matching exercises',
               message: 'Try a name, muscle or equipment.',
               action: OutlinedButton(
-                onPressed: () => _create(query),
+                onPressed: create,
                 child: Text('Create “$query”'),
               ),
             ),
@@ -313,10 +344,10 @@ class _ExerciseListState extends ConsumerState<_ExerciseList> {
               title: Text(r.name),
               subtitle: Text(subtitle(r)),
               trailing: const AppIcon(AppIcons.chevronRight),
-              selected: r.id == widget.selectedId,
+              selected: r.id == selectedId,
               selectedColor: theme.colorScheme.onSurface,
               selectedTileColor: theme.colorScheme.primaryContainer,
-              onTap: () => _open(r),
+              onTap: () => open(r),
             );
           },
         ),
@@ -327,8 +358,8 @@ class _ExerciseListState extends ConsumerState<_ExerciseList> {
               key: ValueKey(searching),
               archived: archived,
               expanded: searching,
-              selectedId: widget.selectedId,
-              onOpen: _open,
+              selectedId: selectedId,
+              onOpen: open,
             ),
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 96)),
@@ -337,52 +368,39 @@ class _ExerciseListState extends ConsumerState<_ExerciseList> {
   }
 }
 
-/// How the exercise list is grouped and sorted. Changes apply right away.
-class _ExerciseViewSheet extends ConsumerWidget {
-  const _ExerciseViewSheet();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final (grouping, sort) = ref.watch(
-      settingsProvider.select((s) => (s.exerciseGrouping, s.exerciseSort)),
-    );
-    void update(AppSettingsCompanion changes) =>
-        unawaited(ref.read(settingsProvider.notifier).update(changes));
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: Space.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SectionLabel('Group by'),
-          RadioGroup<ExerciseGrouping>(
-            groupValue: grouping,
-            onChanged: (v) =>
-                update(AppSettingsCompanion(exerciseGrouping: Value(v!))),
-            child: Column(
-              children: [
-                for (final g in ExerciseGrouping.values)
-                  RadioListTile(value: g, title: Text(g.label)),
-              ],
-            ),
+/// Picks one of [values]: a tap chooses it and closes the sheet.
+Future<T?> _pickOption<T>(
+  BuildContext context, {
+  required String title,
+  required List<T> values,
+  required String Function(T) label,
+  required T selected,
+}) => showAppSheet<T>(context, (ctx) {
+  final scheme = Theme.of(ctx).colorScheme;
+  return SingleChildScrollView(
+    padding: const EdgeInsets.only(bottom: Space.lg),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+          child: Text(title, style: Theme.of(ctx).textTheme.titleLarge),
+        ),
+        for (final v in values)
+          ListTile(
+            title: Text(label(v)),
+            selected: v == selected,
+            selectedColor: scheme.primary,
+            trailing: v == selected
+                ? AppIcon(AppIcons.checkSolid, color: scheme.primary)
+                : null,
+            onTap: () => Navigator.pop(ctx, v),
           ),
-          const SectionLabel('Sort by'),
-          RadioGroup<ExerciseSort>(
-            groupValue: sort,
-            onChanged: (v) =>
-                update(AppSettingsCompanion(exerciseSort: Value(v!))),
-            child: Column(
-              children: [
-                for (final s in ExerciseSort.values)
-                  RadioListTile(value: s, title: Text(s.label)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+      ],
+    ),
+  );
+});
 
 class _ArchivedTile extends ConsumerWidget {
   const _ArchivedTile({
