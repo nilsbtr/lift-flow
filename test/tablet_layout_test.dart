@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
+import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/features/gym/exercise_detail_screen.dart';
 import 'package:lift_flow/features/gym/gym_screen.dart';
@@ -20,6 +21,7 @@ import 'package:lift_flow/services/notifications.dart';
 import 'package:lift_flow/theme/app_theme.dart';
 import 'package:lift_flow/widgets/adaptive.dart';
 import 'package:lift_flow/widgets/common.dart';
+import 'package:lift_flow/widgets/picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Settings asks the plugin about exact alarms when it opens.
@@ -182,7 +184,27 @@ void main() {
     expect(location(), '/history/2');
     await back(tester);
     await tap(tester, find.text('Template'));
-    expect(find.text('Nothing to choose from yet.'), findsOneWidget);
+    expect(find.text('No templates yet.'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('History marks the template filter when reopened', (tester) async {
+    await tester.runAsync(() async {
+      final templates = TemplateRepository(db);
+      await templates.save(name: 'Push', items: const []);
+      await templates.save(name: 'Pull', items: const []);
+    });
+    await pumpApp(tester, phone);
+    await tap(tester, tab('History'));
+    await tap(tester, find.text('Template'));
+    await tap(tester, find.widgetWithText(ListTile, 'Push'));
+    await tap(tester, find.widgetWithText(InputChip, 'Push'));
+    ListTile row(String name) =>
+        tester.widget(find.widgetWithText(ListTile, name));
+    expect(row('Push').selected, isTrue);
+    expect(row('Pull').selected, isFalse);
+    await back(tester);
+    expect(find.widgetWithText(InputChip, 'Push'), findsOneWidget);
     await close(tester);
   });
 
@@ -196,6 +218,41 @@ void main() {
     await tap(tester, find.widgetWithText(ListTile, 'Squat'));
     expect(find.text('Leg day'), findsOneWidget);
     expect(find.text('Push day'), findsNothing);
+
+    // Reopened, it marks the choice and searches like Gym. Its height doesn't
+    // follow the results.
+    await tap(tester, find.widgetWithText(InputChip, 'Squat'));
+    ListTile row(String name) =>
+        tester.widget(find.widgetWithText(ListTile, name));
+    expect(row('Squat').selected, isTrue);
+    expect(row('Bench press').selected, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+    final sheet = find.byType(SearchPickerSheet);
+    final height = tester.getSize(sheet).height;
+    await tester.enterText(find.byType(TextField), 'bp');
+    await settle(tester);
+    expect(find.widgetWithText(ListTile, 'Bench press'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Squat'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await settle(tester);
+    expect(find.text('No exercises match “zzz”'), findsOneWidget);
+    expect(tester.getSize(sheet).height, height);
+    // Dismissed, the filter stays.
+    await back(tester);
+    expect(find.text('Leg day'), findsOneWidget);
+
+    // A pick lands even after a resize rebuilt the list behind the sheet.
+    await tap(tester, find.widgetWithText(InputChip, 'Squat'));
+    resize(tester, tablet);
+    await settle(tester);
+    await tap(tester, find.widgetWithText(ListTile, 'Bench press'));
+    expect(find.widgetWithText(InputChip, 'Bench press'), findsOneWidget);
+    expect(find.text('Push day'), findsOneWidget);
+    expect(find.text('Leg day'), findsNothing);
+    resize(tester, phone);
+    await settle(tester);
+    await tap(tester, find.widgetWithText(InputChip, 'Bench press'));
+    await tap(tester, find.widgetWithText(ListTile, 'Squat'));
 
     // The filter doesn’t belong to the search and outlasts it.
     await tap(tester, find.byTooltip('Search'));

@@ -10,6 +10,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/picker.dart';
 
 typedef FolderSection = ({
   TemplateFolder folder,
@@ -341,45 +342,24 @@ class _FolderSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final primary = Theme.of(context).colorScheme.primary;
-    Widget tile(String label, int value, bool selected) => ListTile(
+    Widget tile(String label, int value, bool selected) => PickerTile(
       leading: value == _noFolder
           ? const SizedBox(width: IconSizes.md)
-          : AppIcon(
-              selected ? AppIcons.folderSolid : AppIcons.folder,
-              color: selected ? primary : null,
-            ),
-      title: Text(label),
-      trailing: selected ? AppIcon(AppIcons.check, color: primary) : null,
+          : AppIcon(selected ? AppIcons.folderSolid : AppIcons.folder),
+      title: label,
+      selected: selected,
       onTap: () => Navigator.pop(context, value),
     );
-    return SafeArea(
-      top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-            child: Text('Move to folder', style: t.headlineSmall),
-          ),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                tile('No folder', _noFolder, current == null),
-                for (final f in folders) tile(f.name, f.id, current == f.id),
-                ListTile(
-                  leading: AppIcon(AppIcons.plus, color: primary),
-                  title: const Text('New folder'),
-                  onTap: () => Navigator.pop(context, _newFolder),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return PickerSheet(
+      title: 'Move to folder',
+      children: [
+        tile('No folder', _noFolder, current == null),
+        for (final f in folders) tile(f.name, f.id, current == f.id),
+        PickerAction(
+          label: 'New folder',
+          onTap: () => Navigator.pop(context, _newFolder),
+        ),
+      ],
     );
   }
 }

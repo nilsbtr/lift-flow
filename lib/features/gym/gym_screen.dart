@@ -12,6 +12,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/picker.dart';
 import 'exercise_editor_sheet.dart';
 import 'exercise_picker_sheet.dart';
 import 'template_folders.dart';
@@ -72,12 +73,13 @@ class _GymScreenState extends ConsumerState<GymScreen> {
   }
 
   Future<void> _pickGrouping() async {
-    final picked = await _pickOption(
+    final current = ref.read(settingsProvider).exerciseGrouping;
+    final picked = await pickOption(
       context,
       title: 'Group by',
       values: ExerciseGrouping.values,
       label: (g) => g.label,
-      selected: ref.read(settingsProvider).exerciseGrouping,
+      selected: (g) => g == current,
     );
     if (picked == null || !mounted) return;
     await ref
@@ -86,12 +88,13 @@ class _GymScreenState extends ConsumerState<GymScreen> {
   }
 
   Future<void> _pickSort() async {
-    final picked = await _pickOption(
+    final current = ref.read(settingsProvider).exerciseSort;
+    final picked = await pickOption(
       context,
       title: 'Sort by',
       values: ExerciseSort.values,
       label: (s) => s.label,
-      selected: ref.read(settingsProvider).exerciseSort,
+      selected: (s) => s == current,
     );
     if (picked == null || !mounted) return;
     await ref
@@ -367,40 +370,6 @@ class _ExerciseList extends ConsumerWidget {
     );
   }
 }
-
-/// Picks one of [values]: a tap chooses it and closes the sheet.
-Future<T?> _pickOption<T>(
-  BuildContext context, {
-  required String title,
-  required List<T> values,
-  required String Function(T) label,
-  required T selected,
-}) => showAppSheet<T>(context, (ctx) {
-  final scheme = Theme.of(ctx).colorScheme;
-  return SingleChildScrollView(
-    padding: const EdgeInsets.only(bottom: Space.lg),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-          child: Text(title, style: Theme.of(ctx).textTheme.titleLarge),
-        ),
-        for (final v in values)
-          ListTile(
-            title: Text(label(v)),
-            selected: v == selected,
-            selectedColor: scheme.primary,
-            trailing: v == selected
-                ? AppIcon(AppIcons.checkSolid, color: scheme.primary)
-                : null,
-            onTap: () => Navigator.pop(ctx, v),
-          ),
-      ],
-    ),
-  );
-});
 
 class _ArchivedTile extends ConsumerWidget {
   const _ArchivedTile({

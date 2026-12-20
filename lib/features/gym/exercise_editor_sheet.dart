@@ -106,14 +106,14 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
     _secondary = _secondary.difference({g});
   });
 
-  Future<void> _pickSecondary() {
+  Future<void> _pickSecondary() async {
     _unfocus();
-    return pickOtherMuscles(
+    final picked = await pickOtherMuscles(
       context,
       main: _group,
       selected: _secondary,
-      onChanged: (v) => setState(() => _secondary = v),
     );
+    if (picked != null && mounted) setState(() => _secondary = picked);
   }
 
   void _setEquipment(Equipment q, {int? customId}) => setState(() {
