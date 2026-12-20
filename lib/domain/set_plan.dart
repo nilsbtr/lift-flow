@@ -98,6 +98,23 @@ class SetPlan {
 bool takesLoad(Exercise e) =>
     e.trackingType == TrackingType.weights || e.loadMode != LoadMode.none;
 
+/// Whether a set of [e] can be given [type]. Warm-ups and AMRAP are about reps,
+/// so a time or distance exercise has neither, and a drop set needs a load.
+bool setTypeFits(Exercise e, SetType type) =>
+    e.trackingType.hasReps ||
+    switch (type) {
+      SetType.normal || SetType.failure => true,
+      SetType.drop => takesLoad(e),
+      SetType.warmup || SetType.amrap => false,
+    };
+
+/// The types to offer for a set of [e]. A [current] type that doesn't fit is
+/// kept, so an old set still shows it and can be changed back.
+List<SetType> setTypeChoices(Exercise e, [SetType? current]) => [
+  for (final t in SetType.values)
+    if (t == current || setTypeFits(e, t)) t,
+];
+
 /// Whether [load] is one that [e] can have.
 bool fitsLoad(Exercise e, double? load) {
   if (load == null) return false;

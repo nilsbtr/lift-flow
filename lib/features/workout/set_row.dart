@@ -231,7 +231,7 @@ class SetMenuHint extends ConsumerWidget {
         children: [
           Expanded(
             child: Text(
-              'Tap a set number for warm-up, failure, a note or delete.',
+              'Tap a set number to change its type, add a note or delete it.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
@@ -539,6 +539,13 @@ class _SetRowState extends ConsumerState<SetRow> {
 
     final fieldFill = done ? Colors.transparent : lift.raised;
     final text = CardText.of(context);
+    // Lines below the row start under Previous.
+    final indent =
+        SetTypeButton.slop +
+        SetTypeButton.widthFor(
+          MediaQuery.textScalerOf(context).scale(100) / 100,
+        ) +
+        SetCols.gap;
     final numStyle = t.titleMedium?.copyWith(fontFeatures: Fonts.tabular);
 
     // A suggested increase is tinted, so it doesn't pass for last time's load.
@@ -558,9 +565,13 @@ class _SetRowState extends ConsumerState<SetRow> {
       child: Material(
         type: MaterialType.transparency,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Space.md,
-            vertical: Space.xs,
+          // The set button takes the rest of the padding, see
+          // [SetTypeButton.slop].
+          padding: const EdgeInsets.fromLTRB(
+            Space.md - SetTypeButton.slop,
+            Space.xs,
+            Space.md,
+            Space.xs,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -569,7 +580,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                 builder: (context, box) {
                   final w = SetCols.of(
                     context,
-                    box.maxWidth,
+                    box.maxWidth - SetTypeButton.slop,
                     exercise: ex,
                     effort: hasEffort,
                   );
@@ -585,13 +596,13 @@ class _SetRowState extends ConsumerState<SetRow> {
                       !_fitsPrevious(context, target, w.previous);
                   final row = Row(
                     children: [
+                      // Its slop after it is the gap.
                       SetTypeButton(
                         label,
                         type: s.setType,
                         done: done,
                         onTap: _menu,
                       ),
-                      const SizedBox(width: SetCols.gap),
                       Expanded(
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
@@ -844,8 +855,8 @@ class _SetRowState extends ConsumerState<SetRow> {
                     children: [
                       row,
                       Padding(
-                        padding: const EdgeInsets.only(
-                          left: SetCols.set + SetCols.gap,
+                        padding: EdgeInsets.only(
+                          left: indent,
                           bottom: Space.xs,
                         ),
                         child: Text(target, style: text.caption),
@@ -856,18 +867,12 @@ class _SetRowState extends ConsumerState<SetRow> {
               ),
               if (plates != null)
                 Padding(
-                  padding: const EdgeInsets.only(
-                    left: SetCols.set + SetCols.gap,
-                    bottom: Space.xs,
-                  ),
+                  padding: EdgeInsets.only(left: indent, bottom: Space.xs),
                   child: Text(plates, style: text.caption),
                 ),
               if (widget.records.isNotEmpty || s.note != null)
                 Padding(
-                  padding: const EdgeInsets.only(
-                    left: SetCols.set + SetCols.gap,
-                    bottom: Space.xs,
-                  ),
+                  padding: EdgeInsets.only(left: indent, bottom: Space.xs),
                   child: Wrap(
                     spacing: Space.xs,
                     runSpacing: Space.xs,

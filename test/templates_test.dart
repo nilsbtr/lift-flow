@@ -18,7 +18,9 @@ import 'package:lift_flow/features/gym/gym_screen.dart';
 import 'package:lift_flow/features/gym/template_editor_screen.dart';
 import 'package:lift_flow/features/gym/template_folders.dart';
 import 'package:lift_flow/providers.dart';
+import 'package:lift_flow/theme/app_icons.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/theme/tokens.dart';
 import 'package:lift_flow/widgets/common.dart';
 import 'package:lift_flow/widgets/set_type.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1153,6 +1155,144 @@ void main() {
           _ => const SetPlan(loadKg: -15, repsMin: 15, repsMax: 20),
         };
         expect(saved.single.items.single.sets, [plan, plan]);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('a time plan offers only its types, text ×$scale', (
+        tester,
+      ) async {
+        narrow(tester, scale: scale, height: 1600);
+        final items = (await tester.runAsync(() async {
+          settings = await SettingsRepository(db).get();
+          return [
+            TemplateItem(
+              exercise: await exercise(
+                db,
+                'Plank',
+                type: TrackingType.duration,
+              ),
+              // AMRAP from before time sets lost it.
+              sets: const [
+                SetPlan(seconds: 60),
+                SetPlan(type: SetType.amrap, seconds: 30),
+              ],
+            ),
+          ];
+        }))!;
+        await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Plank'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Add set'), findsOneWidget);
+        expect(find.text('Add warm-up'), findsNothing);
+
+        await tester.tap(find.widgetWithText(SetTypeButton, '1'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        for (final t in ['Normal', 'Failure', 'Hold for as long as possible']) {
+          expect(find.text(t), findsOneWidget, reason: t);
+        }
+        for (final t in ['Warm-up', 'Drop set', 'AMRAP']) {
+          expect(find.text(t), findsNothing, reason: t);
+        }
+        expect(find.textContaining('reps'), findsNothing);
+
+        // The type that is set is marked for the eye and for screen readers.
+        final normal = find.widgetWithText(ListTile, 'Normal');
+        final check = find.descendant(
+          of: normal,
+          matching: find.byType(AppIcon),
+        );
+        expect(
+          tester.widgetList<AppIcon>(check).map((i) => i.icon),
+          contains(AppIcons.checkSolid),
+        );
+        final semantics = tester.ensureSemantics();
+        expect(
+          tester.getSemantics(normal),
+          isSemantics(
+            label: 'Normal\nA regular working set',
+            isSelected: true,
+            isInMutuallyExclusiveGroup: true,
+          ),
+        );
+        expect(
+          tester.getSemantics(find.widgetWithText(ListTile, 'Failure')),
+          isSemantics(
+            isSelected: false,
+            isInMutuallyExclusiveGroup: true,
+          ),
+        );
+        semantics.dispose();
+        // Titles line up with the delete below at any text size.
+        expect(
+          tester.getTopLeft(find.text('Normal')).dx,
+          tester.getTopLeft(find.text('Delete set')).dx,
+        );
+        await tester.tap(find.text('Failure'));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(SetTypeButton, 'F'), findsOneWidget);
+
+        // Adding a set copies the target, but not an unsupported type.
+        await tester.tap(find.text('Add set'));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(SetTypeButton, '3'), findsOneWidget);
+        expect(find.widgetWithText(SetTypeButton, 'A'), findsOneWidget);
+
+        // The old AMRAP set shows what it is, and goes back to normal.
+        await tester.tap(find.widgetWithText(SetTypeButton, 'A'));
+        await tester.pumpAndSettle();
+        expect(find.text('Only for sets with reps'), findsOneWidget);
+        await tester.tap(find.text('Normal'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(SetTypeButton, '2'));
+        await tester.pumpAndSettle();
+        expect(find.text('AMRAP'), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final scale in [1.0, 1.6]) {
+      testWidgets('set labels reach into the gap, text ×$scale', (
+        tester,
+      ) async {
+        narrow(tester, scale: scale, height: 1200);
+        final items = (await tester.runAsync(() async {
+          settings = await SettingsRepository(db).get();
+          return [
+            TemplateItem.uniform(
+              exercise: await exercise(db, 'Squat'),
+              targetSets: 2,
+            ),
+          ];
+        }))!;
+        await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Squat'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final button = find.widgetWithText(SetTypeButton, '1');
+        final rect = tester.getRect(button);
+        final w = SetTypeButton.widthFor(scale);
+        expect(rect.width, w + 2 * SetTypeButton.slop);
+        if (scale == 1) expect(rect.width, kMinTap);
+        // The label stays under its heading and the fields where they were:
+        // a gap after the column, which the target fills.
+        final label = tester.getCenter(find.text('1')).dx;
+        expect(label, closeTo(tester.getCenter(find.text('SET')).dx, 0.5));
+        final weight = tester.getRect(field('Weight', '1')).left;
+        expect(weight - label, closeTo(w / 2 + Space.sm, 0.5));
+        expect(rect.right, closeTo(weight, 0.5));
+        expectRoundInk(tester);
+
+        // Its edge opens the menu too.
+        await tester.tapAt(Offset(rect.right - 2, rect.center.dy));
+        await tester.pumpAndSettle();
+        expect(find.text('Normal'), findsOneWidget);
+        expect(find.text('Add warm-up'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
