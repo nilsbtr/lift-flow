@@ -12,6 +12,7 @@ import '../../providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import 'setting_tile.dart';
 
 /// Settings rows for the bar weights and the plates of the plate calculator.
 class BarbellSettings extends ConsumerWidget {
@@ -22,30 +23,24 @@ class BarbellSettings extends ConsumerWidget {
     final s = ref.watch(settingsProvider);
     final unit = s.weightUnit;
     final plates = parsePlates(s.plates, unit);
-    final t = Theme.of(context).textTheme;
     return Column(
       children: [
         for (final (q, title, stored) in [
           (Equipment.barbell, 'Bar weight', s.barWeightKg),
           (Equipment.szBar, 'SZ bar weight', s.szBarWeightKg),
         ])
-          ListTile(
-            title: Text(title),
-            subtitle: stored == null ? const Text('Default') : null,
-            trailing: Text(
-              '${fmtWeight(settingsBarKg(q, s)!, unit)} ${unit.label}',
-              style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-            ),
+          SettingTile(
+            title: title,
+            subtitle: stored == null ? 'Default' : null,
+            value: '${fmtWeight(settingsBarKg(q, s)!, unit)} ${unit.label}',
             onTap: () => editBarWeight(context, ref, q),
           ),
-        ListTile(
-          title: const Text('Plates'),
-          subtitle: Text(
-            plates.isEmpty
-                ? 'None'
-                : '${plates.map((p) => fmtWeight(p, unit)).join(', ')} '
-                      '${unit.label}',
-          ),
+        SettingTile(
+          title: 'Plates',
+          subtitle: plates.isEmpty
+              ? 'None'
+              : '${plates.map((p) => fmtWeight(p, unit)).join(', ')} '
+                    '${unit.label}',
           onTap: () => showAppSheet<void>(context, (_) => const _PlatesSheet()),
         ),
       ],

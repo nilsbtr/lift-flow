@@ -18,6 +18,7 @@ import '../../widgets/common.dart';
 import 'backup_actions.dart';
 import 'balance_band_dialog.dart';
 import 'barbell_settings.dart';
+import 'setting_tile.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -230,18 +231,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               onChanged: (v) =>
                   _ctrl.update(AppSettingsCompanion(weightUnit: Value(v))),
             ),
-            ListTile(
-              title: const Text('Body weight'),
-              subtitle: const Text('Logged per day, charted in Progress'),
-              trailing: Text(
-                s.bodyweightKg == null
-                    ? 'Not set'
-                    : '${fmtWeight(s.bodyweightKg!, s.weightUnit)} ${s.weightUnit.label}',
-                style: t.bodyLarge?.copyWith(
-                  color: s.bodyweightKg == null ? muted : null,
-                  fontWeight: s.bodyweightKg == null ? null : FontWeight.w600,
-                ),
-              ),
+            SettingTile(
+              title: 'Body weight',
+              subtitle: 'Logged per day, charted in Progress',
+              value: s.bodyweightKg == null
+                  ? 'Not set'
+                  : '${fmtWeight(s.bodyweightKg!, s.weightUnit)} ${s.weightUnit.label}',
+              valueMuted: s.bodyweightKg == null,
               onTap: () => _editBodyweight(s),
             ),
             const SectionLabel('Rest timer'),
@@ -417,21 +413,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 ],
               ),
             ),
-            ListTile(
-              title: const Text('Reminder time'),
+            SettingTile(
+              title: 'Reminder time',
               subtitle: s.reminderDays == 0
-                  ? const Text('Pick a training day first')
-                  : const Text('Local time, repeats weekly'),
-              trailing: Text(
-                TimeOfDay(
-                  hour: s.reminderMinutes ~/ 60,
-                  minute: s.reminderMinutes % 60,
-                ).format(context),
-                style: t.bodyLarge?.copyWith(
-                  color: s.reminderDays == 0 ? muted : null,
-                  fontWeight: s.reminderDays == 0 ? null : FontWeight.w600,
-                ),
-              ),
+                  ? 'Pick a training day first'
+                  : 'Local time, repeats weekly',
+              value: TimeOfDay(
+                hour: s.reminderMinutes ~/ 60,
+                minute: s.reminderMinutes % 60,
+              ).format(context),
               enabled: s.reminderDays != 0,
               onTap: () => _editReminderTime(s),
             ),
@@ -462,19 +452,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   : null,
             ),
             const SectionLabel('Progress'),
-            ListTile(
-              title: const Text('Muscle balance band'),
-              subtitle: const Text('Weekly sets per muscle on target'),
-              trailing: Text(
-                '${s.balanceMin}–${s.balanceMax} sets',
-                style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-              ),
+            SettingTile(
+              title: 'Muscle balance band',
+              subtitle: 'Weekly sets per muscle on target',
+              value: '${s.balanceMin}–${s.balanceMax} sets',
               onTap: () => _editBalanceBand(s),
             ),
             const SectionLabel('Privacy'),
             SwitchListTile(
               title: const Text('App lock'),
-              subtitle: const Text('Unlock with your fingerprint or screen lock'),
+              subtitle: const Text(
+                'Unlock with your fingerprint or screen lock',
+              ),
               value: s.appLock,
               onChanged: _setAppLock,
             ),
@@ -521,8 +510,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 style: t.bodyLarge?.copyWith(color: muted),
               ),
             ),
-            ListTile(
-              title: const Text('Licenses'),
+            SettingTile(
+              title: 'Licenses',
               onTap: () => showLicensePage(
                 context: context,
                 applicationName: 'Lift Flow',
@@ -564,11 +553,14 @@ class _SegmentTile<T> extends StatelessWidget {
         horizontal: Space.lg,
         vertical: Space.sm,
       ),
-      child: Row(
+      // The segments drop below the title when both don't fit on one line.
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: Space.md,
+        runSpacing: Space.sm,
         children: [
-          Expanded(
-            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
-          ),
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
           SegmentedButton<T>(
             showSelectedIcon: false,
             style: const ButtonStyle(

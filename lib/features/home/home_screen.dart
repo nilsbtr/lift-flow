@@ -26,6 +26,13 @@ import '../history/workout_day_sheet.dart';
 import '../settings/backup_actions.dart';
 import '../workout/workout_actions.dart';
 
+/// “Last done today”, “… 3 days ago” or “… 28 Nov”: [relativeDay] inside a
+/// sentence, lowercase except for the month name.
+String lastDoneCaption(DateTime day, [DateTime? now]) {
+  final when = relativeDay(day, now);
+  return 'Last done ${when[0].toLowerCase()}${when.substring(1)}';
+}
+
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -44,32 +51,39 @@ class HomeScreen extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
       child: child,
     );
-    Widget tile(TemplateDetail d, {bool inFolder = false}) => TemplateCard(
-      detail: d,
-      inFolder: inFolder,
-      caption: lastDone[d.template.id] == null
-          ? null
-          : 'Last done ${relativeDay(lastDone[d.template.id]!).toLowerCase()}',
-      onTap: () async {
-        final action = await showAppSheet<String>(
-          context,
-          (_) => _TemplatePreviewSheet(detail: d),
-        );
-        if (!context.mounted) return;
-        if (action == 'start') {
-          await startWorkout(context, ref, templateId: d.template.id);
-        } else if (action == 'edit') {
-          await context.push('/gym/template/${d.template.id}');
-        }
-      },
-      trailing: IconButton(
-        tooltip: 'Start ${d.template.name}',
-        onPressed: () => startWorkout(context, ref, templateId: d.template.id),
-        style: IconButton.styleFrom(
-          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-          foregroundColor: Theme.of(context).colorScheme.primary,
+    // The card previews the template and the play button starts it.
+    Widget tile(TemplateDetail d, {bool inFolder = false}) => Semantics(
+      container: true,
+      onTapHint: 'Preview',
+      child: TemplateCard(
+        detail: d,
+        inFolder: inFolder,
+        caption: switch (lastDone[d.template.id]) {
+          final day? => lastDoneCaption(day),
+          null => null,
+        },
+        onTap: () async {
+          final action = await showAppSheet<String>(
+            context,
+            (_) => _TemplatePreviewSheet(detail: d),
+          );
+          if (!context.mounted) return;
+          if (action == 'start') {
+            await startWorkout(context, ref, templateId: d.template.id);
+          } else if (action == 'edit') {
+            await context.push('/gym/template/${d.template.id}');
+          }
+        },
+        trailing: IconButton(
+          tooltip: 'Start ${d.template.name}',
+          onPressed: () =>
+              startWorkout(context, ref, templateId: d.template.id),
+          style: IconButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+            foregroundColor: Theme.of(context).colorScheme.primary,
+          ),
+          icon: const AppIcon(AppIcons.playSolid, size: IconSizes.sm),
         ),
-        icon: const AppIcon(AppIcons.playSolid, size: IconSizes.sm),
       ),
     );
     final sections = groupTemplates(
