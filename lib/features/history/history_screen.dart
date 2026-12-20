@@ -134,10 +134,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     // Renamed since it was picked: the chip follows.
     final templateName = template == null
         ? null
-        : [
-                for (final d in ref.watch(templatesProvider).value ?? const [])
-                  if (d.template.id == template.id) d.template.name,
-              ].firstOrNull ??
+        : ref
+                  .watch(templatesProvider)
+                  .value
+                  ?.where((d) => d.template.id == template.id)
+                  .firstOrNull
+                  ?.template
+                  .name ??
               template.name;
     final exerciseName = exercise == null
         ? null
