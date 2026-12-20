@@ -2,40 +2,47 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../data/exercise_repository.dart';
 import '../../domain/equipment.dart';
 import '../../domain/exercise_search.dart';
 import '../../providers.dart';
-import '../../theme/app_icons.dart';
-import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/picker.dart';
 import 'exercise_editor_sheet.dart';
 
-/// Multi-select exercise picker. Returns the chosen exercises in tap order.
+/// Multi-select exercise picker. Returns the chosen exercises in tap order,
+/// or null when dismissed.
 Future<List<Exercise>?> showExercisePicker(
   BuildContext context, {
   Set<int> exclude = const {},
+  String title = 'Add exercises',
 }) => showAppSheet<List<Exercise>>(
   context,
-  (_) => ExercisePickerSheet(exclude: exclude),
+  (_) => ExercisePickerSheet(exclude: exclude, title: title),
 );
 
 /// Picks one exercise: a tap chooses it and closes the sheet.
 Future<Exercise?> pickExercise(
   BuildContext context, {
   Set<int> exclude = const {},
+  String title = 'Choose exercise',
 }) async => (await showAppSheet<List<Exercise>>(
   context,
-  (_) => ExercisePickerSheet(exclude: exclude, single: true),
+  (_) => ExercisePickerSheet(exclude: exclude, title: title, single: true),
 ))?.firstOrNull;
 
 class ExercisePickerSheet extends ConsumerStatefulWidget {
   const ExercisePickerSheet({
     super.key,
     this.exclude = const {},
+    this.title = 'Add exercises',
     this.single = false,
   });
+
+  /// Already in the workout or template: shown for a search, but not offered.
   final Set<int> exclude;
+  final String title;
 
   /// A tap picks the exercise instead of ticking it.
   final bool single;
@@ -47,14 +54,24 @@ class ExercisePickerSheet extends ConsumerStatefulWidget {
 
 class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
   final _query = TextEditingController();
+  final _focus = FocusNode();
+  final _scroll = ScrollController();
   final List<Exercise> _selected = [];
-  String _text = '';
   MuscleGroup? _group;
+  bool _focusDecided = false;
 
   @override
   void dispose() {
     _query.dispose();
+    _focus.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  void _search(String _) {
+    setState(() {});
+    // The best matches are at the top.
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   void _toggle(Exercise e) {
@@ -72,61 +89,83 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
   Future<void> _create() async {
     final created = await showExerciseEditor(
       context,
-      initialName: _text.trim(),
+      initialName: _query.text.trim(),
     );
     if (created == null || !mounted) return;
     if (widget.single) return Navigator.pop(context, [created]);
     setState(() {
       _selected.add(created);
       _query.clear();
-      _text = '';
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final all = ref.watch(exercisesProvider).value ?? const <Exercise>[];
-    final lift = LiftColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final q = _text.trim().toLowerCase();
+    final all = ref.watch(exercisesProvider).value;
+    final archived =
+        ref.watch(archivedExercisesProvider).value ?? const <Exercise>[];
+    final usage = ref.watch(exerciseUsageProvider).value;
+    final custom = ref.watch(customEquipmentProvider);
+    final q = _query.text.trim();
     final available = [
-      for (final e in all)
+      for (final e in all ?? const <Exercise>[])
         if (!widget.exclude.contains(e.id)) e,
     ];
     final groups = {for (final e in available) e.muscleGroup};
     // A filter whose exercises are all gone no longer applies.
     final group = groups.contains(_group) ? _group : null;
-    final custom = ref.watch(customEquipmentProvider);
     final ranked = rankExercises(
       available,
       query: q,
       group: group,
-      usage: ref.watch(exerciseUsageProvider).value ?? const {},
+      usage: usage ?? const {},
       custom: custom,
     );
-    final list = ranked.exercises;
-    final exact = all.any((e) => e.name.toLowerCase() == q);
-    final showCreate = q.isNotEmpty && !exact;
+    List<Exercise> found(List<Exercise> from) => q.isEmpty
+        ? const []
+        : rankExercises(from, query: q, custom: custom).exercises;
+    // Matches the search finds but doesn't offer, so it never comes up blank.
+    final hidden = group == null
+        ? 0
+        : found(available).length - ranked.exercises.length;
+    final added = found([
+      for (final e in all ?? const <Exercise>[])
+        if (widget.exclude.contains(e.id)) e,
+    ]);
+    final shelved = found(archived);
+    final name = ExerciseRepository.normalizeName(q).toLowerCase();
+    final taken = [
+      ...?all,
+      ...archived,
+    ].any((e) => e.name.toLowerCase() == name);
+    final canCreate = all != null && (q.isEmpty ? all.isEmpty : !taken);
 
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.85,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-            child: TextField(
-              controller: _query,
-              autofocus: all.isNotEmpty,
-              onChanged: (v) => setState(() => _text = v),
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                hintText: 'Search or create exercise',
-                prefixIcon: AppIcon(AppIcons.search),
-              ),
-            ),
-          ),
-          if (groups.length > 1)
-            SingleChildScrollView(
+    // The keyboard would cover the recent exercises, which are one tap away.
+    if (!_focusDecided && all != null && usage != null) {
+      _focusDecided = true;
+      if (available.isNotEmpty && ranked.recent == 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _focus.requestFocus();
+        });
+      }
+    }
+
+    final rows = rankedRows(ranked);
+    return SearchPickerSheet(
+      title: widget.title,
+      controller: _scroll,
+      search: SearchField(
+        controller: _query,
+        focusNode: _focus,
+        autofocus: false,
+        hintText: 'Search or create exercise',
+        textCapitalization: TextCapitalization.words,
+        onChanged: _search,
+      ),
+      slivers: [
+        if (groups.length > 1)
+          SliverToBoxAdapter(
+            child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(
                 Space.lg,
@@ -152,104 +191,120 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
                 ],
               ),
             ),
-          Expanded(
-            child: ListView.builder(
-              itemCount: list.length + (showCreate || all.isEmpty ? 1 : 0),
-              itemBuilder: (context, i) {
-                if (showCreate || all.isEmpty) {
-                  if (i == 0) {
-                    return ListTile(
-                      leading: AppIcon(AppIcons.plus, color: scheme.primary),
-                      title: Text(
-                        q.isEmpty
-                            ? 'Create exercise'
-                            : "Create “${_text.trim()}”",
-                        style: TextStyle(color: scheme.primary),
-                      ),
-                      onTap: _create,
-                    );
-                  }
-                  i--;
-                }
-                final e = list[i];
-                final header = ranked.recent == 0
-                    ? null
-                    : i == 0
-                    ? 'Recent'
-                    : i == ranked.recent
-                    ? 'All exercises'
-                    : null;
-                final selected = _selected.any((x) => x.id == e.id);
-                final tile = ListTile(
-                  key: ValueKey(e.id),
-                  title: Text(e.name),
-                  subtitle: Text(
-                    '${e.muscleGroup.label} · ${exerciseSubtitle(e, custom)}',
-                  ),
-                  trailing: widget.single
-                      ? null
-                      : AnimatedSwitcher(
-                          duration: Motion.of(context, Motion.fast),
-                          child: selected
-                              ? AppIcon(
-                                  AppIcons.checkSolid,
-                                  key: const ValueKey(true),
-                                  color: scheme.primary,
-                                )
-                              : AppIcon(
-                                  AppIcons.box,
-                                  key: const ValueKey(false),
-                                  color: lift.muted,
-                                ),
-                        ),
-                  onTap: () => _toggle(e),
-                );
-                if (header == null) return tile;
-                return Column(
-                  key: ValueKey(e.id),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [SectionLabel(header), tile],
-                );
-              },
+          ),
+        if (canCreate)
+          SliverToBoxAdapter(
+            child: PickerAction(
+              label: q.isEmpty ? 'Create exercise' : 'Create “$q”',
+              onTap: _create,
             ),
           ),
-          if (!widget.single)
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(Space.lg),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _selected.isEmpty
-                        ? null
-                        : () => Navigator.pop(context, List.of(_selected)),
-                    child: Text(
-                      _selected.isEmpty
-                          ? 'Select exercises'
-                          : 'Add ${_selected.length}',
-                    ),
-                  ),
-                ),
-              ),
+        SliverList.builder(
+          itemCount: rows.length,
+          itemBuilder: (context, i) => switch (rows[i]) {
+            final Exercise e => PickerTile(
+              key: ValueKey(e.id),
+              title: e.name,
+              subtitle: exerciseDetail(e, custom),
+              selected: _selected.any((x) => x.id == e.id),
+              multiple: !widget.single,
+              onTap: () => _toggle(e),
             ),
-        ],
-      ),
+            final label => SectionLabel(label as String),
+          },
+        ),
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (hidden > 0)
+                PickerNote(
+                  hidden == 1
+                      ? '1 more in another muscle group'
+                      : '$hidden more in other muscle groups',
+                  action: TextButton(
+                    onPressed: () => setState(() => _group = null),
+                    child: const Text('Show all'),
+                  ),
+                )
+              else if (q.isNotEmpty && ranked.exercises.isEmpty)
+                PickerNote(
+                  added.isEmpty && shelved.isEmpty
+                      ? 'No exercises match “$q”'
+                      : 'Nothing else matches “$q”',
+                ),
+              if (q.isEmpty &&
+                  all != null &&
+                  all.isNotEmpty &&
+                  available.isEmpty)
+                const PickerNote('All your exercises are already added.'),
+              if (added.isNotEmpty) ...[
+                const SectionLabel('Already added'),
+                for (final e in added)
+                  _Unavailable(e, detail: exerciseDetail(e, custom)),
+              ],
+              if (shelved.isNotEmpty) ...[
+                const SectionLabel('Archived'),
+                for (final e in shelved)
+                  _Unavailable(e, detail: 'Restore it in Gym to use it'),
+              ],
+            ],
+          ),
+        ),
+      ],
+      footer: widget.single
+          ? null
+          : PickerFooter(
+              label: _selected.isEmpty
+                  ? 'Select exercises'
+                  : 'Add ${_selected.length}',
+              onPressed: _selected.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, List.of(_selected)),
+            ),
     );
   }
 }
 
+/// A match that can't be picked here, and why.
+class _Unavailable extends StatelessWidget {
+  const _Unavailable(this.exercise, {required this.detail});
+  final Exercise exercise;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    key: ValueKey(exercise.id),
+    enabled: false,
+    title: Text(exercise.name),
+    subtitle: Text(detail),
+  );
+}
+
+/// The rows of a ranked list: its exercises, with a heading above the recent
+/// ones and above the rest when there are both.
+List<Object> rankedRows(RankedExercises ranked) => [
+  for (final (i, e) in ranked.exercises.indexed) ...[
+    if (ranked.recent > 0 && i == 0) 'Recent',
+    if (ranked.recent > 0 && i == ranked.recent) 'All exercises',
+    e,
+  ],
+];
+
+/// Muscle, equipment and type of an exercise in a picker, e.g.
+/// "Chest · Barbell".
+String exerciseDetail(Exercise e, [CustomEquipmentById custom = const {}]) =>
+    '${e.muscleGroup.label} · ${exerciseSubtitle(e, custom)}';
+
 /// Equipment and type for a list subtitle, e.g. "Barbell", "Bodyweight" or
 /// "Kettlebell · Distance + weight".
-String exerciseSubtitle(
-  Exercise e, [
-  CustomEquipmentById custom = const {},
-]) => [
-  if (e.equipment != Equipment.none) equipmentLabel(e, custom),
-  if (e.equipment == Equipment.none ||
-      e.trackingType != TrackingType.weights)
-    exerciseTypeLabel(e),
-].join(' · ');
+String exerciseSubtitle(Exercise e, [CustomEquipmentById custom = const {}]) =>
+    [
+      if (e.equipment != Equipment.none) equipmentLabel(e, custom),
+      if (e.equipment == Equipment.none ||
+          e.trackingType != TrackingType.weights)
+        exerciseTypeLabel(e),
+    ].join(' · ');
 
 String exerciseTypeLabel(Exercise e) => switch ((e.trackingType, e.loadMode)) {
   (TrackingType.weights, _) => 'Weights',

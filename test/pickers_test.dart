@@ -1,0 +1,265 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lift_flow/data/database.dart';
+import 'package:lift_flow/domain/exercise_search.dart';
+import 'package:lift_flow/features/gym/exercise_picker_sheet.dart';
+import 'package:lift_flow/features/gym/muscle_picker_sheet.dart';
+import 'package:lift_flow/providers.dart';
+import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/widgets/picker.dart';
+import 'package:material_ui/material_ui.dart';
+
+Exercise ex(int id, String name, [MuscleGroup group = MuscleGroup.chest]) =>
+    Exercise(
+      id: id,
+      name: name,
+      muscleGroup: group,
+      trackingType: TrackingType.weights,
+      loadMode: LoadMode.none,
+      isArchived: false,
+      createdAt: DateTime(2025),
+      equipment: Equipment.none,
+      perSide: false,
+      perDumbbell: false,
+      secondaryMuscles: const [],
+      takesPlates: false,
+      plateEntry: PlateEntry.total,
+    );
+
+final library = [
+  ex(1, 'Plank', MuscleGroup.core),
+  ex(2, 'Bench press'),
+  ex(3, 'Romanian deadlift', MuscleGroup.hamstrings),
+  ex(4, 'Barbell row', MuscleGroup.back),
+];
+
+/// Tall enough for every muscle without scrolling.
+const tall = Size(400, 2000);
+
+void main() {
+  /// Opens a picker from a button; [result] gets what it returns.
+  Future<void> pump(
+    WidgetTester tester,
+    Future<Object?> Function(BuildContext) open, {
+    Map<int, ExerciseUsage> usage = const {},
+    void Function(Object?)? result,
+    Size size = const Size(400, 800),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          exercisesProvider.overrideWith((ref) => Stream.value(library)),
+          archivedExercisesProvider.overrideWith(
+            (ref) => Stream.value([
+              ex(5, 'Old plank', MuscleGroup.core).copyWith(isArchived: true),
+            ]),
+          ),
+          exerciseUsageProvider.overrideWith((ref) => Stream.value(usage)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () async {
+                    final r = await open(context);
+                    result?.call(r);
+                  },
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> search(WidgetTester tester, String text) async {
+    await tester.enterText(find.byType(TextField), text);
+    await tester.pumpAndSettle();
+  }
+
+  Finder tile(String name) => find.widgetWithText(ListTile, name);
+
+  testWidgets('an exercise already added is shown, not offered', (
+    tester,
+  ) async {
+    await pump(tester, (c) => showExercisePicker(c, exclude: {1}));
+    expect(find.text('Add exercises'), findsOneWidget);
+    expect(find.text('Plank'), findsNothing);
+
+    await search(tester, 'plank');
+    expect(find.text('ALREADY ADDED'), findsOneWidget);
+    expect(tester.widget<ListTile>(tile('Plank')).enabled, isFalse);
+    // An archived one can't be added either, nor created again.
+    expect(find.text('ARCHIVED'), findsOneWidget);
+    expect(find.text('Restore it in Gym to use it'), findsOneWidget);
+    expect(find.textContaining('Create'), findsNothing);
+    expect(find.text('Nothing else matches “plank”'), findsOneWidget);
+
+    await search(tester, 'zzz');
+    expect(find.text('No exercises match “zzz”'), findsOneWidget);
+    expect(find.text('Create “zzz”'), findsOneWidget);
+  });
+
+  testWidgets('a muscle filter says what the search finds elsewhere', (
+    tester,
+  ) async {
+    await pump(tester, (c) => showExercisePicker(c));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Chest'));
+    await tester.pumpAndSettle();
+    expect(find.text('Barbell row'), findsNothing);
+
+    // Abbreviations rank as they do in Gym.
+    await search(tester, 'rdl');
+    expect(find.text('Romanian deadlift'), findsNothing);
+    expect(find.text('1 more in another muscle group'), findsOneWidget);
+    await tester.tap(find.text('Show all'));
+    await tester.pumpAndSettle();
+    expect(find.text('Romanian deadlift'), findsOneWidget);
+    expect(find.text('1 more in another muscle group'), findsNothing);
+  });
+
+  testWidgets('a multiple choice waits for Add and keeps the tap order', (
+    tester,
+  ) async {
+    Object? picked = 'open';
+    await pump(tester, (c) => showExercisePicker(c), result: (r) => picked = r);
+    final addButton = find.widgetWithText(FilledButton, 'Select exercises');
+    expect(tester.widget<FilledButton>(addButton).onPressed, isNull);
+
+    await tester.tap(find.text('Barbell row'));
+    await tester.tap(find.text('Bench press'));
+    await tester.pumpAndSettle();
+    // Ticked rows say so to a screen reader, unticked ones too.
+    expect(
+      tester.getSemantics(tile('Barbell row')),
+      isSemantics(isChecked: true, isSelected: true),
+    );
+    expect(tester.getSemantics(tile('Plank')), isSemantics(isChecked: false));
+    await tester.tap(find.text('Add 2'));
+    await tester.pumpAndSettle();
+    expect(
+      [for (final e in picked! as List<Exercise>) e.name],
+      ['Barbell row', 'Bench press'],
+    );
+
+    // Dismissed, it adds nothing.
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plank'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(picked, isNull);
+  });
+
+  testWidgets('recent exercises keep the keyboard down', (tester) async {
+    await pump(
+      tester,
+      (c) => pickExercise(c, title: 'Replace Plank', exclude: {1}),
+      usage: {4: ExerciseUsage(3, DateTime.now())},
+    );
+    expect(find.text('Replace Plank'), findsOneWidget);
+    expect(find.text('RECENT'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    // A single choice has no boxes and no footer.
+    expect(find.byType(PickerFooter), findsNothing);
+    expect(tester.widget<ListTile>(tile('Barbell row')).trailing, isNull);
+  });
+
+  testWidgets('without recent exercises the search is ready to type', (
+    tester,
+  ) async {
+    await pump(tester, (c) => showExercisePicker(c));
+    expect(find.text('RECENT'), findsNothing);
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
+  testWidgets('the search keeps its height and fits a small landscape', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      (c) => showExercisePicker(c),
+      size: const Size(800, 360),
+    );
+    final sheet = find.byType(SearchPickerSheet);
+    final height = tester.getSize(sheet).height;
+    await search(tester, 'zzz');
+    expect(tester.getSize(sheet).height, height);
+    expect(tester.takeException(), isNull);
+
+    // The keyboard takes half the window: the list keeps the room left.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 180);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.widgetWithText(TextField, 'zzz'), findsOneWidget);
+    expect(find.byType(PickerHeader), findsNothing);
+    expect(find.byType(PickerFooter), findsNothing);
+    expect(tester.testTextInput.isVisible, isTrue, reason: 'still focused');
+  });
+
+  testWidgets('other muscles apply on Done, and a dismissal keeps them', (
+    tester,
+  ) async {
+    Object? picked = 'open';
+    await pump(
+      tester,
+      (c) => pickOtherMuscles(
+        c,
+        main: MuscleGroup.quads,
+        selected: {MuscleGroup.glutes},
+      ),
+      result: (r) => picked = r,
+      size: tall,
+    );
+    expect(find.text('Also works'), findsOneWidget);
+    expect(tile('Quads'), findsNothing);
+    expect(tester.widget<ListTile>(tile('Glutes')).selected, isTrue);
+    await tester.tap(tile('Calves'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListTile>(tile('Calves')).selected, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(picked, isNull);
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListTile>(tile('Calves')).selected, isFalse);
+    await tester.tap(tile('Calves'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(picked, {MuscleGroup.glutes, MuscleGroup.calves});
+  });
+
+  testWidgets('the main muscle marks the current one and applies at once', (
+    tester,
+  ) async {
+    Object? picked;
+    await pump(
+      tester,
+      (c) => pickMainMuscle(c, selected: MuscleGroup.chest),
+      result: (r) => picked = r,
+      size: tall,
+    );
+    expect(find.text('Main muscle'), findsOneWidget);
+    expect(tester.widget<ListTile>(tile('Chest')).selected, isTrue);
+    expect(tester.widget<ListTile>(tile('Back')).selected, isFalse);
+    expect(find.byType(PickerFooter), findsNothing);
+    await tester.tap(tile('Back'));
+    await tester.pumpAndSettle();
+    expect(picked, MuscleGroup.back);
+  });
+}

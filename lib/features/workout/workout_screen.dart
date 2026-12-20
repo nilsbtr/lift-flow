@@ -636,6 +636,7 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
     final draft = ref.read(workoutEditorProvider(widget.workoutId)).value;
     final picked = await pickExercise(
       context,
+      title: 'Replace ${ex.exercise.name}',
       exclude: {
         for (final e in draft?.exercises ?? const <DraftExercise>[])
           e.exercise.id,

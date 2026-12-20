@@ -2,10 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/enums.dart';
 import '../../domain/muscles.dart';
-import '../../theme/app_icons.dart';
-import '../../theme/app_theme.dart';
-import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/picker.dart';
 
 /// Picks the main muscle: a tap chooses it and closes the sheet. Legacy groups
 /// are offered only when they are in [current].
@@ -15,129 +13,84 @@ Future<MuscleGroup?> pickMainMuscle(
   Iterable<MuscleGroup> current = const [],
 }) => showAppSheet<MuscleGroup>(
   context,
-  (ctx) => _MuscleSheet(
+  (ctx) => PickerSheet(
     title: 'Main muscle',
     message: 'The muscle that does most of the work.',
-    groups: MuscleGroup.selectableWith(current),
-    selected: {?selected},
-    onTap: (g) => Navigator.pop(ctx, g),
+    children: _regions(
+      MuscleGroup.selectableWith(current),
+      (g) => PickerTile(
+        key: ValueKey(g),
+        title: g.label,
+        subtitle: muscleHint(g),
+        selected: g == selected,
+        onTap: () => Navigator.pop(ctx, g),
+      ),
+    ),
   ),
 );
 
-/// Ticks the muscles that help besides [main]. [onChanged] gets every change.
-Future<void> pickOtherMuscles(
+/// Ticks the muscles that help besides [main]. Returns the new set on Done,
+/// or null when dismissed.
+Future<Set<MuscleGroup>?> pickOtherMuscles(
   BuildContext context, {
   required MuscleGroup? main,
   required Set<MuscleGroup> selected,
-  required ValueChanged<Set<MuscleGroup>> onChanged,
-}) {
-  var now = selected;
-  return showAppSheet<void>(
-    context,
-    (_) => StatefulBuilder(
-      builder: (_, setLocal) => _MuscleSheet(
-        title: 'Also works',
-        message: 'Muscles that help. Each counts as half a set in your stats.',
-        groups: [
-          for (final g in MuscleGroup.selectableWith(selected))
-            if (g != main &&
-                g != MuscleGroup.fullBody &&
-                g != MuscleGroup.other)
-              g,
-        ],
-        selected: now,
+}) => showAppSheet<Set<MuscleGroup>>(
+  context,
+  (_) => _OtherMusclesSheet(main: main, initial: selected),
+);
+
+class _OtherMusclesSheet extends StatefulWidget {
+  const _OtherMusclesSheet({required this.main, required this.initial});
+  final MuscleGroup? main;
+  final Set<MuscleGroup> initial;
+
+  @override
+  State<_OtherMusclesSheet> createState() => _OtherMusclesSheetState();
+}
+
+class _OtherMusclesSheetState extends State<_OtherMusclesSheet> {
+  late var _now = widget.initial;
+
+  @override
+  Widget build(BuildContext context) => PickerSheet(
+    title: 'Also works',
+    message: 'Muscles that help. Each counts as half a set in your stats.',
+    footer: PickerFooter(
+      label: 'Done',
+      onPressed: () => Navigator.pop(context, _now),
+    ),
+    children: _regions(
+      [
+        for (final g in MuscleGroup.selectableWith(widget.initial))
+          if (g != widget.main &&
+              g != MuscleGroup.fullBody &&
+              g != MuscleGroup.other)
+            g,
+      ],
+      (g) => PickerTile(
+        key: ValueKey(g),
+        title: g.label,
+        subtitle: muscleHint(g),
+        selected: _now.contains(g),
         multiple: true,
-        onTap: (g) {
-          setLocal(() {
-            now = now.contains(g) ? now.difference({g}) : {...now, g};
-          });
-          onChanged(now);
-        },
+        onTap: () => setState(
+          () => _now = _now.contains(g) ? _now.difference({g}) : {..._now, g},
+        ),
       ),
     ),
   );
 }
 
-class _MuscleSheet extends StatelessWidget {
-  const _MuscleSheet({
-    required this.title,
-    required this.message,
-    required this.groups,
-    required this.selected,
-    required this.onTap,
-    this.multiple = false,
-  });
-  final String title;
-  final String message;
-  final List<MuscleGroup> groups;
-  final Set<MuscleGroup> selected;
-  final ValueChanged<MuscleGroup> onTap;
-  final bool multiple;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final lift = LiftColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: Space.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: t.headlineSmall),
-                      const SizedBox(height: Space.xs),
-                      Text(
-                        message,
-                        style: t.bodyMedium?.copyWith(color: lift.muted),
-                      ),
-                    ],
-                  ),
-                ),
-                for (final (region, all) in muscleRegions)
-                  if (all.any(groups.contains)) ...[
-                    SectionLabel(region),
-                    for (final g in all)
-                      if (groups.contains(g))
-                        ListTile(
-                          key: ValueKey(g),
-                          title: Text(g.label),
-                          subtitle: Text(muscleHint(g)),
-                          selected: selected.contains(g),
-                          selectedColor: scheme.primary,
-                          trailing: selected.contains(g)
-                              ? AppIcon(
-                                  AppIcons.checkSolid,
-                                  color: scheme.primary,
-                                )
-                              : multiple
-                              ? AppIcon(AppIcons.box, color: lift.muted)
-                              : null,
-                          onTap: () => onTap(g),
-                        ),
-                  ],
-              ],
-            ),
-          ),
-        ),
-        if (multiple)
-          Padding(
-            padding: const EdgeInsets.all(Space.lg),
-            child: FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Done'),
-            ),
-          ),
-      ],
-    );
-  }
-}
+/// [groups] under the headings of their body regions.
+List<Widget> _regions(
+  List<MuscleGroup> groups,
+  Widget Function(MuscleGroup) tile,
+) => [
+  for (final (region, all) in muscleRegions)
+    if (all.any(groups.contains)) ...[
+      SectionLabel(region),
+      for (final g in all)
+        if (groups.contains(g)) tile(g),
+    ],
+];

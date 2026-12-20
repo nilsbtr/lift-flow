@@ -4,12 +4,16 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/exercise_search.dart';
 import '../../domain/history.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/picker.dart';
+import '../gym/exercise_picker_sheet.dart';
+import '../gym/template_folders.dart';
 import '../workout/workout_actions.dart';
 import 'month_calendar.dart';
 import 'workout_day_sheet.dart';
@@ -28,11 +32,26 @@ class _HistoryView {
   String query = '';
   bool searching = false;
   bool calendar = false;
-  WorkoutTemplate? template;
-  Exercise? exercise;
 }
 
 final _historyViewProvider = Provider((ref) => _HistoryView());
+
+class _Filter<T> extends Notifier<T?> {
+  @override
+  T? build() => null;
+
+  void set(T? value) => state = value;
+}
+
+/// The filters are providers, so a pick lands even if the screen that opened
+/// the sheet was rebuilt by a resize in the meantime.
+final _templateFilterProvider =
+    NotifierProvider<_Filter<WorkoutTemplate>, WorkoutTemplate?>(
+      _Filter<WorkoutTemplate>.new,
+    );
+final _exerciseFilterProvider = NotifierProvider<_Filter<Exercise>, Exercise?>(
+  _Filter<Exercise>.new,
+);
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key, this.selectedId});
@@ -54,10 +73,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   set _searching(bool v) => _view.searching = v;
   bool get _calendar => _view.calendar;
   set _calendar(bool v) => _view.calendar = v;
-  WorkoutTemplate? get _template => _view.template;
-  set _template(WorkoutTemplate? v) => _view.template = v;
-  Exercise? get _exercise => _view.exercise;
-  set _exercise(Exercise? v) => _view.exercise = v;
 
   @override
   void dispose() {
@@ -65,44 +80,36 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     super.dispose();
   }
 
-  void _clearFilters() => setState(() {
-    _query.clear();
-    _template = null;
-    _exercise = null;
-  });
+  void _clearFilters() {
+    setState(_query.clear);
+    ref.read(_templateFilterProvider.notifier).set(null);
+    ref.read(_exerciseFilterProvider.notifier).set(null);
+  }
 
   Future<void> _pickTemplate() async {
+    final filter = ref.read(_templateFilterProvider.notifier);
+    final current = ref.read(_templateFilterProvider)?.id;
     final all = ref.read(templatesProvider).value ?? const [];
-    final picked = await showAppSheet<WorkoutTemplate>(
+    final picked = await pickOption(
       context,
-      (_) => _PickSheet<WorkoutTemplate>(
-        title: 'Template',
-        items: [for (final d in all) d.template],
-        label: (t) => t.name,
-      ),
+      title: 'Template',
+      values: all,
+      label: (d) => d.template.name,
+      subtitle: (d) => d.items.isEmpty ? null : templateSummary(d.items),
+      selected: (d) => d.template.id == current,
+      empty: 'No templates yet.',
     );
-    if (picked != null) setState(() => _template = picked);
+    if (picked != null) filter.set(picked.template);
   }
 
   Future<void> _pickExercise() async {
-    // Straight from the repository: nothing may be listening to the providers
-    // yet, and an unlistened autoDispose one is gone before it loads.
-    final repo = ref.read(exerciseRepoProvider);
-    final (active, archived) = await (
-      repo.watchActive().first,
-      repo.watchArchived().first,
-    ).wait;
-    if (!mounted) return;
+    final filter = ref.read(_exerciseFilterProvider.notifier);
+    final current = ref.read(_exerciseFilterProvider)?.id;
     final picked = await showAppSheet<Exercise>(
       context,
-      (_) => _PickSheet<Exercise>(
-        title: 'Exercise',
-        items: [...active, ...archived],
-        label: (e) => e.name,
-        searchable: true,
-      ),
+      (_) => _ExerciseFilterSheet(selectedId: current),
     );
-    if (picked != null) setState(() => _exercise = picked);
+    if (picked != null) filter.set(picked);
   }
 
   @override
@@ -111,17 +118,30 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final firstDay = ref.watch(
       settingsProvider.select((s) => s.firstDayOfWeek),
     );
-    final exerciseIds = _exercise == null
+    final template = ref.watch(_templateFilterProvider);
+    final exercise = ref.watch(_exerciseFilterProvider);
+    final exerciseIds = exercise == null
         ? null
-        : ref.watch(_exerciseWorkoutsProvider(_exercise!.id)).value;
-    final list = all == null || (_exercise != null && exerciseIds == null)
+        : ref.watch(_exerciseWorkoutsProvider(exercise.id)).value;
+    final list = all == null || (exercise != null && exerciseIds == null)
         ? null
         : filterHistory(
             all,
             query: _query.text,
-            templateId: _template?.id,
+            templateId: template?.id,
             exerciseWorkoutIds: exerciseIds,
           );
+    // Renamed since it was picked: the chip follows.
+    final templateName = template == null
+        ? null
+        : [
+                for (final d in ref.watch(templatesProvider).value ?? const [])
+                  if (d.template.id == template.id) d.template.name,
+              ].firstOrNull ??
+              template.name;
+    final exerciseName = exercise == null
+        ? null
+        : (ref.watch(exerciseProvider(exercise.id)).value ?? exercise).name;
 
     Widget body;
     if (list == null) {
@@ -234,15 +254,17 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 children: [
                   _FilterChip(
                     label: 'Template',
-                    value: _template?.name,
+                    value: templateName,
                     onTap: _pickTemplate,
-                    onClear: () => setState(() => _template = null),
+                    onClear: () =>
+                        ref.read(_templateFilterProvider.notifier).set(null),
                   ),
                   _FilterChip(
                     label: 'Exercise',
-                    value: _exercise?.name,
+                    value: exerciseName,
                     onTap: _pickExercise,
-                    onClear: () => setState(() => _exercise = null),
+                    onClear: () =>
+                        ref.read(_exerciseFilterProvider.notifier).set(null),
                   ),
                 ],
               ),
@@ -278,75 +300,80 @@ class _FilterChip extends StatelessWidget {
         );
 }
 
-/// Pick one item from a list, optionally searchable. Pops the chosen item.
-class _PickSheet<T> extends StatefulWidget {
-  const _PickSheet({
-    required this.title,
-    required this.items,
-    required this.label,
-    this.searchable = false,
-  });
-  final String title;
-  final List<T> items;
-  final String Function(T) label;
-  final bool searchable;
+/// Picks the exercise to filter by, archived ones included. A tap chooses it
+/// and closes the sheet. Ranked and searched like the exercise picker.
+class _ExerciseFilterSheet extends ConsumerStatefulWidget {
+  const _ExerciseFilterSheet({required this.selectedId});
+  final int? selectedId;
 
   @override
-  State<_PickSheet<T>> createState() => _PickSheetState<T>();
+  ConsumerState<_ExerciseFilterSheet> createState() =>
+      _ExerciseFilterSheetState();
 }
 
-class _PickSheetState<T> extends State<_PickSheet<T>> {
-  String _text = '';
+class _ExerciseFilterSheetState extends ConsumerState<_ExerciseFilterSheet> {
+  final _query = TextEditingController();
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final shown = [
-      for (final i in widget.items)
-        if (widget.label(i).toLowerCase().contains(_text.toLowerCase())) i,
-    ];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-          child: Text(widget.title, style: t.titleLarge),
-        ),
-        if (widget.searchable)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-            child: TextField(
-              onChanged: (v) => setState(() => _text = v),
-              decoration: const InputDecoration(
-                hintText: 'Search',
-                prefixIcon: AppIcon(AppIcons.search),
-              ),
+    final active = ref.watch(exercisesProvider).value;
+    final archived = ref.watch(archivedExercisesProvider).value;
+    final usage = ref.watch(exerciseUsageProvider).value;
+    final custom = ref.watch(customEquipmentProvider);
+    final q = _query.text.trim();
+    // Showing the list before its order is known would make it jump.
+    final all = active == null || archived == null || usage == null
+        ? null
+        : [...active, ...archived];
+    final rows = all == null
+        ? const <Object>[]
+        : rankedRows(
+            rankExercises(all, query: q, usage: usage ?? {}, custom: custom),
+          );
+    return SearchPickerSheet(
+      title: 'Exercise',
+      controller: _scroll,
+      search: SearchField(
+        controller: _query,
+        // The list is right there; the keyboard would cover it.
+        autofocus: false,
+        hintText: 'Search exercises',
+        onChanged: (_) {
+          setState(() {});
+          if (_scroll.hasClients) _scroll.jumpTo(0);
+        },
+      ),
+      slivers: [
+        if (all != null && all.isEmpty)
+          const SliverToBoxAdapter(
+            child: PickerNote('Nothing to choose from yet.'),
+          )
+        else if (all != null && rows.isEmpty)
+          SliverToBoxAdapter(child: PickerNote('No exercises match “$q”')),
+        SliverList.builder(
+          itemCount: rows.length,
+          itemBuilder: (context, i) => switch (rows[i]) {
+            final Exercise e => PickerTile(
+              key: ValueKey(e.id),
+              title: e.name,
+              subtitle: [
+                exerciseDetail(e, custom),
+                if (e.isArchived) 'Archived',
+              ].join(' · '),
+              selected: e.id == widget.selectedId,
+              onTap: () => Navigator.pop(context, e),
             ),
-          ),
-        if (widget.items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(Space.lg),
-            child: Text(
-              'Nothing to choose from yet.',
-              style: t.bodyMedium?.copyWith(
-                color: LiftColors.of(context).muted,
-              ),
-            ),
-          ),
-        Flexible(
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              for (final i in shown)
-                ListTile(
-                  title: Text(widget.label(i)),
-                  onTap: () => Navigator.pop(context, i),
-                ),
-            ],
-          ),
+            final label => SectionLabel(label as String),
+          },
         ),
-        const SizedBox(height: Space.sm),
       ],
     );
   }
