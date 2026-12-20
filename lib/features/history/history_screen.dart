@@ -198,7 +198,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             IconButton(
               tooltip: _searching ? 'Close search' : 'Search',
               onPressed: () => setState(() {
-                if (_searching) _clearFilters();
+                // The filters have their own chips and stay.
+                if (_searching) _query.clear();
                 _searching = !_searching;
               }),
               icon: AppIcon(_searching ? AppIcons.close : AppIcons.search),
@@ -219,44 +220,29 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       body: Column(
         children: [
           if (_searching && hasHistory)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                0,
-                Space.lg,
-                Space.sm,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            SearchField(
+              controller: _query,
+              hintText: 'Search by name',
+              onChanged: (_) => setState(() {}),
+            ),
+          if (hasHistory)
+            Container(
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+              child: Wrap(
+                spacing: Space.sm,
                 children: [
-                  TextField(
-                    controller: _query,
-                    autofocus: true,
-                    textInputAction: TextInputAction.search,
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      hintText: 'Search by name',
-                      prefixIcon: AppIcon(AppIcons.search),
-                    ),
+                  _FilterChip(
+                    label: 'Template',
+                    value: _template?.name,
+                    onTap: _pickTemplate,
+                    onClear: () => setState(() => _template = null),
                   ),
-                  const SizedBox(height: Space.sm),
-                  Wrap(
-                    spacing: Space.sm,
-                    runSpacing: Space.sm,
-                    children: [
-                      _FilterChip(
-                        label: 'Template',
-                        value: _template?.name,
-                        onTap: _pickTemplate,
-                        onClear: () => setState(() => _template = null),
-                      ),
-                      _FilterChip(
-                        label: 'Exercise',
-                        value: _exercise?.name,
-                        onTap: _pickExercise,
-                        onClear: () => setState(() => _exercise = null),
-                      ),
-                    ],
+                  _FilterChip(
+                    label: 'Exercise',
+                    value: _exercise?.name,
+                    onTap: _pickExercise,
+                    onClear: () => setState(() => _exercise = null),
                   ),
                 ],
               ),

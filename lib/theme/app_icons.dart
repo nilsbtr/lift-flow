@@ -14,8 +14,8 @@ class AppIconData {
 
 /// Streamline Flex free icons (CC BY 4.0, streamlinehq.com): line by default,
 /// solid for active states. plus, minus, close, chevron_right, arrow_left,
-/// more, drag, play_solid, dumbbell(_solid) and trash are custom, drawn to
-/// match, since the free set lacks them.
+/// more, drag, play_solid, sort, dumbbell(_solid) and trash are custom, drawn
+/// to match, since the free set lacks them.
 abstract final class AppIcons {
   static const plus = AppIconData('plus');
   static const minus = AppIconData('minus');
@@ -41,6 +41,8 @@ abstract final class AppIcons {
   static const progress = AppIconData('progress');
   static const progressSolid = AppIconData('progress_solid');
   static const search = AppIconData('search');
+  static const layers = AppIconData('layers');
+  static const sort = AppIconData('sort');
   static const calendar = AppIconData('calendar');
   static const list = AppIconData('list');
   static const trophySolid = AppIconData('trophy_solid');

@@ -124,6 +124,59 @@ double? matchScore(
   return score;
 }
 
+typedef ExerciseSection = ({String? title, List<Exercise> exercises});
+
+/// Splits [all] into titled sections, each in the order of [sort]. Without a
+/// grouping there is one section without a title. Exercises that were never
+/// logged come last, A–Z, when sorting by use.
+List<ExerciseSection> exerciseSections(
+  List<Exercise> all, {
+  ExerciseGrouping grouping = ExerciseGrouping.muscle,
+  ExerciseSort sort = ExerciseSort.name,
+  Map<int, ExerciseUsage> usage = const {},
+  CustomEquipmentById custom = const {},
+}) {
+  int used(Exercise e) => switch ((sort, usage[e.id])) {
+    (ExerciseSort.name, _) || (_, null) => 0,
+    (ExerciseSort.recent, final u?) => u.lastUsed.millisecondsSinceEpoch,
+    (ExerciseSort.frequent, final u?) => u.count,
+  };
+  final sorted = [...all]
+    ..sort((a, b) {
+      final u = used(b).compareTo(used(a));
+      return u != 0 ? u : _byName(a, b);
+    });
+  if (grouping == ExerciseGrouping.none) {
+    return [if (sorted.isNotEmpty) (title: null, exercises: sorted)];
+  }
+
+  // Own equipment goes between the built-in kinds and what has none.
+  (int, String) key(Exercise e) => switch (grouping) {
+    ExerciseGrouping.muscle => (e.muscleGroup.index, e.muscleGroup.label),
+    ExerciseGrouping.type => (e.trackingType.index, e.trackingType.label),
+    _ when e.equipment == Equipment.none => (1002, 'No equipment'),
+    _ when custom.containsKey(e.customEquipmentId) => (
+      1000,
+      equipmentLabel(e, custom),
+    ),
+    _ when e.equipment == Equipment.other => (1001, e.equipment.label),
+    _ => (e.equipment.index, e.equipment.label),
+  };
+  final groups = <(int, String), List<Exercise>>{};
+  for (final e in sorted) {
+    (groups[key(e)] ??= []).add(e);
+  }
+  final keys = groups.keys.toList()
+    ..sort((a, b) {
+      final c = a.$1.compareTo(b.$1);
+      return c != 0 ? c : a.$2.toLowerCase().compareTo(b.$2.toLowerCase());
+    });
+  return [for (final k in keys) (title: k.$2, exercises: groups[k]!)];
+}
+
+int _byName(Exercise a, Exercise b) =>
+    a.name.toLowerCase().compareTo(b.name.toLowerCase());
+
 /// Orders [all] for the picker. [group] limits the list to one primary muscle
 /// group. With a [query], matches come best first, then by [usage]. Without
 /// one, the most used and most recent exercises lead, followed by A–Z.
@@ -138,8 +191,6 @@ RankedExercises rankExercises(
 }) {
   final t = now ?? DateTime.now();
   double used(Exercise e) => usage[e.id]?.score(t) ?? 0;
-  int byName(Exercise a, Exercise b) =>
-      a.name.toLowerCase().compareTo(b.name.toLowerCase());
   final pool = [
     for (final e in all)
       if (group == null || e.muscleGroup == group) e,
@@ -154,7 +205,7 @@ RankedExercises rankExercises(
       final c = b.$2.compareTo(a.$2);
       if (c != 0) return c;
       final u = used(b.$1).compareTo(used(a.$1));
-      return u != 0 ? u : byName(a.$1, b.$1);
+      return u != 0 ? u : _byName(a.$1, b.$1);
     });
     return (exercises: [for (final s in scored) s.$1], recent: 0);
   }
@@ -165,12 +216,12 @@ RankedExercises rankExercises(
           if (usage.containsKey(e.id)) e,
       ]..sort((a, b) {
         final u = used(b).compareTo(used(a));
-        return u != 0 ? u : byName(a, b);
+        return u != 0 ? u : _byName(a, b);
       });
   final lead = top.take(kRecentExercises).toList();
   final rest = [
     for (final e in pool)
       if (!lead.contains(e)) e,
-  ]..sort(byName);
+  ]..sort(_byName);
   return (exercises: [...lead, ...rest], recent: lead.length);
 }

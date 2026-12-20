@@ -135,6 +135,27 @@ enum SetType {
 
 /// How set effort is entered and shown. It is stored as RPE either way;
 /// RIR is 10 − RPE.
+/// How the exercise list in Gym is split into sections.
+enum ExerciseGrouping {
+  muscle('Muscle group'),
+  equipment('Equipment'),
+  type('Type'),
+  none('None');
+
+  const ExerciseGrouping(this.label);
+  final String label;
+}
+
+/// The order within a section of the exercise list in Gym.
+enum ExerciseSort {
+  name('Name'),
+  recent('Last logged'),
+  frequent('Most logged');
+
+  const ExerciseSort(this.label);
+  final String label;
+}
+
 enum EffortMode {
   off('Off'),
   rpe('RPE'),

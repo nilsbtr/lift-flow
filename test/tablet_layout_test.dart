@@ -190,13 +190,100 @@ void main() {
     await pumpApp(tester, phone);
     // Straight to History: nothing else has loaded the exercise lists yet.
     await tap(tester, tab('History'));
-    await tap(tester, find.byTooltip('Search'));
     await tap(tester, find.text('Exercise'));
     // The entries behind the sheet name their exercises too.
     expect(find.widgetWithText(ListTile, 'Bench press'), findsOneWidget);
     await tap(tester, find.widgetWithText(ListTile, 'Squat'));
     expect(find.text('Leg day'), findsOneWidget);
     expect(find.text('Push day'), findsNothing);
+
+    // The filter doesn’t belong to the search and outlasts it.
+    await tap(tester, find.byTooltip('Search'));
+    await tester.enterText(find.byType(TextField), 'push');
+    await settle(tester);
+    expect(find.text('No matching workouts'), findsOneWidget);
+    await tap(tester, find.byTooltip('Close search'));
+    expect(find.text('Leg day'), findsOneWidget);
+    expect(find.text('Push day'), findsNothing);
+    await tap(tester, find.byTooltip('Clear Exercise'));
+    expect(find.text('Push day'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('the exercise list searches, groups and sorts', (tester) async {
+    // Before the app listens: a write here would wait for its streams.
+    await tester.runAsync(() async {
+      final repo = ExerciseRepository(db);
+      for (final name in ['Back squat', 'Old squat']) {
+        final e = await repo.create(
+          name: name,
+          muscleGroup: MuscleGroup.quads,
+          trackingType: TrackingType.weights,
+          equipment: Equipment.barbell,
+        );
+        await repo.setArchived(e.id, name == 'Old squat');
+      }
+    });
+    await pumpApp(tester, phone);
+    await tap(tester, tab('Gym'));
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(find.text('CHEST'), findsOneWidget);
+    expect(top('Back squat'), lessThan(top('Squat')));
+    expect(find.text('Archived (1)'), findsOneWidget);
+    expect(find.text('Old squat'), findsNothing);
+
+    // By use: what was never logged comes last in its section.
+    await tap(tester, find.byTooltip('Sort by'));
+    await tap(tester, find.text('Last logged'));
+    expect(top('Squat'), lessThan(top('Back squat')));
+    expect(find.text('Weights · Today'), findsNWidgets(2));
+    expect(find.text('Barbell · Never logged'), findsOneWidget);
+
+    await tap(tester, find.byTooltip('Group by'));
+    await tap(tester, find.text('Equipment'));
+    expect(find.text('CHEST'), findsNothing);
+    expect(top('BARBELL'), lessThan(top('NO EQUIPMENT')));
+    // Read back from the database after the write.
+    final stored = ProviderScope.containerOf(
+      tester.element(find.byType(GymScreen)),
+    ).read(settingsProvider);
+    expect((stored.exerciseGrouping, stored.exerciseSort), (
+      ExerciseGrouping.equipment,
+      ExerciseSort.recent,
+    ));
+
+    // A search is one list, best match first, with the archived ones open.
+    expect(find.byType(TextField), findsNothing);
+    await tap(tester, find.byTooltip('Search'));
+    await tester.enterText(find.byType(TextField), 'squat');
+    await settle(tester);
+    expect(find.text('Bench press'), findsNothing);
+    expect(find.text('BARBELL'), findsNothing);
+    expect(top('Squat'), lessThan(top('Back squat')));
+    expect(find.text('Old squat'), findsOneWidget);
+
+    // Covering the field closes the keyboard; the search stays.
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tap(tester, find.text('Templates'));
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.byTooltip('Close search'), findsNothing);
+    await tap(tester, find.text('Exercises'));
+    for (final size in [tablet, phone]) {
+      resize(tester, size);
+      await settle(tester);
+      expect(find.widgetWithText(TextField, 'squat'), findsOneWidget);
+      expect(find.text('Bench press'), findsNothing);
+    }
+
+    await tester.enterText(find.byType(TextField), 'Row');
+    await settle(tester);
+    expect(find.text('No matching exercises'), findsOneWidget);
+    await tap(tester, find.text('Create “Row”'));
+    expect(find.widgetWithText(TextField, 'Row').hitTestable(), findsOneWidget);
+    await back(tester);
+    await tap(tester, find.byTooltip('Close search'));
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Bench press'), findsOneWidget);
     await close(tester);
   });
 
