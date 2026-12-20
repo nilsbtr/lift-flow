@@ -92,12 +92,15 @@ class _PlanTableState extends State<PlanTable> {
     widget.onChanged([...widget.sets]..insert(at, plan));
   }
 
-  void _addSet() => _insert(
-    widget.sets.length,
-    widget.sets.isEmpty || widget.sets.last.type.isWarmup
+  void _addSet() {
+    final last = widget.sets.lastOrNull;
+    final next = last == null || last.type.isWarmup
         ? const SetPlan()
-        : widget.sets.last,
-  );
+        : setTypeFits(widget.exercise, last.type)
+        ? last
+        : last.copyWith(type: SetType.normal);
+    _insert(widget.sets.length, next);
+  }
 
   void _addWarmup() {
     final working = widget.sets.indexWhere((s) => !s.type.isWarmup);
@@ -123,10 +126,21 @@ class _PlanTableState extends State<PlanTable> {
     FocusManager.instance.primaryFocus?.unfocus();
     final result = await showAppSheet<Object>(
       context,
-      (_) => _PlanMenu(
-        type: plan.type,
+      (ctx) => SetMenuSheet(
         title: setSemantics(plan.type, labels[i]),
-        canDelete: widget.sets.length > 1,
+        type: plan.type,
+        choices: setTypeChoices(widget.exercise, plan.type),
+        tracking: widget.exercise.trackingType,
+        planned: true,
+        actions: [
+          if (widget.sets.length > 1)
+            SetMenuAction(
+              icon: AppIcons.trash,
+              title: 'Delete set',
+              danger: true,
+              onTap: () => Navigator.pop(ctx, _delete),
+            ),
+        ],
       ),
     );
     final at = _keys.indexOf(key);
@@ -136,10 +150,12 @@ class _PlanTableState extends State<PlanTable> {
         for (final (k, p) in widget.sets.indexed)
           k == at ? p.copyWith(type: result).fitting(widget.exercise) : p,
       ]);
-    } else if (result == _PlanMenu.delete) {
+    } else if (result == _delete) {
       _remove(at);
     }
   }
+
+  static const _delete = 'delete';
 
   @override
   Widget build(BuildContext context) {
@@ -178,6 +194,7 @@ class _PlanTableState extends State<PlanTable> {
         SetActions(
           onAdd: full ? null : _addSet,
           onWarmup: full ? null : _addWarmup,
+          showWarmup: setTypeFits(e, SetType.warmup),
         ),
       ],
     );
@@ -201,24 +218,37 @@ class _Line extends StatelessWidget {
   /// The reps, time or distance.
   final Widget value;
 
+  /// The set column with the target of its button around it, see
+  /// [SetTypeButton.slop]. Its center is the center of the column.
+  static double setWidth(BuildContext context) =>
+      SetTypeButton.widthFor(
+        MediaQuery.textScalerOf(context).scale(100) / 100,
+      ) +
+      2 * SetTypeButton.slop;
+
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: Space.md),
+    padding: const EdgeInsets.only(
+      left: Space.md - SetTypeButton.slop,
+      right: Space.md,
+    ),
     child: Align(
       alignment: Alignment.centerLeft,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _Cols.maxWidth),
+        constraints: const BoxConstraints(
+          maxWidth: _Cols.maxWidth + SetTypeButton.slop,
+        ),
         child: LayoutBuilder(
           builder: (context, box) {
             final wanted = hasLoad ? 2 * _Cols.field + _Cols.gap : _Cols.field;
-            final set = SetTypeButton.widthFor(
-              MediaQuery.textScalerOf(context).scale(100) / 100,
-            );
-            final room = box.maxWidth - set - _Cols.gap;
+            final set = setWidth(context);
+            final room = box.maxWidth - set;
             return Row(
               children: [
-                SizedBox(width: set, child: this.set),
-                const SizedBox(width: _Cols.gap),
+                SizedBox(
+                  width: set,
+                  child: Center(child: this.set),
+                ),
                 Expanded(
                   child: MediaQuery.withClampedTextScaling(
                     maxScaleFactor: (room / wanted).clamp(1.0, 2.0),
@@ -595,61 +625,6 @@ class _PlanRowState extends State<_PlanRow> {
                 formatters: distance ? _decimal : const [HmsFormatter()],
                 decimal: distance,
               ),
-      ),
-    );
-  }
-}
-
-/// Set type and delete for one planned set.
-class _PlanMenu extends StatelessWidget {
-  const _PlanMenu({
-    required this.type,
-    required this.title,
-    required this.canDelete,
-  });
-  static const delete = 'delete';
-
-  final SetType type;
-  final String title;
-  final bool canDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final error = Theme.of(context).colorScheme.error;
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: Space.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                0,
-                Space.lg,
-                Space.sm,
-              ),
-              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-            ),
-            for (final v in SetType.values)
-              SetTypeTile(
-                v,
-                selected: v == type,
-                planned: true,
-                onTap: () => Navigator.pop(context, v),
-              ),
-            if (canDelete) ...[
-              const Divider(),
-              ListTile(
-                leading: AppIcon(AppIcons.trash, color: error),
-                title: Text('Delete set', style: TextStyle(color: error)),
-                onTap: () => Navigator.pop(context, delete),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

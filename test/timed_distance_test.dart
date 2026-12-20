@@ -12,6 +12,7 @@ import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
 import 'package:lift_flow/domain/records.dart';
+import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/stats.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/features/gym/exercise_editor_sheet.dart';
@@ -21,7 +22,9 @@ import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/theme/tokens.dart';
 import 'package:lift_flow/widgets/set_list.dart';
+import 'package:lift_flow/widgets/set_type.dart';
 import 'package:material_ui/material_ui.dart';
 
 const time = TrackingType.duration;
@@ -124,6 +127,43 @@ ExerciseBests bests(Iterable<SetFact> facts) {
 }
 
 void main() {
+  group('set types', () {
+    const all = SetType.values;
+    const timed = [SetType.normal, SetType.failure];
+    const loaded = [SetType.normal, SetType.drop, SetType.failure];
+
+    test('time and distance sets get no types about reps', () {
+      expect(setTypeChoices(exercise(type: TrackingType.weights)), all);
+      expect(setTypeChoices(exercise(type: TrackingType.bodyweight)), all);
+      expect(setTypeChoices(exercise()), timed);
+      expect(setTypeChoices(exercise(type: dist)), timed);
+      // A drop set needs a load to drop.
+      expect(setTypeChoices(exercise(mode: LoadMode.added)), loaded);
+      expect(
+        setTypeChoices(exercise(type: dist, mode: LoadMode.added)),
+        loaded,
+      );
+      expect(setTypeFits(exercise(), SetType.warmup), isFalse);
+      expect(
+        setTypeFits(exercise(type: TrackingType.weights), SetType.warmup),
+        isTrue,
+      );
+    });
+
+    test('a type from before is kept, in its place', () {
+      expect(setTypeChoices(exercise(), SetType.warmup), [
+        SetType.normal,
+        SetType.warmup,
+        SetType.failure,
+      ]);
+      expect(setTypeChoices(exercise(type: dist), SetType.amrap), [
+        ...timed,
+        SetType.amrap,
+      ]);
+      expect(setTypeChoices(exercise(), SetType.failure), timed);
+    });
+  });
+
   group('units', () {
     test('times are m:ss, and h:mm:ss from an hour on', () {
       expect(fmtHms(0), '0:00');
@@ -1406,4 +1446,102 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await settle();
   });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('a plank’s set menu has no types about reps, text ×$scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 1400);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      late AppDatabase db;
+      late WorkoutRepository repo;
+      late UserSettings settings;
+      late int id;
+      await tester.runAsync(() async {
+        db = AppDatabase(NativeDatabase.memory());
+        repo = WorkoutRepository(db);
+        final plank = await ExerciseRepository(db).create(
+          name: 'Plank',
+          muscleGroup: MuscleGroup.core,
+          trackingType: time,
+        );
+        settings = await SettingsRepository(db).get();
+        id = await repo.start();
+        await repo.addExercise(id, plank.id, position: 0, sets: 2);
+        // A warm-up from before time sets lost them.
+        final sets = (await repo.load(id))!.exercises.single.sets;
+        await repo.writeSets([sets.first.copyWith(setType: SetType.warmup)]);
+      });
+      addTearDown(() => db.close());
+      Future<void> settle() async {
+        await tester.runAsync(pumpEventQueue);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            initialSettingsProvider.overrideWithValue(settings),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: WorkoutScreen(workoutId: id),
+          ),
+        ),
+      );
+      await settle();
+      expect(tester.takeException(), isNull);
+
+      // The label sits under its heading, and its target reaches into the
+      // padding and the gap around it, up to the next column.
+      final button = find.widgetWithText(SetTypeButton, '1');
+      final w = SetTypeButton.widthFor(scale);
+      final rect = tester.getRect(button);
+      expect(rect.width, w + 2 * SetTypeButton.slop);
+      if (scale == 1) expect(rect.width, kMinTap);
+      expect(
+        tester.getCenter(find.text('1')).dx,
+        closeTo(tester.getCenter(find.text('SET')).dx, 0.5),
+      );
+      final next = find.text('PREVIOUS').evaluate().isEmpty
+          ? find.byType(TextField).first
+          : find.text('PREVIOUS');
+      expect(rect.right, lessThanOrEqualTo(tester.getRect(next).left));
+
+      await tester.tap(find.widgetWithText(SetTypeButton, '1'));
+      await settle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Set 1'), findsOneWidget);
+      for (final t in ['Normal', 'Failure', 'Held for as long as possible']) {
+        expect(find.text(t), findsOneWidget, reason: t);
+      }
+      for (final t in ['Warm-up', 'Drop set', 'AMRAP']) {
+        expect(find.text(t), findsNothing, reason: t);
+      }
+      expect(find.textContaining('reps'), findsNothing);
+      expect(find.text('Add note'), findsOneWidget);
+      expect(find.text('Delete set'), findsOneWidget);
+      await tester.tapAt(const Offset(160, 10));
+      await settle();
+
+      // The old warm-up still shows as one and can be made a normal set.
+      await tester.tap(find.widgetWithText(SetTypeButton, 'W'));
+      await settle();
+      expect(find.text('Warm-up'), findsWidgets);
+      await tester.tap(find.text('Normal'));
+      await settle();
+      expect(find.widgetWithText(SetTypeButton, 'W'), findsNothing);
+      await tester.tap(find.widgetWithText(SetTypeButton, '1'));
+      await settle();
+      expect(find.text('Warm-up'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await settle();
+    });
+  }
 }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/enums.dart';
 import '../../domain/loading.dart';
+import '../../domain/set_plan.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/bar_view.dart';
@@ -14,7 +15,8 @@ import 'workout_controller.dart';
 enum _SetAction { note, delete }
 
 /// Set type, note and delete for one set of [exercise]. With a [bar], it shows
-/// the plates for the weight of the set.
+/// the plates for the weight of the set. Only the types that fit the exercise
+/// are offered, see [setTypeChoices].
 Future<void> showSetMenu(
   BuildContext context, {
   required WorkoutEditor editor,
@@ -28,13 +30,31 @@ Future<void> showSetMenu(
   final set = exercise.sets[index];
   final label = setLabels(exercise.sets.map((s) => s.setType))[index];
   final kg = exercise.loadAt(index);
+  final note = set.note;
   final result = await showAppSheet<Object>(
     context,
-    (_) => _SetMenu(
-      set.setType,
-      set.note,
-      setSemantics(set.setType, label),
-      bar == null || kg == null ? null : _Plates(bar, kg, unit),
+    (ctx) => SetMenuSheet(
+      title: setSemantics(set.setType, label),
+      type: set.setType,
+      choices: setTypeChoices(exercise.exercise, set.setType),
+      tracking: exercise.type,
+      actions: [
+        if (bar != null && kg != null) _Plates(bar, kg, unit),
+        SetMenuAction(
+          icon: AppIcons.note,
+          title: note == null ? 'Add note' : 'Edit note',
+          subtitle: note == null
+              ? null
+              : Text(note, maxLines: 2, overflow: TextOverflow.ellipsis),
+          onTap: () => Navigator.pop(ctx, _SetAction.note),
+        ),
+        SetMenuAction(
+          icon: AppIcons.trash,
+          title: 'Delete set',
+          danger: true,
+          onTap: () => Navigator.pop(ctx, _SetAction.delete),
+        ),
+      ],
     ),
   );
   if (!context.mounted) return;
@@ -141,11 +161,9 @@ class _Plates extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      ListTile(
-        leading: const AppIcon(AppIcons.dumbbell),
-        title: Text(
-          bar.oneEnd ? 'Plates on one end' : 'Plates per side',
-        ),
+      SetMenuAction(
+        icon: AppIcons.dumbbell,
+        title: bar.oneEnd ? 'Plates on one end' : 'Plates per side',
         subtitle: Text(bar.describe(kg, unit)),
       ),
       Padding(
@@ -164,60 +182,4 @@ class _Plates extends StatelessWidget {
       ),
     ],
   );
-}
-
-class _SetMenu extends StatelessWidget {
-  const _SetMenu(this.type, this.note, this.title, this.plates);
-  final SetType type;
-  final String? note;
-  final String title;
-  final Widget? plates;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: Space.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                0,
-                Space.lg,
-                Space.sm,
-              ),
-              child: Text(title, style: t.titleLarge),
-            ),
-            for (final v in SetType.values)
-              SetTypeTile(
-                v,
-                selected: v == type,
-                onTap: () => Navigator.pop(context, v),
-              ),
-            const Divider(),
-            ?plates,
-            ListTile(
-              leading: const AppIcon(AppIcons.note),
-              title: Text(note == null ? 'Add note' : 'Edit note'),
-              subtitle: note == null
-                  ? null
-                  : Text(note!, maxLines: 2, overflow: TextOverflow.ellipsis),
-              onTap: () => Navigator.pop(context, _SetAction.note),
-            ),
-            ListTile(
-              leading: AppIcon(AppIcons.trash, color: scheme.error),
-              title: Text('Delete set', style: TextStyle(color: scheme.error)),
-              onTap: () => Navigator.pop(context, _SetAction.delete),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
