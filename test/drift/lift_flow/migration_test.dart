@@ -14,6 +14,7 @@ import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v5.dart' as v5;
 import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
+import 'generated/schema_v8.dart' as v8;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -563,6 +564,31 @@ void main() {
         expect([for (final s in sets) (s.loadKg, s.reps)], [
           for (var i = 0; i < 5; i++) (50.0, 8),
         ]);
+      },
+    );
+  });
+
+  test('v7 to v8 keeps the settings and lists exercises by muscle', () async {
+    await verifier.testWithDataIntegrity(
+      oldVersion: 7,
+      newVersion: 8,
+      createOld: v7.DatabaseAtV7.new,
+      createNew: v8.DatabaseAtV8.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: (batch, oldDb) {
+        batch.insert(
+          oldDb.appSettings,
+          const v7.AppSettingsCompanion(
+            id: Value(1),
+            weightUnit: Value('lb'),
+            weeklyGoal: Value(4),
+          ),
+        );
+      },
+      validateItems: (newDb) async {
+        final s = await newDb.select(newDb.appSettings).getSingle();
+        expect((s.weightUnit, s.weeklyGoal), ('lb', 4));
+        expect((s.exerciseGrouping, s.exerciseSort), ('muscle', 'name'));
       },
     );
   });

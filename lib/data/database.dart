@@ -292,6 +292,14 @@ class AppSettings extends Table {
   /// Null uses the default SZ bar for the current unit.
   RealColumn get szBarWeightKg => real().nullable()();
 
+  /// How the exercise list in Gym is shown.
+  TextColumn get exerciseGrouping => textEnum<ExerciseGrouping>().withDefault(
+    Constant(ExerciseGrouping.muscle.name),
+  )();
+  TextColumn get exerciseSort => textEnum<ExerciseSort>().withDefault(
+    Constant(ExerciseSort.name.name),
+  )();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -344,7 +352,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -566,6 +574,11 @@ class AppDatabase extends _$AppDatabase {
         // still off here, so nothing that refers to them is deleted.
         await m.alterTable(TableMigration(schema.templateExercises));
         await m.alterTable(TableMigration(schema.workoutExercises));
+      },
+      from7To8: (m, schema) async {
+        final a = schema.appSettings;
+        await m.addColumn(a, a.exerciseGrouping);
+        await m.addColumn(a, a.exerciseSort);
       },
     ),
     beforeOpen: (details) async {

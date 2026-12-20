@@ -26,17 +26,6 @@ import '../history/workout_day_sheet.dart';
 import '../settings/backup_actions.dart';
 import '../workout/workout_actions.dart';
 
-String relativeDay(DateTime d, [DateTime? now]) {
-  final n = now ?? DateTime.now();
-  final today = DateTime(n.year, n.month, n.day);
-  final day = DateTime(d.year, d.month, d.day);
-  final diff = today.difference(day).inDays;
-  if (diff <= 0) return 'Today';
-  if (diff == 1) return 'Yesterday';
-  if (diff < 7) return '$diff days ago';
-  return DateFormat('d MMM').format(d);
-}
-
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 

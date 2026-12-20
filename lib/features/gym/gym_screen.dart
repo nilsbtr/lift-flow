@@ -1,9 +1,14 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/template_repository.dart';
+import '../../domain/exercise_search.dart';
+import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -68,7 +73,11 @@ class GymScreen extends ConsumerWidget {
         children: [
           TickerMode(
             enabled: tab == GymTab.exercises,
-            child: _ExerciseList(selectedId: selectedId),
+            // Closes the keyboard when the templates cover the search field.
+            child: ExcludeFocus(
+              excluding: tab != GymTab.exercises,
+              child: _ExerciseList(selectedId: selectedId),
+            ),
           ),
           TickerMode(
             enabled: tab == GymTab.templates,
@@ -100,14 +109,66 @@ class _SegmentLabel extends StatelessWidget {
       FittedBox(fit: BoxFit.scaleDown, child: Text(text, softWrap: false));
 }
 
-class _ExerciseList extends ConsumerWidget {
+/// The search text. It outlives the list, which is rebuilt when the window
+/// crosses the list-detail breakpoint.
+class _ExerciseSearch {
+  String query = '';
+}
+
+final _exerciseSearchProvider = Provider((ref) => _ExerciseSearch());
+
+class _ExerciseList extends ConsumerStatefulWidget {
   const _ExerciseList({this.selectedId});
   final int? selectedId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(exercisesProvider);
-    final list = async.value;
+  ConsumerState<_ExerciseList> createState() => _ExerciseListState();
+}
+
+class _ExerciseListState extends ConsumerState<_ExerciseList> {
+  late final _ExerciseSearch _search;
+  late final TextEditingController _query;
+  final _scroll = ScrollController();
+
+  // Not lazily: the fields stay unused, until dispose, while there is no list.
+  @override
+  void initState() {
+    super.initState();
+    _search = ref.read(_exerciseSearchProvider);
+    _query = TextEditingController(text: _search.query);
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _setQuery(String text) {
+    setState(() => _search.query = text);
+    // The best matches are at the top.
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _clear() {
+    _query.clear();
+    _setQuery('');
+  }
+
+  Future<void> _create(String name) async {
+    final created = await showExerciseEditor(context, initialName: name);
+    if (created != null && mounted) _clear();
+  }
+
+  void _open(Exercise e) {
+    FocusScope.of(context).unfocus();
+    context.go('/gym/exercise/${e.id}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = ref.watch(exercisesProvider).value;
     if (list == null) return const SizedBox.shrink();
     if (list.isEmpty) {
       return EmptyState(
@@ -124,80 +185,245 @@ class _ExerciseList extends ConsumerWidget {
       );
     }
 
-    final groups = <MuscleGroup, List<Exercise>>{};
-    for (final e in list) {
-      (groups[e.muscleGroup] ??= []).add(e);
+    final (grouping, sort) = ref.watch(
+      settingsProvider.select((s) => (s.exerciseGrouping, s.exerciseSort)),
+    );
+    final usage = ref.watch(exerciseUsageProvider).value;
+    // Showing the list before its order is known would make it jump.
+    if (usage == null && sort != ExerciseSort.name) {
+      return const SizedBox.shrink();
     }
-    final rows = <Object>[];
-    for (final g in MuscleGroup.values) {
-      final items = groups[g];
-      if (items == null) continue;
-      rows
-        ..add(g)
-        ..addAll(items);
-    }
-    rows.add(_ArchivedLink(selectedId: selectedId));
-    final scheme = Theme.of(context).colorScheme;
     final custom = ref.watch(customEquipmentProvider);
+    final query = _query.text.trim();
+    final searching = query.isNotEmpty;
 
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 96),
-      itemCount: rows.length,
-      itemBuilder: (context, i) {
-        final r = rows[i];
-        if (r is MuscleGroup) return SectionLabel(r.label);
-        if (r is Exercise) {
-          return ListTile(
-            key: ValueKey(r.id),
-            title: Text(r.name),
-            subtitle: Text(exerciseSubtitle(r, custom)),
-            trailing: const AppIcon(AppIcons.chevronRight),
-            selected: r.id == selectedId,
-            selectedColor: scheme.onSurface,
-            selectedTileColor: scheme.primaryContainer,
-            onTap: () => context.go('/gym/exercise/${r.id}'),
+    List<Exercise> matching(List<Exercise> from) => rankExercises(
+      from,
+      query: query,
+      usage: usage ?? const {},
+      custom: custom,
+    ).exercises;
+    final allArchived =
+        ref.watch(archivedExercisesProvider).value ?? const <Exercise>[];
+    final archived = searching ? matching(allArchived) : allArchived;
+    final sections = searching
+        ? [(title: null, exercises: matching(list))]
+        : exerciseSections(
+            list,
+            grouping: grouping,
+            sort: sort,
+            usage: usage ?? const {},
+            custom: custom,
           );
-        }
-        return r as Widget;
-      },
+    final rows = <Object>[
+      for (final s in sections) ...[?s.title, ...s.exercises],
+    ];
+
+    String subtitle(Exercise e) {
+      final use = usage?[e.id];
+      return [
+        if (searching || grouping != ExerciseGrouping.muscle)
+          e.muscleGroup.label,
+        exerciseSubtitle(e, custom),
+        if (!searching)
+          ...switch (sort) {
+            ExerciseSort.name => const <String>[],
+            _ when use == null => ['Never logged'],
+            ExerciseSort.recent => [relativeDay(use.lastUsed)],
+            ExerciseSort.frequent => [
+              use.count == 1 ? '1 workout' : '${use.count} workouts',
+            ],
+          },
+      ].join(' · ');
+    }
+
+    final theme = Theme.of(context);
+    return CustomScrollView(
+      controller: _scroll,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        // Scrolls away, so a short window keeps its room for the list.
+        SliverFloatingHeader(
+          child: Material(
+            color: theme.scaffoldBackgroundColor,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.lg,
+                0,
+                Space.sm,
+                Space.sm,
+              ),
+              child: Row(
+                spacing: Space.xs,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _query,
+                      textInputAction: TextInputAction.search,
+                      onChanged: _setQuery,
+                      decoration: InputDecoration(
+                        hintText: 'Search exercises',
+                        prefixIcon: const AppIcon(AppIcons.search),
+                        suffixIcon: _query.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                onPressed: _clear,
+                                icon: const AppIcon(AppIcons.close),
+                              ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Group and sort',
+                    // Search results are in order of their match.
+                    onPressed: searching
+                        ? null
+                        : () => showAppSheet<void>(
+                            context,
+                            (_) => const _ExerciseViewSheet(),
+                          ),
+                    icon: const AppIcon(AppIcons.sliders),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (rows.isEmpty && archived.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: EmptyState(
+              icon: AppIcons.search,
+              title: 'No matching exercises',
+              message: 'Try a name, muscle or equipment.',
+              action: OutlinedButton(
+                onPressed: () => _create(query),
+                child: Text('Create “$query”'),
+              ),
+            ),
+          ),
+        SliverList.builder(
+          itemCount: rows.length,
+          itemBuilder: (context, i) {
+            final r = rows[i];
+            if (r is! Exercise) return SectionLabel(r as String);
+            return ListTile(
+              key: ValueKey(r.id),
+              title: Text(r.name),
+              subtitle: Text(subtitle(r)),
+              trailing: const AppIcon(AppIcons.chevronRight),
+              selected: r.id == widget.selectedId,
+              selectedColor: theme.colorScheme.onSurface,
+              selectedTileColor: theme.colorScheme.primaryContainer,
+              onTap: () => _open(r),
+            );
+          },
+        ),
+        if (archived.isNotEmpty)
+          SliverToBoxAdapter(
+            child: _ArchivedTile(
+              // Starts open for a search and closed again after it.
+              key: ValueKey(searching),
+              archived: archived,
+              expanded: searching,
+              selectedId: widget.selectedId,
+              onOpen: _open,
+            ),
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 96)),
+      ],
     );
   }
 }
 
-class _ArchivedLink extends ConsumerWidget {
-  const _ArchivedLink({this.selectedId});
-  final int? selectedId;
+/// How the exercise list is grouped and sorted. Changes apply right away.
+class _ExerciseViewSheet extends ConsumerWidget {
+  const _ExerciseViewSheet();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final archived = ref.watch(archivedExercisesProvider).value ?? const [];
-    if (archived.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: Space.lg),
-      child: ExpansionTile(
-        title: Text('Archived (${archived.length})'),
-        shape: const Border(),
-        collapsedShape: const Border(),
+    final (grouping, sort) = ref.watch(
+      settingsProvider.select((s) => (s.exerciseGrouping, s.exerciseSort)),
+    );
+    void update(AppSettingsCompanion changes) =>
+        unawaited(ref.read(settingsProvider.notifier).update(changes));
+    return SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: Space.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          for (final e in archived)
-            ListTile(
-              title: Text(
-                e.name,
-                style: TextStyle(color: LiftColors.of(context).muted),
-              ),
-              trailing: TextButton(
-                onPressed: () =>
-                    ref.read(exerciseRepoProvider).setArchived(e.id, false),
-                child: const Text('Restore'),
-              ),
-              selected: e.id == selectedId,
-              selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
-              onTap: () => context.go('/gym/exercise/${e.id}'),
+          const SectionLabel('Group by'),
+          RadioGroup<ExerciseGrouping>(
+            groupValue: grouping,
+            onChanged: (v) =>
+                update(AppSettingsCompanion(exerciseGrouping: Value(v!))),
+            child: Column(
+              children: [
+                for (final g in ExerciseGrouping.values)
+                  RadioListTile(value: g, title: Text(g.label)),
+              ],
             ),
+          ),
+          const SectionLabel('Sort by'),
+          RadioGroup<ExerciseSort>(
+            groupValue: sort,
+            onChanged: (v) =>
+                update(AppSettingsCompanion(exerciseSort: Value(v!))),
+            child: Column(
+              children: [
+                for (final s in ExerciseSort.values)
+                  RadioListTile(value: s, title: Text(s.label)),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
+}
+
+class _ArchivedTile extends ConsumerWidget {
+  const _ArchivedTile({
+    super.key,
+    required this.archived,
+    required this.expanded,
+    required this.selectedId,
+    required this.onOpen,
+  });
+  final List<Exercise> archived;
+  final bool expanded;
+  final int? selectedId;
+  final ValueChanged<Exercise> onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: const EdgeInsets.only(top: Space.lg),
+    child: ExpansionTile(
+      title: Text('Archived (${archived.length})'),
+      initiallyExpanded: expanded,
+      shape: const Border(),
+      collapsedShape: const Border(),
+      children: [
+        for (final e in archived)
+          ListTile(
+            title: Text(
+              e.name,
+              style: TextStyle(color: LiftColors.of(context).muted),
+            ),
+            trailing: TextButton(
+              onPressed: () =>
+                  ref.read(exerciseRepoProvider).setArchived(e.id, false),
+              child: const Text('Restore'),
+            ),
+            selected: e.id == selectedId,
+            selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
+            onTap: () => onOpen(e),
+          ),
+      ],
+    ),
+  );
 }
 
 class _TemplateList extends ConsumerStatefulWidget {

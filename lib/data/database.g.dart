@@ -5329,6 +5329,29 @@ class $AppSettingsTable extends AppSettings
     requiredDuringInsert: false,
   );
   @override
+  late final GeneratedColumnWithTypeConverter<ExerciseGrouping, String>
+  exerciseGrouping =
+      GeneratedColumn<String>(
+        'exercise_grouping',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: Constant(ExerciseGrouping.muscle.name),
+      ).withConverter<ExerciseGrouping>(
+        $AppSettingsTable.$converterexerciseGrouping,
+      );
+  @override
+  late final GeneratedColumnWithTypeConverter<ExerciseSort, String>
+  exerciseSort = GeneratedColumn<String>(
+    'exercise_sort',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: Constant(ExerciseSort.name.name),
+  ).withConverter<ExerciseSort>($AppSettingsTable.$converterexerciseSort);
+  @override
   List<GeneratedColumn> get $columns => [
     id,
     weightUnit,
@@ -5356,6 +5379,8 @@ class $AppSettingsTable extends AppSettings
     reminderMinutes,
     setMenuHintSeen,
     szBarWeightKg,
+    exerciseGrouping,
+    exerciseSort,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5665,6 +5690,18 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.double,
         data['${effectivePrefix}sz_bar_weight_kg'],
       ),
+      exerciseGrouping: $AppSettingsTable.$converterexerciseGrouping.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}exercise_grouping'],
+        )!,
+      ),
+      exerciseSort: $AppSettingsTable.$converterexerciseSort.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}exercise_sort'],
+        )!,
+      ),
     );
   }
 
@@ -5679,6 +5716,14 @@ class $AppSettingsTable extends AppSettings
       const EnumNameConverter<ThemePref>(ThemePref.values);
   static JsonTypeConverter2<EffortMode, String, String> $convertereffortMode =
       const EnumNameConverter<EffortMode>(EffortMode.values);
+  static JsonTypeConverter2<ExerciseGrouping, String, String>
+  $converterexerciseGrouping = const EnumNameConverter<ExerciseGrouping>(
+    ExerciseGrouping.values,
+  );
+  static JsonTypeConverter2<ExerciseSort, String, String>
+  $converterexerciseSort = const EnumNameConverter<ExerciseSort>(
+    ExerciseSort.values,
+  );
 }
 
 class UserSettings extends DataClass implements Insertable<UserSettings> {
@@ -5724,6 +5769,10 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
 
   /// Null uses the default SZ bar for the current unit.
   final double? szBarWeightKg;
+
+  /// How the exercise list in Gym is shown.
+  final ExerciseGrouping exerciseGrouping;
+  final ExerciseSort exerciseSort;
   const UserSettings({
     required this.id,
     required this.weightUnit,
@@ -5751,6 +5800,8 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
     required this.reminderMinutes,
     required this.setMenuHintSeen,
     this.szBarWeightKg,
+    required this.exerciseGrouping,
+    required this.exerciseSort,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5807,6 +5858,16 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
     if (!nullToAbsent || szBarWeightKg != null) {
       map['sz_bar_weight_kg'] = Variable<double>(szBarWeightKg);
     }
+    {
+      map['exercise_grouping'] = Variable<String>(
+        $AppSettingsTable.$converterexerciseGrouping.toSql(exerciseGrouping),
+      );
+    }
+    {
+      map['exercise_sort'] = Variable<String>(
+        $AppSettingsTable.$converterexerciseSort.toSql(exerciseSort),
+      );
+    }
     return map;
   }
 
@@ -5852,6 +5913,8 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
       szBarWeightKg: szBarWeightKg == null && nullToAbsent
           ? const Value.absent()
           : Value(szBarWeightKg),
+      exerciseGrouping: Value(exerciseGrouping),
+      exerciseSort: Value(exerciseSort),
     );
   }
 
@@ -5895,6 +5958,12 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
       reminderMinutes: serializer.fromJson<int>(json['reminderMinutes']),
       setMenuHintSeen: serializer.fromJson<bool>(json['setMenuHintSeen']),
       szBarWeightKg: serializer.fromJson<double?>(json['szBarWeightKg']),
+      exerciseGrouping: $AppSettingsTable.$converterexerciseGrouping.fromJson(
+        serializer.fromJson<String>(json['exerciseGrouping']),
+      ),
+      exerciseSort: $AppSettingsTable.$converterexerciseSort.fromJson(
+        serializer.fromJson<String>(json['exerciseSort']),
+      ),
     );
   }
   @override
@@ -5933,6 +6002,12 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
       'reminderMinutes': serializer.toJson<int>(reminderMinutes),
       'setMenuHintSeen': serializer.toJson<bool>(setMenuHintSeen),
       'szBarWeightKg': serializer.toJson<double?>(szBarWeightKg),
+      'exerciseGrouping': serializer.toJson<String>(
+        $AppSettingsTable.$converterexerciseGrouping.toJson(exerciseGrouping),
+      ),
+      'exerciseSort': serializer.toJson<String>(
+        $AppSettingsTable.$converterexerciseSort.toJson(exerciseSort),
+      ),
     };
   }
 
@@ -5963,6 +6038,8 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
     int? reminderMinutes,
     bool? setMenuHintSeen,
     Value<double?> szBarWeightKg = const Value.absent(),
+    ExerciseGrouping? exerciseGrouping,
+    ExerciseSort? exerciseSort,
   }) => UserSettings(
     id: id ?? this.id,
     weightUnit: weightUnit ?? this.weightUnit,
@@ -5994,6 +6071,8 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
     szBarWeightKg: szBarWeightKg.present
         ? szBarWeightKg.value
         : this.szBarWeightKg,
+    exerciseGrouping: exerciseGrouping ?? this.exerciseGrouping,
+    exerciseSort: exerciseSort ?? this.exerciseSort,
   );
   UserSettings copyWithCompanion(AppSettingsCompanion data) {
     return UserSettings(
@@ -6063,6 +6142,12 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
       szBarWeightKg: data.szBarWeightKg.present
           ? data.szBarWeightKg.value
           : this.szBarWeightKg,
+      exerciseGrouping: data.exerciseGrouping.present
+          ? data.exerciseGrouping.value
+          : this.exerciseGrouping,
+      exerciseSort: data.exerciseSort.present
+          ? data.exerciseSort.value
+          : this.exerciseSort,
     );
   }
 
@@ -6094,7 +6179,9 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
           ..write('reminderDays: $reminderDays, ')
           ..write('reminderMinutes: $reminderMinutes, ')
           ..write('setMenuHintSeen: $setMenuHintSeen, ')
-          ..write('szBarWeightKg: $szBarWeightKg')
+          ..write('szBarWeightKg: $szBarWeightKg, ')
+          ..write('exerciseGrouping: $exerciseGrouping, ')
+          ..write('exerciseSort: $exerciseSort')
           ..write(')'))
         .toString();
   }
@@ -6127,6 +6214,8 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
     reminderMinutes,
     setMenuHintSeen,
     szBarWeightKg,
+    exerciseGrouping,
+    exerciseSort,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -6157,7 +6246,9 @@ class UserSettings extends DataClass implements Insertable<UserSettings> {
           other.reminderDays == this.reminderDays &&
           other.reminderMinutes == this.reminderMinutes &&
           other.setMenuHintSeen == this.setMenuHintSeen &&
-          other.szBarWeightKg == this.szBarWeightKg);
+          other.szBarWeightKg == this.szBarWeightKg &&
+          other.exerciseGrouping == this.exerciseGrouping &&
+          other.exerciseSort == this.exerciseSort);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
@@ -6187,6 +6278,8 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
   final Value<int> reminderMinutes;
   final Value<bool> setMenuHintSeen;
   final Value<double?> szBarWeightKg;
+  final Value<ExerciseGrouping> exerciseGrouping;
+  final Value<ExerciseSort> exerciseSort;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
     this.weightUnit = const Value.absent(),
@@ -6214,6 +6307,8 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
     this.reminderMinutes = const Value.absent(),
     this.setMenuHintSeen = const Value.absent(),
     this.szBarWeightKg = const Value.absent(),
+    this.exerciseGrouping = const Value.absent(),
+    this.exerciseSort = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     this.id = const Value.absent(),
@@ -6242,6 +6337,8 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
     this.reminderMinutes = const Value.absent(),
     this.setMenuHintSeen = const Value.absent(),
     this.szBarWeightKg = const Value.absent(),
+    this.exerciseGrouping = const Value.absent(),
+    this.exerciseSort = const Value.absent(),
   });
   static Insertable<UserSettings> custom({
     Expression<int>? id,
@@ -6270,6 +6367,8 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
     Expression<int>? reminderMinutes,
     Expression<bool>? setMenuHintSeen,
     Expression<double>? szBarWeightKg,
+    Expression<String>? exerciseGrouping,
+    Expression<String>? exerciseSort,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -6300,6 +6399,8 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
       if (reminderMinutes != null) 'reminder_minutes': reminderMinutes,
       if (setMenuHintSeen != null) 'set_menu_hint_seen': setMenuHintSeen,
       if (szBarWeightKg != null) 'sz_bar_weight_kg': szBarWeightKg,
+      if (exerciseGrouping != null) 'exercise_grouping': exerciseGrouping,
+      if (exerciseSort != null) 'exercise_sort': exerciseSort,
     });
   }
 
@@ -6330,6 +6431,8 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
     Value<int>? reminderMinutes,
     Value<bool>? setMenuHintSeen,
     Value<double?>? szBarWeightKg,
+    Value<ExerciseGrouping>? exerciseGrouping,
+    Value<ExerciseSort>? exerciseSort,
   }) {
     return AppSettingsCompanion(
       id: id ?? this.id,
@@ -6358,6 +6461,8 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
       reminderMinutes: reminderMinutes ?? this.reminderMinutes,
       setMenuHintSeen: setMenuHintSeen ?? this.setMenuHintSeen,
       szBarWeightKg: szBarWeightKg ?? this.szBarWeightKg,
+      exerciseGrouping: exerciseGrouping ?? this.exerciseGrouping,
+      exerciseSort: exerciseSort ?? this.exerciseSort,
     );
   }
 
@@ -6448,6 +6553,18 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
     if (szBarWeightKg.present) {
       map['sz_bar_weight_kg'] = Variable<double>(szBarWeightKg.value);
     }
+    if (exerciseGrouping.present) {
+      map['exercise_grouping'] = Variable<String>(
+        $AppSettingsTable.$converterexerciseGrouping.toSql(
+          exerciseGrouping.value,
+        ),
+      );
+    }
+    if (exerciseSort.present) {
+      map['exercise_sort'] = Variable<String>(
+        $AppSettingsTable.$converterexerciseSort.toSql(exerciseSort.value),
+      );
+    }
     return map;
   }
 
@@ -6479,7 +6596,9 @@ class AppSettingsCompanion extends UpdateCompanion<UserSettings> {
           ..write('reminderDays: $reminderDays, ')
           ..write('reminderMinutes: $reminderMinutes, ')
           ..write('setMenuHintSeen: $setMenuHintSeen, ')
-          ..write('szBarWeightKg: $szBarWeightKg')
+          ..write('szBarWeightKg: $szBarWeightKg, ')
+          ..write('exerciseGrouping: $exerciseGrouping, ')
+          ..write('exerciseSort: $exerciseSort')
           ..write(')'))
         .toString();
   }
@@ -11477,6 +11596,8 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
       Value<int> reminderMinutes,
       Value<bool> setMenuHintSeen,
       Value<double?> szBarWeightKg,
+      Value<ExerciseGrouping> exerciseGrouping,
+      Value<ExerciseSort> exerciseSort,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
@@ -11506,6 +11627,8 @@ typedef $$AppSettingsTableUpdateCompanionBuilder =
       Value<int> reminderMinutes,
       Value<bool> setMenuHintSeen,
       Value<double?> szBarWeightKg,
+      Value<ExerciseGrouping> exerciseGrouping,
+      Value<ExerciseSort> exerciseSort,
     });
 
 class $$AppSettingsTableFilterComposer
@@ -11649,6 +11772,18 @@ class $$AppSettingsTableFilterComposer
     column: $table.szBarWeightKg,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnWithTypeConverterFilters<ExerciseGrouping, ExerciseGrouping, String>
+  get exerciseGrouping => $composableBuilder(
+    column: $table.exerciseGrouping,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<ExerciseSort, ExerciseSort, String>
+  get exerciseSort => $composableBuilder(
+    column: $table.exerciseSort,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
 }
 
 class $$AppSettingsTableOrderingComposer
@@ -11789,6 +11924,16 @@ class $$AppSettingsTableOrderingComposer
     column: $table.szBarWeightKg,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get exerciseGrouping => $composableBuilder(
+    column: $table.exerciseGrouping,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exerciseSort => $composableBuilder(
+    column: $table.exerciseSort,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AppSettingsTableAnnotationComposer
@@ -11919,6 +12064,18 @@ class $$AppSettingsTableAnnotationComposer
     column: $table.szBarWeightKg,
     builder: (column) => column,
   );
+
+  GeneratedColumnWithTypeConverter<ExerciseGrouping, String>
+  get exerciseGrouping => $composableBuilder(
+    column: $table.exerciseGrouping,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<ExerciseSort, String> get exerciseSort =>
+      $composableBuilder(
+        column: $table.exerciseSort,
+        builder: (column) => column,
+      );
 }
 
 class $$AppSettingsTableTableManager
@@ -11978,6 +12135,8 @@ class $$AppSettingsTableTableManager
                 Value<int> reminderMinutes = const Value.absent(),
                 Value<bool> setMenuHintSeen = const Value.absent(),
                 Value<double?> szBarWeightKg = const Value.absent(),
+                Value<ExerciseGrouping> exerciseGrouping = const Value.absent(),
+                Value<ExerciseSort> exerciseSort = const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
                 weightUnit: weightUnit,
@@ -12005,6 +12164,8 @@ class $$AppSettingsTableTableManager
                 reminderMinutes: reminderMinutes,
                 setMenuHintSeen: setMenuHintSeen,
                 szBarWeightKg: szBarWeightKg,
+                exerciseGrouping: exerciseGrouping,
+                exerciseSort: exerciseSort,
               ),
           createCompanionCallback:
               ({
@@ -12034,6 +12195,8 @@ class $$AppSettingsTableTableManager
                 Value<int> reminderMinutes = const Value.absent(),
                 Value<bool> setMenuHintSeen = const Value.absent(),
                 Value<double?> szBarWeightKg = const Value.absent(),
+                Value<ExerciseGrouping> exerciseGrouping = const Value.absent(),
+                Value<ExerciseSort> exerciseSort = const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 id: id,
                 weightUnit: weightUnit,
@@ -12061,6 +12224,8 @@ class $$AppSettingsTableTableManager
                 reminderMinutes: reminderMinutes,
                 setMenuHintSeen: setMenuHintSeen,
                 szBarWeightKg: szBarWeightKg,
+                exerciseGrouping: exerciseGrouping,
+                exerciseSort: exerciseSort,
               ),
           withReferenceMapper: (p0) => p0
               .map(

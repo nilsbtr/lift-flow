@@ -563,8 +563,9 @@ ParsedBackup parseBackup(Uint8List bytes) {
     balanceMin: Value(balanceMin),
     balanceMax: Value(balanceMax),
     // Device-local state starts fresh, like the permission prompt. The app
-    // lock is absent so an import keeps this device's choice. The data now
-    // equals the file, so it counts as backed up from when that was made.
+    // lock and the view of the exercise list are absent so an import keeps this
+    // device's choice. The data now equals the file, so it counts as backed up
+    // from when that was made.
     lastBackupAt: Value(_exportedAt(m)),
     backupSnoozedAt: const Value(null),
     setMenuHintSeen: const Value(false),

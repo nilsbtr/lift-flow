@@ -41,6 +41,7 @@ abstract final class AppIcons {
   static const progress = AppIconData('progress');
   static const progressSolid = AppIconData('progress_solid');
   static const search = AppIconData('search');
+  static const sliders = AppIconData('sliders');
   static const calendar = AppIconData('calendar');
   static const list = AppIconData('list');
   static const trophySolid = AppIconData('trophy_solid');

@@ -13,6 +13,7 @@ import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/domain/set_plan.dart';
+import 'package:lift_flow/domain/equipment.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
 import 'package:lift_flow/domain/finish.dart';
 import 'package:lift_flow/domain/history.dart';
@@ -270,6 +271,88 @@ void main() {
         'Romanian deadlift',
       ]);
       expect(rankExercises(library, now: now).recent, 0);
+    });
+
+    test('sections follow the grouping', () {
+      Map<String?, List<int>> by(
+        ExerciseGrouping g, [
+        List<Exercise>? from,
+        CustomEquipmentById custom = const {},
+      ]) => {
+        for (final s in exerciseSections(
+          from ?? library,
+          grouping: g,
+          custom: custom,
+        ))
+          s.title: [for (final e in s.exercises) e.id],
+      };
+      void expectSections(
+        Map<String?, List<int>> actual,
+        Map<String?, List<int>> expected,
+      ) {
+        expect(actual, expected);
+        expect(actual.keys.toList(), expected.keys.toList());
+      }
+
+      expectSections(by(ExerciseGrouping.muscle), {
+        'Chest': [1, 2, 3],
+        'Back': [6, 8],
+        'Shoulders': [4],
+        'Biceps': [7],
+        'Hamstrings': [5],
+      });
+      expectSections(by(ExerciseGrouping.type), {
+        'Weights': [1, 6, 2, 7, 3, 4, 5],
+        'Bodyweight': [8],
+      });
+      expectSections(by(ExerciseGrouping.none), {
+        null: [1, 6, 2, 7, 3, 4, 8, 5],
+      });
+      expect(by(ExerciseGrouping.none, const []), isEmpty);
+
+      // Built-in kinds, your own by name, other, then none.
+      Exercise own(int id, int? custom) => ex(
+        id,
+        'E$id',
+        equipment: Equipment.other,
+      ).copyWith(customEquipmentId: Value(custom));
+      expectSections(
+        by(
+          ExerciseGrouping.equipment,
+          [ex(1, 'A'), own(2, null), own(3, 1), own(4, 2), library[1]],
+          {
+            1: const CustomEquipment(id: 1, name: 'Trap bar'),
+            2: const CustomEquipment(id: 2, name: 'band'),
+          },
+        ),
+        {
+          'Dumbbell': [2],
+          'band': [4],
+          'Trap bar': [3],
+          'Other': [2],
+          'No equipment': [1],
+        },
+      );
+    });
+
+    test('sections sort by use, never logged last', () {
+      final usage = {
+        8: ExerciseUsage(2, DateTime(2025, 5, 30)),
+        6: ExerciseUsage(30, DateTime(2024, 6, 1)),
+        1: ExerciseUsage(10, DateTime(2025, 5, 20)),
+      };
+      List<int> by(ExerciseSort sort) => [
+        for (final e in exerciseSections(
+          library,
+          grouping: ExerciseGrouping.none,
+          sort: sort,
+          usage: usage,
+        ).single.exercises)
+          e.id,
+      ];
+      expect(by(ExerciseSort.recent), [8, 1, 6, 2, 7, 3, 4, 5]);
+      expect(by(ExerciseSort.frequent), [6, 1, 8, 2, 7, 3, 4, 5]);
+      expect(by(ExerciseSort.name), [1, 6, 2, 7, 3, 4, 8, 5]);
     });
 
     test('usage breaks ties between equal matches', () {
@@ -1752,6 +1835,24 @@ void main() {
       await settings.write(const AppSettingsCompanion(appLock: Value(true)));
       await backup.deleteAll();
       expect((await settings.get()).appLock, isFalse);
+    });
+
+    test('import keeps the view of the exercise list', () async {
+      final settings = SettingsRepository(db);
+      final backup = BackupService(db);
+      final bytes = await backup.export();
+      await settings.write(
+        const AppSettingsCompanion(
+          exerciseGrouping: Value(ExerciseGrouping.equipment),
+          exerciseSort: Value(ExerciseSort.recent),
+        ),
+      );
+      await backup.import(bytes);
+      final s = await settings.get();
+      expect((s.exerciseGrouping, s.exerciseSort), (
+        ExerciseGrouping.equipment,
+        ExerciseSort.recent,
+      ));
     });
 
     test('v2 backup imports with defaults, warm-ups and remapped groups', () async {
