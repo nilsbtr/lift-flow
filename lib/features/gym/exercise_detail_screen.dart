@@ -15,6 +15,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/charts/chart_card.dart';
 import '../../widgets/common.dart';
 import '../../widgets/exercise_entry_card.dart';
+import '../workout/workout_controller.dart';
 import 'exercise_editor_sheet.dart';
 import 'exercise_picker_sheet.dart';
 import 'exercise_trend_card.dart';
@@ -243,7 +244,19 @@ class ExerciseDetailScreen extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: 'Edit',
-            onPressed: () => showExerciseEditor(context, existing: exercise),
+            onPressed: () async {
+              final updated = await showExerciseEditor(
+                context,
+                existing: exercise,
+              );
+              if (!context.mounted || updated == null) return;
+              final live = ref.read(liveWorkoutProvider);
+              if (live == null) return;
+              final editor = workoutEditorProvider(live.id);
+              if (ref.exists(editor) && ref.read(editor).hasValue) {
+                ref.read(editor.notifier).refreshExercise(updated);
+              }
+            },
             icon: const AppIcon(AppIcons.edit),
           ),
           PopupMenuButton<String>(
