@@ -43,6 +43,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     parentNavigatorKey: rootNavigatorKey,
                     builder: (_, _) =>
                         const ReadableWidth(child: LiveWorkoutRoute()),
+                    routes: [_exerciseRoute(fullScreen: true)],
                   ),
                   _workoutRoute('workouts/:workoutId'),
                 ],
@@ -171,7 +172,8 @@ Widget _detail(int id, Widget Function(int id) screen) =>
     ReadableWidth(key: ValueKey(id), child: screen(id));
 
 /// Exercise detail, nested in each tab that links to it so back stays there.
-GoRoute _exerciseRoute({int level = 0}) => GoRoute(
+GoRoute _exerciseRoute({int level = 0, bool fullScreen = false}) => GoRoute(
+  parentNavigatorKey: fullScreen ? rootNavigatorKey : null,
   path: 'exercise/:${_id('exerciseId', level)}',
   builder: (_, s) => _detail(
     _param(s, _id('exerciseId', level)),
@@ -185,28 +187,31 @@ GoRoute _exerciseRoute({int level = 0}) => GoRoute(
       _workoutRoute(
         'workout/:${_id('workoutId', level + 1)}',
         level: level + 1,
+        fullScreen: fullScreen,
       ),
   ],
 );
 
 /// Workout detail with its full-screen editor and exercise links.
-GoRoute _workoutRoute(String path, {int level = 0}) => GoRoute(
-  path: path,
-  builder: (_, s) => _detail(
-    _param(s, _id('workoutId', level)),
-    (id) => WorkoutDetailScreen(workoutId: id),
-  ),
-  routes: [
+GoRoute _workoutRoute(String path, {int level = 0, bool fullScreen = false}) =>
     GoRoute(
-      path: 'edit',
-      parentNavigatorKey: rootNavigatorKey,
-      builder: (_, s) => ReadableWidth(
-        child: WorkoutScreen(workoutId: _param(s, _id('workoutId', level))),
+      parentNavigatorKey: fullScreen ? rootNavigatorKey : null,
+      path: path,
+      builder: (_, s) => _detail(
+        _param(s, _id('workoutId', level)),
+        (id) => WorkoutDetailScreen(workoutId: id),
       ),
-    ),
-    _exerciseRoute(level: level),
-  ],
-);
+      routes: [
+        GoRoute(
+          path: 'edit',
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (_, s) => ReadableWidth(
+            child: WorkoutScreen(workoutId: _param(s, _id('workoutId', level))),
+          ),
+        ),
+        _exerciseRoute(level: level, fullScreen: fullScreen),
+      ],
+    );
 
 const _tabs = [
   (AppIcons.home, AppIcons.homeSolid, 'Home'),

@@ -99,7 +99,10 @@ void main() {
         ]);
         await repo.finish(id, bodyweightKg: null);
       }
-      if (live) await repo.start(name: 'Pull day');
+      if (live) {
+        final id = await repo.start(name: 'Pull day');
+        await repo.addExercise(id, 1, position: 0, sets: 1);
+      }
       return SettingsRepository(db).get();
     }))!;
 
@@ -609,6 +612,27 @@ void main() {
     await settle(tester);
     expect(find.text('Select a workout'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'day'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('live exercise history opens above the same workout', (
+    tester,
+  ) async {
+    await pumpApp(tester, tablet, live: true);
+    await go(tester, '/workout');
+    final workout = tester.element(find.byType(WorkoutScreen));
+    await tap(tester, find.text('Bench press'));
+    expect(location(), '/workout/exercise/1');
+    expect(find.byType(ExerciseDetailScreen), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+
+    await tap(tester, find.text('Push day'));
+    expect(location(), '/workout/exercise/1/workout/1');
+    await back(tester);
+    await back(tester);
+    expect(location(), '/workout');
+    expect(tester.element(find.byType(WorkoutScreen)), same(workout));
+    expect(find.text('Bench press'), findsOneWidget);
     await close(tester);
   });
 

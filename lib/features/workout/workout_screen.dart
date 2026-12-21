@@ -519,9 +519,7 @@ class _NoteLine extends StatelessWidget {
             children: [
               AppIcon(AppIcons.note, size: IconSizes.xs, color: muted),
               const SizedBox(width: Space.xs),
-              Expanded(
-                child: Text(note, style: CardText.of(context).support),
-              ),
+              Expanded(child: Text(note, style: CardText.of(context).support)),
             ],
           ),
         ),
@@ -697,6 +695,48 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
       if (ex.restSeconds case final rest?) 'Rest ${fmtClock(rest)}',
     ].join(' · ');
 
+    final header = Padding(
+      padding: const EdgeInsets.only(top: Space.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            ex.exercise.name,
+            style: text.title.copyWith(color: scheme.primary),
+          ),
+          if (superset != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Tag(
+                '${supersetLabel(superset.count)} · '
+                '${superset.index + 1} of ${superset.count}',
+                color: scheme.primary,
+              ),
+            ),
+          if (meta.isNotEmpty) Text(meta, style: text.support),
+          if (increase != null)
+            Text(
+              'Every set reached '
+              '${shared.repsMax == null ? 'its top reps' : '${shared.repsMax} reps'} '
+              'last time. '
+              'Try +${fmtWeight(increase, unit)} ${unit.label}.',
+              style: text.support.copyWith(color: scheme.primary),
+            ),
+          if (ex.exercise.notes case final notes? when notes.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(notes, style: text.support),
+            ),
+          if (ex.note case final note?)
+            _NoteLine(
+              note,
+              semanticsHint: 'Edit note',
+              onTap: () => _editNote(ex),
+            ),
+        ],
+      ),
+    );
+
     return Material(
       color: scheme.surface,
       shape: RoundedRectangleBorder(
@@ -713,49 +753,19 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: Space.xs),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          ex.exercise.name,
-                          style: text.title.copyWith(color: scheme.primary),
-                        ),
-                        if (superset != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Tag(
-                              '${supersetLabel(superset.count)} · '
-                              '${superset.index + 1} of ${superset.count}',
-                              color: scheme.primary,
+                  child: live
+                      ? InkWell(
+                          borderRadius: Radii.smAll,
+                          onTap: () =>
+                              context.go('/workout/exercise/${ex.exercise.id}'),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: kMinTap,
                             ),
+                            child: header,
                           ),
-                        if (meta.isNotEmpty)
-                          Text(meta, style: text.support),
-                        if (increase != null)
-                          Text(
-                            'Every set reached '
-                            '${shared.repsMax == null ? 'its top reps' : '${shared.repsMax} reps'} '
-                            'last time. '
-                            'Try +${fmtWeight(increase, unit)} ${unit.label}.',
-                            style: text.support.copyWith(color: scheme.primary),
-                          ),
-                        if (ex.exercise.notes case final notes?
-                            when notes.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(notes, style: text.support),
-                          ),
-                        if (ex.note case final note?)
-                          _NoteLine(
-                            note,
-                            semanticsHint: 'Edit note',
-                            onTap: () => _editNote(ex),
-                          ),
-                      ],
-                    ),
-                  ),
+                        )
+                      : header,
                 ),
                 PopupMenuButton<String>(
                   icon: AppIcon(AppIcons.more, color: lift.muted),
