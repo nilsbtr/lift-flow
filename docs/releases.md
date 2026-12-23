@@ -12,19 +12,32 @@ All of them have the same version code and key, so one can be installed over the
 
 ## Publish a version
 
-1. Raise `version` in `pubspec.yaml` in a pull request, for example to `0.2.0+1`. The number after the `+` only matters for local builds: a release uses the number of the workflow run, which always goes up.
-2. After the merge, tag the commit on `main`:
+On GitHub, open **Actions › Release › Run workflow** and choose what to build, or use the command line:
 
-   ```sh
-   git switch main && git pull
-   git tag v0.2.0 && git push origin v0.2.0
-   ```
+```sh
+gh workflow run release.yml -f kind=minor
+```
 
-The workflow stops if the tag does not match `pubspec.yaml` or is not on `main`. A release tag can neither be moved nor deleted, so a mistake is fixed with the next version.
+| Kind    | Version        | For                                       |
+| ------- | -------------- | ----------------------------------------- |
+| `test`  | `0.1.0-test`   | Trying `main` on a phone. Not published   |
+| `patch` | 0.1.0 to 0.1.1 | Only fixes                                |
+| `minor` | 0.1.0 to 0.2.0 | Something new                             |
+| `major` | 0.1.0 to 1.0.0 | A big step, or the first finished version |
 
-## Build an APK for testing
+The workflow waits until CI has passed on `main`, builds and signs the app, creates the tag and publishes the release. Its notes list the pull requests since the last one, so their titles are the changelog.
 
-`gh workflow run release.yml` builds and signs `main` without publishing. The files are artifacts of that run:
+A release tag can neither be moved nor deleted. A mistake is fixed with the next version.
+
+## Version numbers
+
+The latest release is the only place that knows the current version. Nothing has to be raised in a file, and `pubspec.yaml` stays at `0.0.0`, which is what local builds show.
+
+Settings shows the version and, in brackets, the build number. That is the number of the workflow run and the version code for Android. It goes up with every build, also for tests, so a newer build always installs over an older one. Do not rename or replace `release.yml`: the count would start again at 1.
+
+## Get a test build
+
+The files are artifacts of the run:
 
 ```sh
 gh run download <run id> --name apk          # or app-bundle
@@ -46,7 +59,7 @@ base64 < ~/lift-flow-release.keystore | gh secret set ANDROID_KEYSTORE_BASE64 --
 gh secret set ANDROID_KEYSTORE_PASSWORD --env release
 ```
 
-The secrets are in the environment `release`, which only `main` and tags such as `v0.2.0` can use. Only `.github/scripts/sign.sh` sees them, after everything is built.
+The secrets are in the environment `release`, which only `main` can use. Only `.github/scripts/sign.sh` sees them, after everything is built.
 
 ## The Play Store
 

@@ -1,7 +1,8 @@
 name: lift_flow
 description: "Lift Flow - a fully local, minimal gym tracker."
 publish_to: 'none'
-version: 0.1.0+1
+# Only for local builds. The release workflow sets the real version, see docs/releases.md.
+version: 0.0.0+1
 
 environment:
   sdk: ^3.13.4

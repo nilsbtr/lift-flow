@@ -2,7 +2,7 @@
 # Signs the APKs and the app bundle in build/ with the release key and puts them
 # into the current folder:
 #
-#   KEYSTORE_BASE64=… KEYSTORE_PASSWORD=… .github/scripts/sign.sh lift-flow-v0.2.0-12
+#   KEYSTORE_BASE64=… KEYSTORE_PASSWORD=… .github/scripts/sign.sh lift-flow-0.2.0-12
 set -euo pipefail
 
 name=$1

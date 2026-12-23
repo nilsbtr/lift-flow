@@ -21,8 +21,8 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        // From pubspec.yaml, or the number of the workflow run for a release. The same for every
-        // processor, see force-version-code-ignoring-abi in gradle.properties.
+        // Set by the release workflow, from pubspec.yaml in local builds. The version code is the
+        // same for every processor, see force-version-code-ignoring-abi in gradle.properties.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
