@@ -46,6 +46,8 @@ A gym tracker for Android that keeps everything on the phone. There is no accoun
 
 Signed APKs will be on the [releases page](https://github.com/nilsbtr/lift-flow/releases). There is none yet, so for now the app has to be built from source. It is not in the Play Store.
 
+Take the file that ends in `arm64-v8a`. The one that ends in `armeabi-v7a` is for old phones with a 32-bit processor.
+
 There is an iOS project in the repository, but only Android is developed and tested.
 
 ## Development

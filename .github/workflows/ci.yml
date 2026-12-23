@@ -61,7 +61,7 @@ jobs:
           java-version: 21
           cache: gradle
       - uses: ./.github/actions/flutter
-      - run: flutter build apk --release
+      - run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm
 
   # Stops new packages with known vulnerabilities.
   dependencies:

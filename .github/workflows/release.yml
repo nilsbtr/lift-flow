@@ -1,7 +1,7 @@
 name: Release
 
-# A tag such as v0.2.0 publishes a release with a signed APK.
-# Started by hand, it only builds the APK, for testing on a phone.
+# A tag such as v0.2.0 publishes a release with signed APKs.
+# Started by hand, it only builds them, for testing on a phone.
 on:
   push:
     tags: ['v*']
@@ -46,36 +46,30 @@ jobs:
       - uses: ./.github/actions/flutter
 
       # The run number is the version code. It only goes up, so each build installs over the last one.
-      - run: flutter build apk --release --build-number="$GITHUB_RUN_NUMBER"
+      - name: Build the APKs
+        run: >-
+          flutter build apk --release --build-number="$GITHUB_RUN_NUMBER"
+          --split-per-abi --target-platform android-arm64,android-arm
+      - name: Build the app bundle
+        run: flutter build appbundle --release --build-number="$GITHUB_RUN_NUMBER"
 
       # Gradle signs with a debug key. Only this step sees the real one, no package or plugin does.
       - name: Sign
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error::The release environment has no signing key, see docs/releases.md."
-            exit 1
-          fi
-          name=${GITHUB_REF_NAME//\//-}
-          apk="lift-flow-$name-$GITHUB_RUN_NUMBER.apk"
-          keystore="$RUNNER_TEMP/release.keystore"
-          trap 'rm -f "$keystore"' EXIT
-          base64 --decode <<< "$KEYSTORE_BASE64" > "$keystore"
-          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$apksigner" sign --ks "$keystore" --ks-pass env:KEYSTORE_PASSWORD \
-            --out "$apk" build/app/outputs/flutter-apk/app-release.apk
-          "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
-          if grep -q 'CN=Android Debug' "$RUNNER_TEMP/certs.txt"; then
-            echo "::error::The APK is signed with a debug key."
-            exit 1
-          fi
+        run: .github/scripts/sign.sh "lift-flow-${GITHUB_REF_NAME//\//-}-$GITHUB_RUN_NUMBER"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apk
           path: lift-flow-*.apk
+          if-no-files-found: error
+      # For the Play Store. Phones cannot install it, so it is not part of the release.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-bundle
+          path: lift-flow-*.aab
           if-no-files-found: error
 
   publish:

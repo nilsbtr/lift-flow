@@ -1,6 +1,14 @@
 # Releases
 
-`.github/workflows/release.yml` builds the APK, signs it and publishes it.
+`.github/workflows/release.yml` builds the app, signs it and publishes it.
+
+| File                | For                                                                      |
+| ------------------- | ------------------------------------------------------------------------ |
+| `…-arm64-v8a.apk`   | Nearly all phones                                                        |
+| `…-armeabi-v7a.apk` | Old phones with a 32-bit processor                                       |
+| `….aab`             | The Play Store. An artifact of the workflow run, not part of the release |
+
+All of them have the same version code and key, so one can be installed over the other.
 
 ## Publish a version
 
@@ -16,13 +24,13 @@ The workflow stops if the tag does not match `pubspec.yaml` or is not on `main`.
 
 ## Build an APK for testing
 
-`gh workflow run release.yml` builds and signs `main` without publishing. The APK is an artifact of that run:
+`gh workflow run release.yml` builds and signs `main` without publishing. The files are artifacts of that run:
 
 ```sh
-gh run download <run id> --name apk
+gh run download <run id> --name apk          # or app-bundle
 ```
 
-It has the same key as a release, so it installs over one and keeps the data.
+They have the same key as a release, so they install over one and keep the data.
 
 ## The signing key
 
@@ -38,4 +46,8 @@ base64 < ~/lift-flow-release.keystore | gh secret set ANDROID_KEYSTORE_BASE64 --
 gh secret set ANDROID_KEYSTORE_PASSWORD --env release
 ```
 
-The secrets are in the environment `release`, which only `main` and tags such as `v0.2.0` can use. Only the step that signs the APK sees them.
+The secrets are in the environment `release`, which only `main` and tags such as `v0.2.0` can use. Only `.github/scripts/sign.sh` sees them, after everything is built.
+
+## The Play Store
+
+Google signs what the Play Store delivers. When the app is set up there, give Google a copy of this key instead of using a generated one, before the first open testing or production release. Otherwise the two versions have different signatures, and switching between them means losing the data.
