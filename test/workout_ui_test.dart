@@ -411,7 +411,10 @@ void main() {
         );
         id = await repo.start();
         await (db.update(db.workouts)..where((w) => w.id.equals(id))).write(
-          WorkoutsCompanion(startedAt: Value(DateTime.now().subtract(ago))),
+          // Not from the clock again: a second could pass in between.
+          WorkoutsCompanion(
+            startedAt: Value(lastSet.subtract(ago - lastSetAgo)),
+          ),
         );
         final (_, sets) = await repo.addExercise(
           id,

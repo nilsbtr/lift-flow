@@ -1,0 +1,38 @@
+name: Bug
+description: Something in the app does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: Screenshots help. You can paste them here.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated?
+      placeholder: |
+        1. Start a workout from a template
+        2. Complete a set of …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone or tablet, and its Android version
+      placeholder: Pixel 9, Android 16
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the app
+      description: At the bottom of Settings, or the commit if you built it yourself.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: Issues are public. A backup file contains your whole training history, notes and body weight, so please don’t attach one.

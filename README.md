@@ -1,89 +1,105 @@
+<img src="assets/icon/icon.png" width="88" alt="">
+
 # Lift Flow
 
-A fully local, minimal gym tracker built with Flutter. No accounts, no network, no ads. All data lives in an on-device SQLite database.
+A gym tracker for Android that keeps everything on the phone. There is no account, no server and no advertising, and the app does not even ask for access to the internet.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
+    <img src="docs/images/home-light.png" width="32%" alt="Home: the training days of this week, the last workout and the templates">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/workout-dark.png">
+    <img src="docs/images/workout-light.png" width="32%" alt="A running workout: two bench press sets are done, the plates for the next one are drawn on a bar, and the rest timer counts down">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.png">
+    <img src="docs/images/progress-light.png" width="32%" alt="Progress: a calendar of all training days, the volume of each week and the balance between muscles">
+  </picture>
+</p>
 
 ## Features
 
-- **Workouts**: start empty or from a template. Log load × reps per set, see the previous session's sets, and complete sets with ✓. Mark sets as warm-up, drop, failure, or AMRAP, add a note, and optionally log RPE or RIR. Beaten records show up as you log. Unchecked sets are dropped on finish, or marked done first. A workout can end at its last set when you finish late, a forgotten one is caught after 4 h, and a default name becomes e.g. "Chest and arms". Link exercises into supersets or circuits (focus alternates and rest starts after the round), replace an exercise without losing its sets, add warm-up sets in one tap, set a rest time per exercise, and add a note to the workout or to an exercise in it. When every set reached the top of the rep range, the next weight is suggested. Plate-loaded exercises picture the bar with the plates for the next set, whether you log the total, one side, or a bar loaded at one end.
-- **Rest timer**: starts automatically after each set or by hand from the app bar, with ±15 s, Skip, presets (60, 90, 120, 180 s) and a custom time. In the background, an ongoing workout notification stays up and a rest countdown adds Skip and +30 s buttons that also work from the lock screen. An alert fires when the rest ends, or an optional sound if the app is open.
-- **Templates**: reusable workouts in which every set has its own type and target: weight and reps, or a time or distance. Targets show in the workout until you reach them, then your last session takes over. Create one from scratch or from a finished workout. Group templates into collapsible folders, duplicate them, and set rest and supersets per exercise.
-- **Exercises**: weights, bodyweight, time (planks, holds) or distance (runs, rows, carries), filed under a muscle group (required, with optional secondary muscles), with equipment (built in, or your own with its bar weight or weight step) and one or two dumbbells or one side at a time, which count in volume. The list can be searched by name, muscle or equipment, grouped by muscle group, equipment or type, and sorted by name, last logged or most logged. The picker lists recent and frequent exercises first and matches loosely (“db bench”). The exercise page shows a rep-max table and links each session to its workout. Bodyweight exercises can track added or assisted load. Time and distance exercises can carry a weight; distance is logged in km or mi, or in m or yd with a weight, and time sets have a stopwatch. An exercise that has logged sets is archived instead of deleted.
-- **App lock**: optional. Unlocks with the phone’s own fingerprint, face, PIN, pattern or password, on a cold start and after 5 minutes in the background. The app is hidden while locked, and from the recents list on Android 13+ (older versions block screenshots instead).
-- **App shortcuts**: long-press the app icon to start one of your four most recently used templates.
-- **Home-screen widget** (Android): this week’s training days and a button that starts your next template, or continues the running workout.
-- **Tablets and landscape**: from 600 dp wide the tabs move to a side rail, and from 840 dp History and the exercise list show the selected workout or exercise beside the list. Other screens keep a readable column width.
-- **History & records**: workouts grouped by month, with search, template and exercise filters, and a month calendar; log a past workout, edit its date and times, or do it again. Home shows a tappable weekly strip (weeks start on Monday, Sunday, or Saturday), the last workout, and this week’s volume against the same point last week. Per-exercise history and PRs (heaviest, best e1RM, best load, most reps, longest time, longest distance, best pace).
-- **Progress**: consistency calendar, weekly training (3M to All), muscle balance with a configurable weekly-sets band, top lifts, recent records, lifetime totals with a year in review, and body weight with a 7-day average. Weigh-ins can be backdated, edited, and undone after a delete.
-- **Settings**: kg/lb, body weight, light/dark/system theme, pure-black mode, Material You colors (Android 12+), rest defaults, set effort (RPE or RIR), bar weight and available plates, keep screen on, and JSON backup export/import with the date of the last backup.
-- **Reminders**: optional weekly notifications on the training days and time you pick, scheduled on the phone.
-- **CSV export**: every completed set as one row, for spreadsheets.
+**Log a workout**
 
-## Tech stack
+- Weights, body weight with added or assisted load, time and distance. The sets of the last session are next to the new ones.
+- Warm-up, drop, failure and AMRAP sets, supersets and circuits, notes, and effort as RPE or RIR.
+- The next weight is suggested once every set reached the top of its rep range, and a picture of the bar shows which plates to load.
+- The rest timer starts by itself. Skip and +30 s also work from the lock screen.
+- Records show up while you log. A workout you forgot to finish can end at its last set.
 
-| Concern     | Package                                                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| UI          | `material_ui` (Material 3), custom theme and tokens, `dynamic_color`                                                            |
-| State       | `flutter_riverpod` 3                                                                                                            |
-| Routing     | `go_router` (`StatefulShellRoute` with 5 tabs)                                                                                  |
-| Persistence | `drift` + `drift_flutter` (SQLite, WAL)                                                                                         |
-| Icons       | Streamline Flex SVGs compiled with `vector_graphics_compiler`                                                                   |
-| Platform    | `flutter_local_notifications`, `flutter_timezone`, `wakelock_plus`, `file_picker`, `local_auth`, `quick_actions`, `home_widget` |
+**Plan and look back**
 
-## Getting started
+- Templates in folders, with a type and a target for every set.
+- History with search, filters and a calendar. Past workouts can be added and edited.
+- Volume per week, balance between muscles, estimated one-rep maxes, records, and body weight with a 7-day average.
 
-Requires the Flutter SDK (Dart `^3.13.4`). Android is the primary target.
+**On the phone**
+
+- A home-screen widget, app shortcuts for recent templates, and reminders on training days.
+- Light, dark and pure black themes, Material You colors, and a layout for tablets.
+- An optional app lock with the fingerprint, face or PIN of the phone.
+- Backups as a JSON file, and a CSV export for spreadsheets.
+
+## Install
+
+Signed APKs will be on the [releases page](https://github.com/nilsbtr/lift-flow/releases). There is none yet, so for now the app has to be built from source. It is not in the Play Store.
+
+There is an iOS project in the repository, but only Android is developed and tested.
+
+## Development
+
+Needs [Flutter](https://docs.flutter.dev/get-started/install) with Dart 3.13.4 or newer, and the Android SDK.
 
 ```sh
 flutter pub get
-dart run build_runner build   # regenerate lib/data/database.g.dart
 flutter run
 ```
 
-## Common commands
+| Command                           | What it does                                                           |
+| --------------------------------- | ---------------------------------------------------------------------- |
+| `flutter analyze`                 | Lint and types                                                         |
+| `flutter test`                    | Tests of the logic, the database, its migrations and the screens       |
+| `flutter build bundle`            | Finds compile errors that the two above miss, without the Android SDK  |
+| `flutter build apk`               | Release build, signed with a debug key                                 |
+| `dart run build_runner build`     | Generates the database code after a change to `lib/data/database.dart` |
+| `dart run flutter_launcher_icons` | Builds the launcher icons from `assets/icon/`                          |
 
-```sh
-flutter analyze
-flutter test
-flutter build bundle             # catches kernel compile errors without an Android SDK
-dart run flutter_launcher_icons  # regenerate launcher icons from assets/icon/
-```
-
-## Project layout
+## Structure
 
 ```
 lib/
-  main.dart        startup: open DB, preload settings/live workout/rest/icons, runApp
-  app.dart         MaterialApp, theme mode, wakelock, background notifications
-  router.dart      routes, navigation shell (bottom bar or rail), list-detail panes, live workout bar
-  providers.dart   Riverpod providers (repositories, streams, settings, rest timer)
-  data/            drift schema, enums, repositories, backup service
-  domain/          pure logic: unit conversion/formatting, PR/e1RM calculation, stats, plate math, warm-ups, supersets, the widget’s next template
-  features/        screens by tab: home, history, gym, workout, settings, plus the lock screen
-  services/        local notifications, device authentication, launcher shortcuts, home-screen widget
-  theme/           colors, text theme, spacing/radius/motion tokens, icons
-  widgets/         shared widgets (sheets, dialogs, cards, PeriodicBuilder, adaptive layout)
-assets/
-  icons/           SVG icons (14×14 grid)
-  fonts/           Quicksand (display), Nunito Sans (body)
-  icon/            launcher icon sources
-test/               unit, in-memory DB, chart, and schema migration tests
+  data/        tables, repositories and backups
+  domain/      units, records, stats, plates and supersets, without any framework
+  features/    the screens, one folder for each tab
+  services/    notifications, app lock, shortcuts and the home-screen widget
+  theme/       colors, type, spacing and icons
+  widgets/     shared widgets and charts
+  providers.dart, router.dart, app.dart, main.dart
+android/       also holds the native code of the widget
+assets/        icons, fonts and the launcher icon
+drift_schemas/ every version of the database, for the migration tests
+test/
+docs/          releases and the settings of the repository
 ```
 
-## Data & backups
+It is built with [Riverpod](https://riverpod.dev) for state, [go_router](https://pub.dev/packages/go_router) for navigation and [drift](https://drift.simonbinder.eu) on SQLite for data. [AGENTS.md](AGENTS.md) describes the architecture and the conventions in detail, for people and coding agents alike.
 
-- Weights are stored in kg, durations in seconds and distances in metres, and converted for display.
-- App lock is a device setting: it isn’t exported, and importing a backup keeps this device’s choice.
-- Warm-up sets are kept but left out of totals, stats, and records.
-- Backups are versioned JSON files (format v4, max 20 MB). Import validates the file and then replaces all data in a single transaction. Backups from older versions still import.
-- Home suggests a backup after every 10 finished workouts, and Settings shows the date of the last one. Importing a backup counts as backed up from the day the file was made.
-- Import and “Delete all data” are refused while a workout is running.
-- The CSV export is for spreadsheets and can’t be imported. Weights are listed in kg and in your unit.
+## Your data
+
+- Everything is in one SQLite database on the phone. Weights are stored in kg, times in seconds and distances in metres, and converted for display.
+- Android's own backup can copy the database to your Google account. You can turn that off in the settings of the phone.
+- A backup file is JSON that is not encrypted. Importing one checks it first and then replaces all data at once. Files from older versions of the app still work.
+- The CSV export is for spreadsheets and cannot be imported.
 
 ## Contributing
 
-Conventions and architecture notes for contributors and coding agents are in [AGENTS.md](AGENTS.md).
+Bug reports and ideas are welcome as [issues](https://github.com/nilsbtr/lift-flow/issues/new/choose). Pull requests from outside are closed, see [CONTRIBUTING](.github/CONTRIBUTING.md). Please report security problems [in private](.github/SECURITY.md).
 
-## Licenses
+## Credits and license
 
-- Fonts: Quicksand and Nunito Sans, SIL OFL (see `assets/fonts/*-OFL.txt`).
-- Icons: [Streamline Flex](https://www.streamlinehq.com) free set, CC BY 4.0. Some icons are custom and drawn to match.
+The code is available under the [MIT license](LICENSE). It includes the work of others:
+
+- The icons are from the free [Streamline Flex](https://www.streamlinehq.com) set ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Some are drawn to match it.
+- The fonts are Quicksand and Nunito Sans, both under the SIL Open Font License ([Quicksand](assets/fonts/Quicksand-OFL.txt), [Nunito Sans](assets/fonts/NunitoSans-OFL.txt)).
