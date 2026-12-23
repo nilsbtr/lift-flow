@@ -44,9 +44,12 @@ A gym tracker for Android that keeps everything on the phone. There is no accoun
 
 ## Install
 
-Signed APKs will be on the [releases page](https://github.com/nilsbtr/lift-flow/releases). There is none yet, so for now the app has to be built from source. It is not in the Play Store.
+Needs Android 7 or newer.
 
-Take the file that ends in `arm64-v8a`. The one that ends in `armeabi-v7a` is for old phones with a 32-bit processor.
+1. Download the APK that ends in `arm64-v8a` from the [latest release](https://github.com/nilsbtr/lift-flow/releases/latest). The one that ends in `armeabi-v7a` is for old phones with a 32-bit processor.
+2. Open it on the phone and allow the installation when Android asks.
+
+Newer versions install over the old one and keep your data. The app does not look for updates by itself, and it is not in the Play Store.
 
 There is an iOS project in the repository, but only Android is developed and tested.
 
@@ -83,7 +86,7 @@ android/       also holds the native code of the widget
 assets/        icons, fonts and the launcher icon
 drift_schemas/ every version of the database, for the migration tests
 test/
-docs/          releases and the settings of the repository
+docs/          how to publish a release, settings of the repository
 ```
 
 It is built with [Riverpod](https://riverpod.dev) for state, [go_router](https://pub.dev/packages/go_router) for navigation and [drift](https://drift.simonbinder.eu) on SQLite for data. [AGENTS.md](AGENTS.md) describes the architecture and the conventions in detail, for people and coding agents alike.
