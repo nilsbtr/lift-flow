@@ -1,0 +1,8 @@
+* text=auto eol=lf
+
+# Generated, so GitHub folds them in pull requests and leaves them out of the language statistics.
+*.g.dart linguist-generated
+lib/data/database.steps.dart linguist-generated
+drift_schemas/** linguist-generated
+test/drift/**/generated/** linguist-generated
+pubspec.lock linguist-generated

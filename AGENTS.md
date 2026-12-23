@@ -6,6 +6,7 @@ Lift Flow is a local-only Flutter gym tracker (Android first). See [README.md](R
 
 - Codegen after editing `lib/data/database.dart`: `dart run build_runner build` (build_runner 2.16 no longer has `--delete-conflicting-outputs`).
 - Validate every change with `flutter analyze` and `flutter test`. Run `flutter build bundle` too: it catches kernel compile errors that analyze/test miss.
+- CI (`.github/workflows/ci.yml`) runs analyze, the tests, codegen (the committed code must match) and a release APK build on every pull request. All workflows get Flutter from `.github/actions/flutter`; raise its version there when you upgrade. Pin actions to a full commit hash. Never raise the version in `pubspec.yaml`: the release workflow takes it from the latest release, see [docs/releases.md](docs/releases.md). Titles of pull requests become the release notes. GitHub settings and rulesets are in [docs/repository.md](docs/repository.md).
 - Android package id: `com.nilsbtr.liftflow`. Clear app data with `adb shell pm clear com.nilsbtr.liftflow`. Read startup errors with `adb logcat -d -s flutter:*`.
 
 ## Conventions

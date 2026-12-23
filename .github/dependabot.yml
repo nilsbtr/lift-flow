@@ -1,0 +1,47 @@
+version: 2
+
+updates:
+  - package-ecosystem: pub
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '07:00'
+      timezone: Europe/Berlin
+    # Bad releases are usually found within days. Security updates do not wait.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # The Android Gradle Plugin, Kotlin and the desugaring library.
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: monthly
+      time: '07:00'
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    groups:
+      android:
+        patterns: ['*']
+    ignore:
+      # Major versions have to fit the Flutter version, so they are updated together with it.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directories: [/, /.github/actions/*]
+    schedule:
+      interval: weekly
+      day: monday
+      time: '07:00'
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']

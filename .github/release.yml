@@ -1,0 +1,4 @@
+# What the generated release notes leave out.
+changelog:
+  exclude:
+    authors: [dependabot]

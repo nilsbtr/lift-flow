@@ -1,0 +1,129 @@
+name: Release
+run-name: ${{ inputs.kind == 'test' && 'Test build' || format('Release ({0})', inputs.kind) }}
+
+# Builds and signs main. Anything but a test build gets the next version and is published.
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: What to build
+        type: choice
+        default: test
+        options:
+          - test # signed, but not published
+          - patch # 0.1.0 to 0.1.1, only fixes
+          - minor # 0.1.0 to 0.2.0, something new
+          - major # 0.1.0 to 1.0.0, a big step
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      checks: read # to see the result of CI
+    # Holds the signing key. Only main can use it.
+    environment: release
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choose the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ inputs.kind }}
+        run: |
+          # Everything before the first release was 0.1.0.
+          latest=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 \
+            --json tagName --jq '.[0].tagName // "v0.1.0"')
+          version=$(.github/scripts/version.sh "$latest" "$KIND")
+          tag=$(git ls-remote --tags origin "refs/tags/v$version")
+          if [ -n "$tag" ]; then
+            echo "::error::The tag v$version already exists without a release."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version, build $GITHUB_RUN_NUMBER" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Right after a merge, CI is still running on main.
+      - name: Wait for CI
+        if: inputs.kind != 'test'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in {1..40}; do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=All%20checks" \
+              --jq '.check_runs[0].conclusion // ""')
+            if [ "$result" = success ]; then exit 0; fi
+            if [ -n "$result" ]; then break; fi
+            sleep 30
+          done
+          echo "::error::CI has not passed on this commit (${result:-no result})."
+          exit 1
+
+      # No caches here, so that no other workflow can put something into a release.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: ./.github/actions/flutter
+
+      # The run number is the version code. It only goes up, so each build installs over the last one.
+      - name: Build the APKs
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          flutter build apk --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
+          --split-per-abi --target-platform android-arm64,android-arm
+      - name: Build the app bundle
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: flutter build appbundle --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
+
+      # Gradle signs with a debug key. Only this step sees the real one, no package or plugin does.
+      - name: Sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: .github/scripts/sign.sh "lift-flow-$VERSION-$GITHUB_RUN_NUMBER"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk
+          path: lift-flow-*.apk
+          if-no-files-found: error
+      # For the Play Store. Phones cannot install it, so it is not part of the release.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-bundle
+          path: lift-flow-*.aab
+          if-no-files-found: error
+
+  publish:
+    if: inputs.kind != 'test'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # to create the release and its tag
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "v$VERSION" lift-flow-*.apk --target "$GITHUB_SHA" \
+            --title "Lift Flow $VERSION" --generate-notes | tee -a "$GITHUB_STEP_SUMMARY"
