@@ -12,22 +12,35 @@ All of them have the same version code and key, so one can be installed over the
 
 ## Publish a version
 
-On GitHub, open **Actions › Release › Run workflow** and choose what to build, or use the command line:
+1. **Merge** everything that belongs in the version. Merging alone never publishes anything.
+2. **Try it** on a phone with a [test build](#get-a-test-build) if something changed that tests do not cover, such as notifications, the widget or a package.
+3. **Start the release.** On GitHub, open **Actions › Release › Run workflow** and choose the kind, or use the command line:
 
-```sh
-gh workflow run release.yml -f kind=minor
-```
+   ```sh
+   gh workflow run release.yml -f kind=minor
+   ```
 
-| Kind    | Version        | For                                       |
-| ------- | -------------- | ----------------------------------------- |
-| `test`  | `0.1.0-test`   | Trying `main` on a phone. Not published   |
-| `patch` | 0.1.0 to 0.1.1 | Only fixes                                |
-| `minor` | 0.1.0 to 0.2.0 | Something new                             |
-| `major` | 0.1.0 to 1.0.0 | A big step, or the first finished version |
+4. **Wait** about 15 minutes. The workflow chooses the version, waits until CI has passed on `main`, builds and signs the app, creates the tag and publishes the release with both APKs.
+5. **Describe it.** The notes start as a list of the pull requests since the last release, made from their titles. Put a few sentences for users above it: what is new, and what they have to do, if anything. The pencil on the release page edits it, or:
 
-The workflow waits until CI has passed on `main`, builds and signs the app, creates the tag and publishes the release. Its notes list the pull requests since the last one, so their titles are the changelog.
+   ```sh
+   gh release view v1.1.0 --json body --jq .body > notes.md
+   gh release edit v1.1.0 --notes-file notes.md
+   ```
 
-A release tag can neither be moved nor deleted. A mistake is fixed with the next version.
+| Kind    | Version        | For                                             |
+| ------- | -------------- | ----------------------------------------------- |
+| `test`  | `1.0.0-test`   | Trying `main` on a phone. Not published         |
+| `patch` | 1.0.0 to 1.0.1 | Only fixes                                      |
+| `minor` | 1.0.0 to 1.1.0 | Something new                                   |
+| `major` | 1.0.0 to 2.0.0 | A milestone, or when users have to do something |
+
+The kind describes what changes for users, not in the code.
+
+### If something goes wrong
+
+- **The workflow fails before "publish":** nothing was published. Fix the cause and start it again. The version stays the same, only the build number goes up.
+- **The release has a bug:** publish a `patch`. A release tag can neither be moved nor deleted, and phones do not install a lower build number over a higher one.
 
 ## Version numbers
 

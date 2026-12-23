@@ -86,7 +86,7 @@ android/       also holds the native code of the widget
 assets/        icons, fonts and the launcher icon
 drift_schemas/ every version of the database, for the migration tests
 test/
-docs/          releases and the settings of the repository
+docs/          how to publish a release, settings of the repository
 ```
 
 It is built with [Riverpod](https://riverpod.dev) for state, [go_router](https://pub.dev/packages/go_router) for navigation and [drift](https://drift.simonbinder.eu) on SQLite for data. [AGENTS.md](AGENTS.md) describes the architecture and the conventions in detail, for people and coding agents alike.

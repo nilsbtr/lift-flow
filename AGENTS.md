@@ -6,8 +6,21 @@ Lift Flow is a local-only Flutter gym tracker (Android first). See [README.md](R
 
 - Codegen after editing `lib/data/database.dart`: `dart run build_runner build` (build_runner 2.16 no longer has `--delete-conflicting-outputs`).
 - Validate every change with `flutter analyze` and `flutter test`. Run `flutter build bundle` too: it catches kernel compile errors that analyze/test miss.
-- CI (`.github/workflows/ci.yml`) runs analyze, the tests, codegen (the committed code must match) and a release APK build on every pull request. All workflows get Flutter from `.github/actions/flutter`; raise its version there when you upgrade. Pin actions to a full commit hash. Never raise the version in `pubspec.yaml`: the release workflow takes it from the latest release, see [docs/releases.md](docs/releases.md). Titles of pull requests become the release notes. GitHub settings and rulesets are in [docs/repository.md](docs/repository.md).
+- CI (`.github/workflows/ci.yml`) runs analyze, the tests, codegen (the committed code must match) and a release APK build on every pull request. All workflows get Flutter from `.github/actions/flutter`; raise its version there when you upgrade. Pin actions to a full commit hash. GitHub settings and rulesets are in [docs/repository.md](docs/repository.md).
 - Android package id: `com.nilsbtr.liftflow`. Clear app data with `adb shell pm clear com.nilsbtr.liftflow`. Read startup errors with `adb logcat -d -s flutter:*`.
+
+## Releases
+
+The full guide is [docs/releases.md](docs/releases.md). In short:
+
+- Publish only when the user asks for it. A release is public, and its tag can neither be moved nor deleted.
+- Never raise the version in `pubspec.yaml` and never create a tag by hand. The latest GitHub release is the current version, and `release.yml` counts up from it. Local builds show 0.0.0.
+- Start it on `main` with `gh workflow run release.yml -f kind=<patch|minor|major>`: `patch` for fixes only, `minor` for something new, `major` for a milestone or when users have to do something. `kind=test` builds signed APKs without publishing them (`gh run download <run id> --name apk`).
+- It waits for CI, builds, signs and publishes. If it fails before the publish job, nothing is out: fix it and start it again. Fix a published mistake with a `patch`.
+- Afterwards, check that both APKs are on the release, and put a short description for users above the generated list with `gh release edit v<version> --notes-file <file>`.
+- Pull request titles become the release notes, so write them for users: "Add a filter for archived exercises".
+- The version code is the run number of `release.yml`. Don’t rename or replace that file, or the count starts again and phones refuse the update. Keep `force-version-code-ignoring-abi` in `gradle.properties`.
+- The signing key is only in the `release` environment and with the owner. Never ask for it, print it or add it to the repository. Only `.github/scripts/sign.sh` may read it.
 
 ## Conventions
 
