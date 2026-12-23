@@ -62,6 +62,18 @@ jobs:
           cache: gradle
       - uses: ./.github/actions/flutter
       - run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm
+      - run: flutter build appbundle --release
+      # The release workflow runs the same script with the real key.
+      - name: Sign with a throwaway key
+        env:
+          KEYSTORE_PASSWORD: throwaway
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storetype PKCS12 \
+            -keyalg RSA -keysize 4096 -validity 1 -alias liftflow -dname "CN=Test" \
+            -storepass:env KEYSTORE_PASSWORD
+          KEYSTORE_BASE64=$(base64 -w0 "$RUNNER_TEMP/test.keystore")
+          export KEYSTORE_BASE64
+          .github/scripts/sign.sh lift-flow-test
 
   # Stops new packages with known vulnerabilities.
   dependencies:

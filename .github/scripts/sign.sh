@@ -22,7 +22,7 @@ expected=$(keytool -exportcert -keystore "$keystore" -storepass:env KEYSTORE_PAS
   openssl x509 -inform der -noout -fingerprint -sha256 | cut -d= -f2 | tr -d : | tr '[:upper:]' '[:lower:]')
 check() {
   if [ "$2" != "$expected" ]; then
-    echo "::error::$1 is not signed with the release key."
+    echo "::error::$1 is not signed with the release key, but with: ${2:-unknown}"
     exit 1
   fi
   echo "$1 is signed with $2"
@@ -32,8 +32,9 @@ for abi in arm64-v8a armeabi-v7a; do
   apk="$name-$abi.apk"
   "$apksigner" sign --ks "$keystore" --ks-pass env:KEYSTORE_PASSWORD \
     --out "$apk" "build/app/outputs/flutter-apk/app-$abi-release.apk"
+  # The text before "certificate" depends on the version of the build tools.
   check "$apk" "$("$apksigner" verify --print-certs "$apk" |
-    sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')"
+    sed -nE 's/^.*certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' | sort -u)"
 done
 
 # An app bundle is signed like a JAR file, where a second signature is added to the first.
