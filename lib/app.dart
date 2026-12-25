@@ -8,6 +8,7 @@ import 'data/database.dart';
 import 'domain/home_widget.dart';
 import 'features/lock/lock_gate.dart';
 import 'features/workout/workout_actions.dart';
+import 'localizations.dart';
 import 'providers.dart';
 import 'router.dart';
 import 'services/app_lock.dart';
@@ -167,6 +168,9 @@ class _LiftFlowAppState extends ConsumerState<LiftFlowApp> {
         ThemePref.light => ThemeMode.light,
         ThemePref.dark => ThemeMode.dark,
       },
+      localizationsDelegates: [
+        AppLocalizationsDelegate(settings.firstDayOfWeek),
+      ],
       routerConfig: router,
       builder: (_, child) => AppLockGate(child: child!),
     );

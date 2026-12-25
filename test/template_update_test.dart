@@ -75,7 +75,7 @@ void main() {
     ]);
     expect(
       u.summary,
-      'Adds Dip · 2 more sets · higher target for Bench press · new rest time',
+      'adds Dip · 2 more sets · higher target for Bench press · new rest time',
     );
     expect(u.items[0].sets, [
       warm,
@@ -194,23 +194,26 @@ void main() {
     expect(find.text('Save as template'), findsNothing);
 
     await open(ids.last);
-    expect(find.text('Higher target for Bench press'), findsOneWidget);
+    const change = 'Push: higher target for Bench press';
+    expect(find.text('Changes to $change'), findsOneWidget);
     // Nothing changed in time and sets, so they say nothing.
     expect(find.textContaining('±'), findsNothing);
-    await tester.tap(find.text('Update Push'));
+    final done = tester.getTopLeft(find.text('Done'));
+    await tester.tap(find.text('Update template'));
     await settle();
     expect(await stored(), [
       [plan(85), plan(80)],
       [plan(60)],
     ]);
-    expect(find.text('Push updated'), findsOneWidget);
+    expect(find.text('Saved to $change'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Done')), done);
     await tester.tap(find.text('Undo'));
     await settle();
     expect(await stored(), [
       [plan(80), plan(80)],
       [plan(60)],
     ]);
-    expect(find.text('Update Push'), findsOneWidget);
+    expect(find.text('Changes to $change'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
     await tester.runAsync(db.close);

@@ -413,12 +413,32 @@ Future<void> _finishAndSummarize(
       .finish(endedAt: endedAt);
   if (!context.mounted) return;
   context.go('/');
-  if (!saved) return;
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    final root = rootNavigatorKey.currentContext;
-    if (root == null) return;
-    showAppSheet<void>(root, (_) => FinishSummarySheet(workoutId: workoutId));
-  });
+  final root = rootNavigatorKey.currentContext;
+  if (!saved || root == null) return;
+  // Loaded first, so the sheet opens once and at its full height.
+  final container = ProviderScope.containerOf(root, listen: false);
+  final insights = container.listen(
+    workoutInsightsProvider(workoutId).future,
+    (_, _) {},
+  );
+  final update = container.listen(
+    templateUpdateProvider(workoutId).future,
+    (_, _) {},
+  );
+  try {
+    await Future.wait([insights.read(), update.read()])
+        .timeout(const Duration(seconds: 1));
+  } on Exception {
+    // The sheet fills in what is missing.
+  }
+  if (root.mounted) {
+    await showAppSheet<void>(
+      root,
+      (_) => FinishSummarySheet(workoutId: workoutId),
+    );
+  }
+  insights.close();
+  update.close();
 }
 
 class _RestButton extends ConsumerWidget {

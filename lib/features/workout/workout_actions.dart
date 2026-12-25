@@ -4,9 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/history.dart';
 import '../../providers.dart';
 import '../../widgets/common.dart';
-import '../history/workout_times_field.dart';
 
 /// Starts a workout (optionally from a template, or repeating [repeat]),
 /// guarding against a live one.
@@ -52,20 +52,24 @@ Future<void> startWorkout(
   if (context.mounted) context.go('/workout');
 }
 
-/// Asks for a date and time, then opens an empty past workout in the editor.
-/// The workout is not live, so this also works during a running one.
+/// Asks for the day, then opens an empty past workout in the editor, where the
+/// times can be set. It is not live, so this also works during a running one.
 Future<void> logPastWorkout(BuildContext context, WidgetRef ref) async {
   final now = DateTime.now();
-  final start = await pickWorkoutStart(context, now: now);
-  if (start == null || !context.mounted) return;
-  var end = start.add(const Duration(hours: 1));
-  if (end.isAfter(now)) end = now;
-  if (!end.isAfter(start)) end = start.add(const Duration(minutes: 1));
+  final day = await showDatePicker(
+    context: context,
+    initialDate: now,
+    firstDate: DateTime(2000),
+    lastDate: now,
+    helpText: 'Workout date',
+  );
+  if (day == null || !context.mounted) return;
+  final start = pastWorkoutStart(day, now);
   final id = await ref
       .read(workoutRepoProvider)
       .createPast(
         start,
-        end,
+        start.add(kPastWorkoutLength),
         bodyweightKg: ref.read(settingsProvider).bodyweightKg,
       );
   if (context.mounted) await context.push('/history/log/$id');

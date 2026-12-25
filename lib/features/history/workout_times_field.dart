@@ -9,41 +9,6 @@ import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../workout/workout_controller.dart';
 
-/// Asks for a date and then a time, for a workout that has already happened.
-/// Returns null when cancelled or when the result lies in the future.
-Future<DateTime?> pickWorkoutStart(
-  BuildContext context, {
-  DateTime? now,
-}) async {
-  final n = now ?? DateTime.now();
-  final date = await showDatePicker(
-    context: context,
-    initialDate: n,
-    firstDate: DateTime(2000),
-    lastDate: n,
-    helpText: 'Workout date',
-  );
-  if (date == null || !context.mounted) return null;
-  final time = await showTimePicker(
-    context: context,
-    initialTime: TimeOfDay.fromDateTime(n.subtract(const Duration(hours: 1))),
-    helpText: 'Start time',
-  );
-  if (time == null || !context.mounted) return null;
-  final start = DateTime(
-    date.year,
-    date.month,
-    date.day,
-    time.hour,
-    time.minute,
-  );
-  if (start.isAfter(n)) {
-    toast(context, 'That’s in the future.');
-    return null;
-  }
-  return start;
-}
-
 /// Date, start and end of a past workout. Changes are checked, then saved.
 class WorkoutTimesField extends ConsumerWidget {
   const WorkoutTimesField({super.key, required this.workoutId});

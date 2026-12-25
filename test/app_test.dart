@@ -1292,6 +1292,15 @@ void main() {
       final now = DateTime(2026, 10, 14, 12);
       const after = 'End must be after start.';
       const future = 'That’s in the future.';
+      // Logged later: on that day, an hour before now, never in the future.
+      expect(
+        pastWorkoutStart(DateTime(2026, 10, 10), DateTime(2026, 10, 14, 12, 7)),
+        DateTime(2026, 10, 10, 11, 7),
+      );
+      expect(
+        pastWorkoutStart(DateTime(2026, 10, 14), DateTime(2026, 10, 14, 0, 30)),
+        DateTime(2026, 10, 13, 23, 30),
+      );
       expect(workoutTimesError(morning, DateTime(2026, 10, 13, 11), now), isNull);
       expect(workoutTimesError(morning, morning, now), after);
       expect(workoutTimesError(morning, DateTime(2026, 10, 13, 9), now), after);

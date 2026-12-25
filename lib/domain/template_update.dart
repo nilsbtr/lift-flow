@@ -30,11 +30,11 @@ class TemplateUpdate {
   bool get isEmpty =>
       added.isEmpty && raised.isEmpty && moreSets == 0 && newRests == 0;
 
-  /// “Adds Dips · 1 more set · higher target for Squat”
+  /// “adds Dips · 1 more set · higher target for Squat”
   String get summary {
     String names(List<String> n) =>
         n.length == 1 ? n.single : '${n.length} exercises';
-    final text = [
+    return [
       if (added.isNotEmpty) 'adds ${names(added)}',
       if (moreSets > 0) '$moreSets more ${moreSets == 1 ? 'set' : 'sets'}',
       if (raised.isNotEmpty)
@@ -42,7 +42,6 @@ class TemplateUpdate {
             'for ${names(raised)}',
       if (newRests > 0) 'new rest ${newRests == 1 ? 'time' : 'times'}',
     ].join(' · ');
-    return text.isEmpty ? '' : text[0].toUpperCase() + text.substring(1);
   }
 }
 

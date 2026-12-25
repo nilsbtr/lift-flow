@@ -8,6 +8,7 @@ import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/features/history/history_screen.dart';
 import 'package:lift_flow/features/history/month_calendar.dart';
 import 'package:lift_flow/features/history/workout_times_field.dart';
+import 'package:lift_flow/localizations.dart';
 import 'package:lift_flow/features/history/workout_day_sheet.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
@@ -194,6 +195,7 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
+          localizationsDelegates: const [AppLocalizationsDelegate(1)],
           home: Scaffold(body: WorkoutTimesField(workoutId: id)),
         ),
       ),
@@ -208,6 +210,24 @@ void main() {
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
+    // The app’s date format and first day of the week.
+    expect(find.text(label), findsNWidgets(2));
+    final letters = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(DatePickerDialog),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is Text &&
+                  w.data?.length == 1 &&
+                  w.data! == w.data!.toUpperCase() &&
+                  int.tryParse(w.data!) == null,
+            ),
+          ),
+        )
+        .map((t) => t.data)
+        .take(7);
+    expect(letters.join(), 'MTWTFSS');
   });
 
   testWidgets('day sheet lists the workouts of a day', (tester) async {

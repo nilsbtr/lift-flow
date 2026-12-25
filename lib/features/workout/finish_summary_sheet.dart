@@ -30,8 +30,8 @@ class FinishSummarySheet extends ConsumerStatefulWidget {
 class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
   bool _savedTemplate = false;
 
-  /// The template as it was before its update, for Undo.
-  TemplateDetail? _before;
+  /// The update taken over and the template as it was before, for Undo.
+  ({TemplateDetail template, TemplateUpdate update})? _applied;
 
   Future<void> _saveAsTemplate(LoadedWorkout w) async {
     final name = await promptText(
@@ -65,12 +65,12 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
 
   Future<void> _updateTemplate(TemplateDetail d, TemplateUpdate update) async {
     await _write(d, update.items);
-    if (mounted) setState(() => _before = d);
+    if (mounted) setState(() => _applied = (template: d, update: update));
   }
 
   Future<void> _undoUpdate(TemplateDetail before) async {
     await _write(before, before.items);
-    if (mounted) setState(() => _before = null);
+    if (mounted) setState(() => _applied = null);
   }
 
   @override
@@ -82,9 +82,9 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
     final t = Theme.of(context).textTheme;
     final lift = LiftColors.of(context);
 
-    if (loaded == null) return const SizedBox(height: 200);
+    if (loaded == null) return const SizedBox(height: 200, width: .infinity);
     final w = loaded.workout;
-    final before = _before;
+    final applied = _applied;
     final duration = (w.endedAt ?? DateTime.now()).difference(w.startedAt);
     final prev = insights?.previous;
     final lifts = [
@@ -103,10 +103,9 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
     final volume = prev == null || prev.totalVolumeKg <= 0
         ? null
         : _changed(
-            fmtMetricDelta(
-              TrendMetric.volume,
+            fmtDelta(
               w.totalVolumeKg - prev.totalVolumeKg,
-              unit,
+              (kg) => fmtVolume(kg, unit),
             ),
           );
     final same =
@@ -194,48 +193,36 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
               for (final (e, l) in lifts) _LiftRow(e, l, unit),
             ],
             const SizedBox(height: Space.xl),
-            if (before != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: Space.sm),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      '${before.template.name} updated',
-                      style: t.bodyMedium?.copyWith(color: lift.done),
-                    ),
-                    TextButton(
-                      onPressed: () => _undoUpdate(before),
-                      child: const Text('Undo'),
-                    ),
-                  ],
-                ),
-              )
-            else if (_savedTemplate)
-              Padding(
-                padding: const EdgeInsets.only(bottom: Space.sm),
+            // What replaces a button is as tall, so the sheet doesn’t jump.
+            if (_savedTemplate)
+              Container(
+                height: kMinTap,
+                margin: const EdgeInsets.only(bottom: Space.sm),
+                alignment: Alignment.center,
                 child: Text(
                   'Template saved',
-                  textAlign: TextAlign.center,
                   style: t.bodyMedium?.copyWith(color: lift.done),
                 ),
               )
-            else if (fromTemplate.value case (:final template, :final update))
+            else if (applied ?? fromTemplate.value case (
+              :final template,
+              :final update,
+            ))
               if (!update.isEmpty) ...[
                 Text(
-                  update.summary,
+                  '${applied == null ? 'Changes to' : 'Saved to'} '
+                  '${template.template.name}: ${update.summary}',
                   textAlign: TextAlign.center,
-                  style: t.bodySmall?.copyWith(color: lift.muted),
+                  style: t.bodySmall?.copyWith(
+                    color: applied == null ? lift.muted : lift.done,
+                  ),
                 ),
                 const SizedBox(height: Space.xs),
                 OutlinedButton(
-                  onPressed: () => _updateTemplate(template, update),
-                  child: Text(
-                    'Update ${template.template.name}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  onPressed: () => applied == null
+                      ? _updateTemplate(template, update)
+                      : _undoUpdate(template),
+                  child: Text(applied == null ? 'Update template' : 'Undo'),
                 ),
                 const SizedBox(height: Space.sm),
               ] else
@@ -318,7 +305,9 @@ class _LiftRow extends StatelessWidget {
                   runSpacing: Space.xs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(m.label, style: text.caption),
+                    // A record in it says the same.
+                    if (!insight.prs.any((k) => k.label == m.label))
+                      Text(m.label, style: text.caption),
                     for (final k in PrKind.values)
                       if (insight.prs.contains(k))
                         Tag(

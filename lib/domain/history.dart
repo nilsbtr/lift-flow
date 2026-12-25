@@ -39,6 +39,23 @@ DateTime endAtClock(DateTime start, int hour, int minute) {
       : sameDay;
 }
 
+/// How long a past workout is until its times are set.
+const kPastWorkoutLength = Duration(hours: 1);
+
+/// The start suggested for a workout logged later: on [day] at the time of
+/// [now], early enough to be over.
+DateTime pastWorkoutStart(DateTime day, DateTime now) {
+  final latest = now.subtract(kPastWorkoutLength);
+  final start = DateTime(
+    day.year,
+    day.month,
+    day.day,
+    latest.hour,
+    latest.minute,
+  );
+  return start.isAfter(latest) ? latest : start;
+}
+
 /// Why [start] and [end] can't be saved, or null when they can.
 String? workoutTimesError(DateTime start, DateTime end, DateTime now) {
   if (start.isAfter(now) || end.isAfter(now)) return 'That’s in the future.';
