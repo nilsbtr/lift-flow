@@ -82,9 +82,11 @@ class _PlatesSheetState extends State<_PlatesSheet> {
 
   /// Returns false when the typed size is no plate.
   bool _addOther() {
-    final v = parseNumber(_other.text);
-    final kg = v == null ? null : unitToKg(v, widget.unit);
-    if (kg == null || kg < kMinPlateKg || kg > 100) {
+    final typed = parseNumber(_other.text) ?? 0;
+    // As it will be shown, or two sizes could look the same.
+    final v = (typed * 100).round() / 100;
+    final kg = unitToKg(v, widget.unit);
+    if (v < 0.1 || kg > 100) {
       return _reject(
         'Enter 0.1 to ${fmtWeight(100, widget.unit)} ${widget.unit.label}',
       );
@@ -155,14 +157,17 @@ class _PlatesSheetState extends State<_PlatesSheet> {
             spacing: Space.sm,
             children: [
               Expanded(
-                child: NumberField(
-                  controller: _other,
-                  focusNode: _otherFocus,
-                  unit: unit.label,
-                  hint: 'Other size',
-                  error: _error,
-                  onChanged: (_) => setState(() => _error = null),
-                  onSubmitted: _addOther,
+                child: Semantics(
+                  label: 'Other plate size',
+                  child: NumberField(
+                    controller: _other,
+                    focusNode: _otherFocus,
+                    unit: unit.label,
+                    hint: 'Other size',
+                    error: _error,
+                    onChanged: (_) => setState(() => _error = null),
+                    onSubmitted: _addOther,
+                  ),
                 ),
               ),
               OutlinedButton(onPressed: _addOther, child: const Text('Add')),

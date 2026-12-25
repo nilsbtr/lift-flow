@@ -66,6 +66,7 @@ class _TemplateListState extends ConsumerState<TemplateList> {
         child: TemplateCard(
           detail: d,
           inFolder: inFolder,
+          isLast: i == section.length - 1,
           onTap: () => context.push('/gym/template/${d.template.id}'),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -82,7 +83,10 @@ class _TemplateListState extends ConsumerState<TemplateList> {
   @override
   Widget build(BuildContext context) {
     final stream = ref.watch(templatesProvider).value;
-    if (stream == null) return PendingView([templatesProvider]);
+    final folders = ref.watch(templateFoldersProvider).value;
+    if (stream == null || folders == null) {
+      return PendingView([templatesProvider, templateFoldersProvider]);
+    }
     final templates = _optimistic ?? stream;
     if (templates.isEmpty) {
       return EmptyState(
@@ -98,7 +102,6 @@ class _TemplateListState extends ConsumerState<TemplateList> {
         ),
       );
     }
-    final folders = ref.watch(templateFoldersProvider).value ?? const [];
     final sections = groupTemplates(templates, folders);
     final text = CardText.of(context);
     return CustomScrollView(

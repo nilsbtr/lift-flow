@@ -87,13 +87,16 @@ class _BarWeightDialogState extends State<_BarWeightDialog> {
           )
         : null,
     children: [
-      NumberField(
-        controller: _ctrl,
-        unit: widget.unit.label,
-        error: _error,
-        autofocus: true,
-        onChanged: (_) => setState(() => _error = null),
-        onSubmitted: _submit,
+      Semantics(
+        label: widget.title,
+        child: NumberField(
+          controller: _ctrl,
+          unit: widget.unit.label,
+          error: _error,
+          autofocus: true,
+          onChanged: (_) => setState(() => _error = null),
+          onSubmitted: _submit,
+        ),
       ),
     ],
   );

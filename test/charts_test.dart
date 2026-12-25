@@ -50,6 +50,12 @@ void main() {
       expect(NiceScale(0.1, 0.9).ticks.last, 1);
     });
 
+    test('whole steps for reps and seconds', () {
+      expect(NiceScale(60, 61, whole: true).ticks, [60, 61]);
+      expect(NiceScale(100, 110, whole: true).step, 5);
+      expect(NiceScale(0, 100, whole: true).step, 25);
+    });
+
     test('flat and empty ranges', () {
       final s = NiceScale(80, 80);
       expect(s.min, lessThan(80));
@@ -63,6 +69,7 @@ void main() {
 
   test('fmtCompact and fmtDelta', () {
     expect(fmtCompact(950), '950');
+    expect(fmtCompact(-20), '${kMinus}20');
     expect(fmtCompact(12500), '12.5K');
     expect(fmtCompact(1200), '1.2K');
     expect(fmtDelta(2.5), '+2.5');

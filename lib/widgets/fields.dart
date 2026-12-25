@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/units.dart';
 import '../theme/tokens.dart';
 
 /// A [field] with its name above it. The fields have no outline, so a floating
@@ -25,21 +26,27 @@ class LabeledField extends StatelessWidget {
 }
 
 /// Takes a decimal number with one separator, so what is typed can always be
-/// read. It has up to [whole] digits before that and 6 characters in all.
-List<TextInputFormatter> decimalInput({int whole = 4}) => [
+/// read. It has up to [whole] digits before that, 6 characters in all and is
+/// not above [max].
+List<TextInputFormatter> decimalInput({int whole = 4, double? max}) => [
   LengthLimitingTextInputFormatter(6),
-  _DecimalFormatter(RegExp('^\\d{0,$whole}([.,]\\d*)?\$')),
+  _DecimalFormatter(RegExp('^\\d{0,$whole}([.,]\\d*)?\$'), max),
 ];
 
 class _DecimalFormatter extends TextInputFormatter {
-  _DecimalFormatter(this._number);
+  _DecimalFormatter(this._number, this._max);
   final RegExp _number;
+  final double? _max;
 
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
-  ) => _number.hasMatch(newValue.text) ? newValue : oldValue;
+  ) =>
+      _number.hasMatch(newValue.text) &&
+          (_max == null || (parseNumber(newValue.text) ?? 0) <= _max)
+      ? newValue
+      : oldValue;
 }
 
 /// Puts the cursor in a field that was rejected and scrolls to it, also when

@@ -13,6 +13,7 @@ class TemplateCard extends StatelessWidget {
     this.trailing,
     this.caption,
     this.inFolder = false,
+    this.isLast = false,
   });
 
   final TemplateDetail detail;
@@ -22,6 +23,9 @@ class TemplateCard extends StatelessWidget {
 
   /// A row of its folder's card instead of a card of its own.
   final bool inFolder;
+
+  /// The bottom row of the card.
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +56,10 @@ class TemplateCard extends StatelessWidget {
           const Divider(indent: Space.lg, endIndent: Space.lg),
           InkWell(
             onTap: onTap,
+            // The bottom row stays inside the round corners of the folder.
+            borderRadius: isLast
+                ? const BorderRadius.vertical(bottom: Radius.circular(Radii.md))
+                : null,
             child: Padding(padding: padding, child: content),
           ),
         ],

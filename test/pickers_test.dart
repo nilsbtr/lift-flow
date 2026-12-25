@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lift_flow/data/database.dart';
+import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
 import 'package:lift_flow/features/gym/exercise_picker_sheet.dart';
+import 'package:lift_flow/features/gym/gym_screen.dart';
 import 'package:lift_flow/features/gym/muscle_picker_sheet.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
@@ -88,6 +91,36 @@ void main() {
     await tester.enterText(find.byType(TextField), text);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('archived exercises stay in reach without an active one', (
+    tester,
+  ) async {
+    final settings = (await tester.runAsync(() async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final s = await SettingsRepository(db).get();
+      await db.close();
+      return s;
+    }))!;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(settings),
+          customEquipmentProvider.overrideWithBuild((_, _) => const {}),
+          exercisesProvider.overrideWith((ref) => Stream.value(const [])),
+          archivedExercisesProvider.overrideWith(
+            (ref) =>
+                Stream.value([ex(5, 'Old plank').copyWith(isArchived: true)]),
+          ),
+          exerciseUsageProvider.overrideWith((ref) => Stream.value(const {})),
+        ],
+        child: MaterialApp(theme: AppTheme.light(), home: const GymScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No exercises yet'), findsNothing);
+    expect(find.text('Old plank'), findsOneWidget);
+    expect(find.byTooltip('Search'), findsOneWidget);
+  });
 
   Finder tile(String name) => find.widgetWithText(ListTile, name);
 

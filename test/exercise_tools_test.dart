@@ -1302,6 +1302,11 @@ void main() {
       await tester.tap(find.text('Done'));
       await settle(tester);
       expect(find.text('Enter 0.1 to 100 kg'), findsOneWidget);
+      // Two plates never look the same.
+      await tester.enterText(find.byType(TextField), '2.501');
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      expect(find.text('2.5 kg is already there'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '');
       await tester.tap(find.text('Done'));
       await settle(tester);

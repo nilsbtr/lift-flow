@@ -58,10 +58,18 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
   void initState() {
     super.initState();
     if (widget.existing case final e?) {
-      ref.read(exerciseRepoProvider).hasLoggedSets(e.id).then((used) {
-        if (mounted) setState(() => _hasSets = used);
-      });
+      unawaited(_lockType(e.id));
     }
+  }
+
+  Future<void> _lockType(int id) async {
+    var used = true;
+    try {
+      used = await ref.read(exerciseRepoProvider).hasLoggedSets(id);
+    } on Exception {
+      // Stays locked when in doubt.
+    }
+    if (mounted) setState(() => _hasSets = used);
   }
 
   @override
@@ -148,6 +156,10 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
       if (!mounted) return;
       setState(() => _saving = false);
       _rejectName('You already have an exercise with this name');
+    } on Exception {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _rejectName('Couldn’t save it. Try again');
     }
   }
 
@@ -156,6 +168,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
     final isNew = widget.existing == null;
     return DiscardGuard(
       dirty: () => _dirty,
+      saving: _saving,
       child: AppSheet(
         title: isNew ? 'New exercise' : 'Edit exercise',
         closable: true,

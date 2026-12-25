@@ -81,36 +81,42 @@ class NextLoad extends StatelessWidget {
           Space.lg,
           Space.sm,
         ),
-        child: LayoutBuilder(
-          builder: (context, box) => Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.md,
-            runSpacing: Space.xs,
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Next: $set', style: text.caption),
-                  Text(detail, style: text.item),
-                  // Squeezed plates may be too narrow for their labels.
-                  if (BarView.widthOf(context, load, oneEnd: bar.oneEnd) >
-                      box.maxWidth)
-                    Text(plates, style: text.caption),
-                ],
-              ),
-              AnimatedSwitcher(
-                duration: Motion.of(context, Motion.medium),
-                child: BarView(
-                  key: ValueKey(load.perSide.join(' ')),
-                  load: load,
-                  unit: unit,
-                  oneEnd: bar.oneEnd,
-                  curved: bar.curved,
+        // The rows below move smoothly when the plates need another line.
+        child: AnimatedSize(
+          duration: Motion.of(context, Motion.medium),
+          curve: Motion.curve,
+          alignment: Alignment.topCenter,
+          child: LayoutBuilder(
+            builder: (context, box) => Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.md,
+              runSpacing: Space.xs,
+              children: [
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Next: $set', style: text.caption),
+                    Text(detail, style: text.item),
+                    // Squeezed plates may be too narrow for their labels.
+                    if (BarView.widthOf(context, load, oneEnd: bar.oneEnd) >
+                        box.maxWidth)
+                      Text(plates, style: text.caption),
+                  ],
                 ),
-              ),
-            ],
+                AnimatedSwitcher(
+                  duration: Motion.of(context, Motion.medium),
+                  child: BarView(
+                    key: ValueKey(load.perSide.join(' ')),
+                    load: load,
+                    unit: unit,
+                    oneEnd: bar.oneEnd,
+                    curved: bar.curved,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

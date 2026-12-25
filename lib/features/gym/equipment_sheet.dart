@@ -100,11 +100,13 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
             stepKg: _plates ? null : kg,
           );
       if (mounted) Navigator.pop(context, saved);
-    } on DuplicateNameException {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _nameError = 'You already have equipment with this name';
+        _nameError = e is DuplicateNameException
+            ? 'You already have equipment with this name'
+            : 'Couldn’t save it. Try again';
       });
       await revealField(_nameFocus);
     }
@@ -134,6 +136,7 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
     final usual = fmtWeight(loadStep(Equipment.other, _unit, const []), _unit);
     return DiscardGuard(
       dirty: () => _entered != _initial,
+      saving: _saving,
       child: AppSheet(
         title: e == null ? 'New equipment' : 'Edit equipment',
         closable: true,

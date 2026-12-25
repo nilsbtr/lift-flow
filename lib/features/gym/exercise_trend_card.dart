@@ -37,7 +37,6 @@ class ExerciseCharts extends StatefulWidget {
 class _ExerciseChartsState extends State<ExerciseCharts> {
   TrendMetric? _metric;
   TrendRange? _range;
-  int? _selected;
 
   @override
   Widget build(BuildContext context) {
@@ -60,32 +59,9 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
       for (final p in series)
         if (since == null || !p.date.isBefore(since)) p,
     ];
-    // Without a chart nothing is selected in it.
-    if (shown.length < 2) _selected = null;
-    final selected = _selected != null && _selected! < shown.length
-        ? shown[_selected!]
-        : null;
     // The ranges stay for a metric that has too little to show, or there would
     // be no way back.
     final ranges = all.values.any((s) => s.length >= 2);
-    final best = series.map((p) => p.value).reduce((a, b) => a > b ? a : b);
-
-    final mode = e.loadMode;
-    String fmt(double v) => fmtMetric(metric, v, unit, mode: mode);
-
-    final (headline, sub) = switch (selected) {
-      final p? => (
-        fmt(p.value),
-        '${fmtRecentDate(p.date)}${p.isRecord ? ' · PR' : ''}',
-      ),
-      _ when shown.isEmpty => ('–', 'No sessions in this range'),
-      _ when shown.length >= 2 => (
-        fmt(shown.last.value),
-        '${fmtMetricDelta(metric, shown.last.value - shown.first.value, unit, mode: mode)} '
-            'since ${fmtRecentDate(shown.first.date)}',
-      ),
-      _ => (fmt(shown.last.value), fmtRecentDate(shown.last.date)),
-    };
 
     // Sets of one session with the same load share a point. Oldest first.
     final sets = hasRepMaxes(e.trackingType, e.loadMode)
@@ -112,17 +88,6 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
       return [set, for (final f in sets[i].skip(1)) '${f.reps}'].join(', ');
     }
 
-    Widget blank(String text) => SizedBox(
-      height: ranges ? kChartHeight : kMinTap,
-      child: Center(
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: CardText.of(context).support,
-        ),
-      ),
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -136,62 +101,27 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
                   values: all.keys.toList(),
                   selected: metric,
                   label: (m) => m.label,
-                  onSelected: (m) => setState(() {
-                    _metric = m;
-                    _selected = null;
-                  }),
+                  onSelected: (m) => setState(() => _metric = m),
                 ),
                 const SizedBox(height: Space.md),
               ],
-              StatText(headline, label: sub),
-              const SizedBox(height: Space.md),
-              if (series.length < 2)
-                blank('Log one more session to see a trend.')
-              else if (shown.length < 2)
-                blank('Choose a longer range to see a trend.')
-              else
-                TrendChart(
-                  points: [
-                    for (final p in shown)
-                      TrendPoint(
-                        p.date,
-                        metricDisplay(metric, p.value, unit, mode: mode),
-                        best: metricDisplay(metric, p.best, unit, mode: mode),
-                        isRecord: p.isRecord,
-                      ),
-                  ],
-                  yLabel: (v) => fmtMetricAxis(metric, v, unit, mode: mode),
-                  semanticLabel:
-                      '${metric.label}, ${fmtCount(shown.length, 'session')}. '
-                      'Best ${fmt(best)}.',
-                  describe: (i) =>
-                      '${fmtSpokenDay(shown[i].date)}, ${fmt(shown[i].value)}'
-                      '${shown[i].isRecord ? ', record' : ''}',
-                  onSelect: (i) => setState(() => _selected = i),
-                  animateKey: (metric, range),
-                ),
+              _Trend(
+                // Another selection starts with nothing selected in the chart.
+                key: ValueKey((metric, range, shown.length)),
+                exercise: e,
+                metric: metric,
+                series: series,
+                shown: shown,
+                unit: unit,
+                hasRanges: ranges,
+              ),
               if (ranges) ...[
-                const SizedBox(height: Space.sm),
-                // Keeps its room without a chart, so the ranges stay in place.
-                Visibility(
-                  visible: shown.length >= 2,
-                  maintainSize: true,
-                  maintainAnimation: true,
-                  maintainState: true,
-                  child: Text(
-                    'The stepped line is your best so far.',
-                    style: CardText.of(context).caption,
-                  ),
-                ),
                 const SizedBox(height: Space.md),
                 ChipChoice(
                   values: TrendRange.values,
                   selected: range,
                   label: (r) => r.label,
-                  onSelected: (r) => setState(() {
-                    _range = r;
-                    _selected = null;
-                  }),
+                  onSelected: (r) => setState(() => _range = r),
                 ),
               ],
             ],
@@ -203,7 +133,7 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
             title: 'All sets',
             caption: 'Working sets. Bigger dots mean more reps.',
             child: sets.isEmpty
-                ? blank('No sets in this range.')
+                ? const _Blank('No sets in this range.')
                 : ScatterChart(
                     points: [
                       for (final s in sets)
@@ -230,4 +160,123 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
       ],
     );
   }
+}
+
+/// The value of the point under the finger, or else of the newest, above the
+/// chart. It keeps the selection to itself, so moving along the chart doesn't
+/// work out everything else again.
+class _Trend extends StatefulWidget {
+  const _Trend({
+    super.key,
+    required this.exercise,
+    required this.metric,
+    required this.series,
+    required this.shown,
+    required this.unit,
+    required this.hasRanges,
+  });
+  final Exercise exercise;
+  final TrendMetric metric;
+  final List<SessionPoint> series;
+
+  /// The part of [series] in the chosen range.
+  final List<SessionPoint> shown;
+  final WeightUnit unit;
+  final bool hasRanges;
+
+  @override
+  State<_Trend> createState() => _TrendState();
+}
+
+class _TrendState extends State<_Trend> {
+  int? _selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final _Trend(:metric, :series, :shown, :unit, :hasRanges) = widget;
+    final mode = widget.exercise.loadMode;
+    String fmt(double v) => fmtMetric(metric, v, unit, mode: mode);
+    double display(double v) => metricDisplay(metric, v, unit, mode: mode);
+    final hasChart = shown.length >= 2;
+
+    final (headline, sub) = switch (_selected) {
+      final i? => (
+        fmt(shown[i].value),
+        '${fmtRecentDate(shown[i].date)}${shown[i].isRecord ? ' · PR' : ''}',
+      ),
+      _ when shown.isEmpty => ('–', 'No sessions in this range'),
+      _ when hasChart => (
+        fmt(shown.last.value),
+        '${fmtMetricDelta(metric, shown.last.value - shown.first.value, unit, mode: mode)} '
+            'since ${fmtRecentDate(shown.first.date)}',
+      ),
+      _ => (fmt(shown.last.value), fmtRecentDate(shown.last.date)),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StatText(headline, label: sub),
+        const SizedBox(height: Space.md),
+        if (series.length < 2)
+          _Blank('Log one more session to see a trend.', tall: hasRanges)
+        else if (!hasChart)
+          const _Blank('Choose a longer range to see a trend.')
+        else
+          TrendChart(
+            points: [
+              for (final p in shown)
+                TrendPoint(
+                  p.date,
+                  display(p.value),
+                  best: display(p.best),
+                  isRecord: p.isRecord,
+                ),
+            ],
+            wholeTicks: metric.isWhole,
+            yLabel: (v) => fmtMetricAxis(metric, v, unit, mode: mode),
+            semanticLabel:
+                '${metric.label}, ${fmtCount(shown.length, 'session')}. '
+                'Best ${fmt(series.map((p) => p.value).max)}.',
+            describe: (i) =>
+                '${fmtSpokenDay(shown[i].date)}, ${fmt(shown[i].value)}'
+                '${shown[i].isRecord ? ', record' : ''}',
+            onSelect: (i) => setState(() => _selected = i),
+          ),
+        if (hasRanges) ...[
+          const SizedBox(height: Space.sm),
+          // Keeps its room without a chart, so the ranges stay in place.
+          Visibility(
+            visible: hasChart,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: Text(
+              'The stepped line is your best so far.',
+              style: CardText.of(context).caption,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Says why there is no chart, in the [tall] room of one.
+class _Blank extends StatelessWidget {
+  const _Blank(this.text, {this.tall = true});
+  final String text;
+  final bool tall;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(minHeight: tall ? kChartHeight : kMinTap),
+    child: Center(
+      heightFactor: 1,
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: CardText.of(context).support,
+      ),
+    ),
+  );
 }

@@ -229,19 +229,22 @@ class _TextDialogState extends State<_TextDialog> {
         children: [field!],
       );
     },
-    child: TextField(
-      controller: _ctrl,
-      autofocus: true,
-      maxLength: widget.note ? 200 : 60,
-      minLines: 1,
-      maxLines: widget.note ? 3 : 1,
-      textCapitalization: widget.capitalization,
-      decoration: InputDecoration(hintText: widget.hint, counterText: ''),
-      onSubmitted: widget.note
-          ? null
-          : (v) {
-              if (v.trim().isNotEmpty) _submit();
-            },
+    child: Semantics(
+      label: widget.title,
+      child: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        maxLength: widget.note ? 200 : 60,
+        minLines: 1,
+        maxLines: widget.note ? 3 : 1,
+        textCapitalization: widget.capitalization,
+        decoration: InputDecoration(hintText: widget.hint, counterText: ''),
+        onSubmitted: widget.note
+            ? null
+            : (v) {
+                if (v.trim().isNotEmpty) _submit();
+              },
+      ),
     ),
   );
 }

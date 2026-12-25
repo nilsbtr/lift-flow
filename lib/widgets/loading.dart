@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderBase;
 import 'package:material_ui/material_ui.dart';
@@ -9,20 +11,46 @@ import 'empty_state.dart';
 
 /// Stands in for a page while its data loads. The data is on the device and
 /// usually there at once, so the outline only fades in when it takes longer.
-class LoadingView extends StatelessWidget {
+class LoadingView extends StatefulWidget {
   const LoadingView({super.key});
+
+  @override
+  State<LoadingView> createState() => _LoadingViewState();
+}
+
+class _LoadingViewState extends State<LoadingView>
+    with SingleTickerProviderStateMixin {
+  // Without animations only the fade goes. The wait has to stay, or the
+  // outline would flash.
+  late final _wait = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+    animationBehavior: AnimationBehavior.preserve,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_wait.forward());
+  }
+
+  @override
+  void dispose() {
+    _wait.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'Loading',
-    child: TweenAnimationBuilder(
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 900),
-      // The wait stays, only the fade goes with the animations.
-      curve: MediaQuery.disableAnimationsOf(context)
-          ? const Threshold(0.6)
-          : const Interval(0.6, 1),
-      builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
+    child: FadeTransition(
+      opacity: _wait.drive(
+        CurveTween(
+          curve: MediaQuery.disableAnimationsOf(context)
+              ? const Threshold(0.6)
+              : const Interval(0.6, 1),
+        ),
+      ),
       child: ListView(
         physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: Space.lg),

@@ -225,95 +225,99 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     }
 
     final hasHistory = all?.isNotEmpty ?? false;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('History'),
-        // The search and the filters are below it, so the edge is there.
-        notificationPredicate: (_) => false,
-        actions: [
-          if (hasHistory) ...[
-            SearchToggle(isOpen: _searching, onPressed: _toggleSearch),
+    return SearchBack(
+      isOpen: _searching && hasHistory,
+      onClose: _toggleSearch,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('History'),
+          // The search and the filters are below it, so the edge is there.
+          notificationPredicate: (_) => false,
+          actions: [
+            if (hasHistory) ...[
+              SearchToggle(isOpen: _searching, onPressed: _toggleSearch),
+              IconButton(
+                tooltip: _calendar ? 'Show list' : 'Show calendar',
+                onPressed: () => setState(() => _calendar = !_calendar),
+                icon: AppIcon(_calendar ? AppIcons.list : AppIcons.calendar),
+              ),
+            ],
             IconButton(
-              tooltip: _calendar ? 'Show list' : 'Show calendar',
-              onPressed: () => setState(() => _calendar = !_calendar),
-              icon: AppIcon(_calendar ? AppIcons.list : AppIcons.calendar),
+              tooltip: 'Log past workout',
+              onPressed: () => logPastWorkout(context, ref),
+              icon: const AppIcon(AppIcons.plus),
             ),
           ],
-          IconButton(
-            tooltip: 'Log past workout',
-            onPressed: () => logPastWorkout(context, ref),
-            icon: const AppIcon(AppIcons.plus),
-          ),
-        ],
-      ),
-      body: CustomMultiChildLayout(
-        delegate: _HeadedLayout(),
-        children: [
-          LayoutId(
-            id: _Part.head,
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Reveal(
-                    child: _searching && hasHistory
-                        ? SearchField(
-                            controller: _query,
-                            hintText: 'Search by name',
-                            onChanged: (_) => setState(() {}),
-                            onClose: _toggleSearch,
-                          )
-                        : null,
-                  ),
-                  if (hasHistory)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        Space.lg,
-                        0,
-                        Space.lg,
-                        Space.xs,
-                      ),
-                      child: ChipWrap(
-                        children: [
-                          _FilterChip(
-                            label: 'Template',
-                            value: templateName,
-                            onTap: templates == null
-                                ? null
-                                : () => _pickTemplate(templates),
-                            onClear: () => ref
-                                .read(_templateFilterProvider.notifier)
-                                .set(null),
-                          ),
-                          _FilterChip(
-                            label: 'Exercise',
-                            value: exerciseName,
-                            onTap: _pickExercise,
-                            onClear: () => ref
-                                .read(_exerciseFilterProvider.notifier)
-                                .set(null),
-                          ),
-                        ],
-                      ),
+        ),
+        body: CustomMultiChildLayout(
+          delegate: _HeadedLayout(),
+          children: [
+            LayoutId(
+              id: _Part.head,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Reveal(
+                      child: _searching && hasHistory
+                          ? SearchField(
+                              controller: _query,
+                              hintText: 'Search by name',
+                              onChanged: (_) => setState(() {}),
+                              onClose: _toggleSearch,
+                            )
+                          : null,
                     ),
-                ],
+                    if (hasHistory)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          Space.lg,
+                          0,
+                          Space.lg,
+                          Space.xs,
+                        ),
+                        child: ChipWrap(
+                          children: [
+                            _FilterChip(
+                              label: 'Template',
+                              value: templateName,
+                              onTap: templates == null
+                                  ? null
+                                  : () => _pickTemplate(templates),
+                              onClear: () => ref
+                                  .read(_templateFilterProvider.notifier)
+                                  .set(null),
+                            ),
+                            _FilterChip(
+                              label: 'Exercise',
+                              value: exerciseName,
+                              onTap: _pickExercise,
+                              onClear: () => ref
+                                  .read(_exerciseFilterProvider.notifier)
+                                  .set(null),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
-          LayoutId(
-            id: _Part.results,
-            child: ScrollEdge(
-              top: true,
-              bottom: false,
-              child: AnimatedSwitcher(
-                duration: Motion.of(context, Motion.medium),
-                switchInCurve: Motion.curve,
-                switchOutCurve: Motion.curve.flipped,
-                child: KeyedSubtree(key: ValueKey(_calendar), child: body),
+            LayoutId(
+              id: _Part.results,
+              child: ScrollEdge(
+                top: true,
+                bottom: false,
+                child: AnimatedSwitcher(
+                  duration: Motion.of(context, Motion.medium),
+                  switchInCurve: Motion.curve,
+                  switchOutCurve: Motion.curve.flipped,
+                  child: KeyedSubtree(key: ValueKey(_calendar), child: body),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

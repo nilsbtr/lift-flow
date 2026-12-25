@@ -24,6 +24,28 @@ class SearchToggle extends StatelessWidget {
   );
 }
 
+/// Lets Back close an open search above a list before it leaves the tab.
+class SearchBack extends StatelessWidget {
+  const SearchBack({
+    super.key,
+    required this.isOpen,
+    required this.onClose,
+    required this.child,
+  });
+  final bool isOpen;
+  final VoidCallback onClose;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !isOpen,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) onClose();
+    },
+    child: child,
+  );
+}
+
 /// The field a [SearchToggle] opens, also the search of a picker.
 class SearchField extends StatelessWidget {
   const SearchField({
@@ -52,28 +74,34 @@ class SearchField extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
     child: ValueListenableBuilder(
       valueListenable: controller,
-      builder: (context, value, _) => TextField(
-        controller: controller,
-        focusNode: focusNode,
-        autofocus: autofocus,
-        textCapitalization: textCapitalization,
-        textInputAction: TextInputAction.search,
-        onChanged: onChanged,
-        decoration: InputDecoration(
-          hintText: hintText,
-          prefixIcon: const AppIcon(AppIcons.search),
-          suffixIcon: value.text.isEmpty && onClose == null
-              ? null
-              : IconButton(
-                  tooltip: value.text.isEmpty ? 'Close search' : 'Clear search',
-                  onPressed: value.text.isEmpty
-                      ? onClose
-                      : () {
-                          controller.clear();
-                          onChanged('');
-                        },
-                  icon: const AppIcon(AppIcons.close, size: IconSizes.sm),
-                ),
+      // The hint names the field only while it is empty.
+      builder: (context, value, _) => Semantics(
+        label: value.text.isEmpty ? null : hintText,
+        child: TextField(
+          controller: controller,
+          focusNode: focusNode,
+          autofocus: autofocus,
+          textCapitalization: textCapitalization,
+          textInputAction: TextInputAction.search,
+          onChanged: onChanged,
+          decoration: InputDecoration(
+            hintText: hintText,
+            prefixIcon: const AppIcon(AppIcons.search),
+            suffixIcon: value.text.isEmpty && onClose == null
+                ? null
+                : IconButton(
+                    tooltip: value.text.isEmpty
+                        ? 'Close search'
+                        : 'Clear search',
+                    onPressed: value.text.isEmpty
+                        ? onClose
+                        : () {
+                            controller.clear();
+                            onChanged('');
+                          },
+                    icon: const AppIcon(AppIcons.close, size: IconSizes.sm),
+                  ),
+          ),
         ),
       ),
     ),

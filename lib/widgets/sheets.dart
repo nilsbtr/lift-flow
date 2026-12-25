@@ -41,6 +41,7 @@ class DiscardGuard extends StatelessWidget {
     super.key,
     required this.dirty,
     this.canPop = false,
+    this.saving = false,
     this.onDiscard,
     required this.child,
   });
@@ -51,21 +52,24 @@ class DiscardGuard extends StatelessWidget {
   /// True while there is nothing to lose, on a page that rebuilds when that
   /// changes. It keeps the preview of Android’s back gesture.
   final bool canPop;
+
+  /// Until the save is through, nothing can be changed or closed.
+  final bool saving;
   final VoidCallback? onDiscard;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: canPop,
+    canPop: canPop && !saving,
     onPopInvokedWithResult: (didPop, _) async {
-      if (didPop) return;
+      if (didPop || saving) return;
       if (dirty()) {
         if (!await confirmDiscard(context)) return;
         onDiscard?.call();
       }
       if (context.mounted) Navigator.pop(context);
     },
-    child: child,
+    child: AbsorbPointer(absorbing: saving, child: child),
   );
 }
 

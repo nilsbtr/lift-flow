@@ -680,6 +680,13 @@ void main() {
       expect([for (final f in folders) f.name], ['Home gym', 'Upper']);
       expect([for (final f in folders) f.isCollapsed], [true, false]);
 
+      // Saving leaves the folder alone unless it is told to move.
+      await repo.save(id: t2, name: 'T2', items: const []);
+      expect((await repo.get(t2))!.template.folderId, upper);
+      await repo.save(id: t2, name: 'T2', items: const [], move: true);
+      expect((await repo.get(t2))!.template.folderId, isNull);
+      await repo.moveToFolder(t2, upper);
+
       await repo.moveToFolder(t2, null);
       await repo.deleteFolder(upper);
       s = groupTemplates(
@@ -1064,6 +1071,83 @@ void main() {
       expect(loads(), ['85', '85', '85']);
       await type('');
       expect(loads(), ['', '', '']);
+    });
+
+    testWidgets('a range typed into one set takes no other set along', (
+      tester,
+    ) async {
+      narrow(tester, height: 1600);
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem(
+            exercise: await exercise(db, 'Squat'),
+            sets: const [
+              SetPlan(repsMin: 6, repsMax: 8),
+              SetPlan(repsMin: 6, repsMax: 8),
+              SetPlan(repsMin: 8, repsMax: 10),
+            ],
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Squat'));
+      await tester.pumpAndSettle();
+      final min = field('Min reps', '1');
+      final max = field('Max reps', '1');
+      await tester.tap(min);
+      await tester.pump();
+      // With the old max of 8 this is the 8–10 of the third set.
+      await tester.enterText(min, '10');
+      await tester.pump();
+      await tester.tap(max);
+      await tester.pump();
+      await tester.enterText(max, '12');
+      await tester.pump();
+      List<String> reps(String set) => [
+        textOf(tester, field('Min reps', set)),
+        textOf(tester, field('Max reps', set)),
+      ];
+      expect(reps('2'), ['10', '12']);
+      expect(reps('3'), ['8', '10']);
+    });
+
+    testWidgets('a zero clears a planned time like a load', (tester) async {
+      narrow(tester, height: 1600);
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem(
+            exercise: await exercise(
+              db,
+              'Plank',
+              type: TrackingType.duration,
+            ),
+            sets: List.filled(2, const SetPlan(seconds: 60)),
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Plank'));
+      await tester.pumpAndSettle();
+      expect(textOf(tester, field('Time', '2')), '1:00');
+      // The last digit would make it longer than a day, so it isn't taken.
+      for (final text in ['25000', '2:50:000', 'soon']) {
+        await tester.enterText(field('Time', '1'), text);
+        await tester.pump();
+        expect(textOf(tester, field('Time', '1')), '2:50:00');
+      }
+      expect(textOf(tester, field('Time', '2')), '2:50:00');
+      await tester.tap(field('Time', '1'));
+      await tester.pump();
+      await tester.enterText(field('Time', '1'), '0');
+      await tester.pump();
+      expect(textOf(tester, field('Time', '2')), '');
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pump();
+      expect(textOf(tester, field('Time', '1')), '');
     });
 
     testWidgets('undo for one exercise survives changes to a full one', (

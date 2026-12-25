@@ -74,6 +74,7 @@ class TrendChart extends StatelessWidget {
     this.onSelect,
     this.height = kChartHeight,
     this.animateKey,
+    this.wholeTicks = false,
   });
 
   final List<TrendPoint> points;
@@ -86,6 +87,9 @@ class TrendChart extends StatelessWidget {
   final ValueChanged<int?>? onSelect;
   final double height;
   final Object? animateKey;
+
+  /// For labels that only show whole numbers, such as seconds.
+  final bool wholeTicks;
 
   /// Beyond this many points only records get a dot.
   static const maxDots = 40;
@@ -101,7 +105,7 @@ class TrendChart extends StatelessWidget {
     return AxisChart(
       xs: xs,
       ys: ys,
-      y: NiceScale(lo, hi),
+      y: NiceScale(lo, hi, whole: wholeTicks),
       layer: _TrendLayer(
         points,
         xs,

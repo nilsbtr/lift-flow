@@ -120,6 +120,37 @@ void main() {
     expect(results, ['Push', '']);
   });
 
+  testWidgets('a form can’t be changed or left while it saves', (tester) async {
+    var taps = 0;
+    await pump(
+      tester,
+      opener(
+        (c) => showAppSheet<void>(
+          c,
+          (_) => DiscardGuard(
+            dirty: () => false,
+            saving: true,
+            child: AppSheet(
+              title: 'Form',
+              closable: true,
+              footer: SheetFooter(label: 'Save', onPressed: () => taps++),
+              children: const [SizedBox(height: 100)],
+            ),
+          ),
+          form: true,
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CloseButton), warnIfMissed: false);
+    await tester.tap(find.text('Save'), warnIfMissed: false);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Form'), findsOneWidget);
+    expect(taps, 0);
+  });
+
   testWidgets('a form asks before it drops changes', (tester) async {
     var dirty = false;
     await pump(
@@ -655,6 +686,46 @@ void main() {
     // One line, scaled down to the room there is.
     expect(size.dx, lessThanOrEqualTo(300));
     expect(size.dy, inInclusiveRange(22, 40));
+  });
+
+  testWidgets('a page title keeps clear of a filled button', (tester) async {
+    await pump(
+      tester,
+      Scaffold(
+        appBar: PageBar(
+          'Edit template',
+          actions: [FilledButton(onPressed: () {}, child: const Text('Save'))],
+        ),
+      ),
+      size: const Size(360, 780),
+      scale: 1.6,
+    );
+    expect(
+      tester.getTopLeft(find.byType(FilledButton)).dx -
+          tester.getBottomRight(find.text('Edit template')).dx,
+      greaterThanOrEqualTo(Space.sm),
+    );
+  });
+
+  testWidgets('loading shows late, also without animations', (tester) async {
+    double opacity() => tester
+        .widget<FadeTransition>(
+          find.descendant(
+            of: find.byType(LoadingView),
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .opacity
+        .value;
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pump(tester, const LoadingView());
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(opacity(), 0);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(opacity(), 1);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a stepper is in line with its title where it drops below', (

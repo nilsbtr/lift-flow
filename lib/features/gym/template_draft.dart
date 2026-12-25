@@ -87,11 +87,15 @@ class TemplateDraft {
         : behind != null
         ? now.indexOf(behind)
         : _outside(groups, _placeOf(id, old, now));
+    final ahead_ = at > 0 && partners.contains(now[at - 1]);
+    final after = at < now.length && partners.contains(now[at]);
+    // Neighbors that were split since stay apart.
+    final split = ahead_ && after && !isLinkedWithNext(groups, at - 1);
     final linked = insertLinked(
       groups,
       at,
-      before: at > 0 && partners.contains(now[at - 1]),
-      after: at < now.length && partners.contains(now[at]),
+      before: ahead_ && !split,
+      after: after && !split,
     );
     return TemplateDraft._(
       _regrouped(
@@ -136,8 +140,10 @@ class TemplateDraft {
   }
 
   TemplateDraft removeSet(Object id, Object set) => withSets(id, [
-    for (final s in items[indexOf(id)].sets)
-      if (s.id != set) s,
+    for (final i in items)
+      if (i.id == id)
+        for (final s in i.sets)
+          if (s.id != set) s,
   ]);
 
   /// Brings back the set that [before] still had, unless the exercise is gone
@@ -149,6 +155,7 @@ class TemplateDraft {
   }) {
     final at = indexOf(id);
     if (at < 0 || items[at].isFull) return this;
+    if (items[at].sets.any((s) => s.id == set)) return this;
     final old = before.items[before.indexOf(id)].sets;
     final now = items[at].sets;
     final place = _placeOf(

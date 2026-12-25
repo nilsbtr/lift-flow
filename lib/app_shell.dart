@@ -20,21 +20,37 @@ const _tabs = [
 
 /// Tabs with a bottom bar on a phone and a rail from [kMediumWidth], where the
 /// live workout bar moves under the content. See [WindowSize] for the layout.
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.shell});
   final StatefulNavigationShell shell;
 
-  void _select(int i) =>
-      shell.goBranch(i, initialLocation: i == shell.currentIndex);
+  @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  StatefulNavigationShell get shell => widget.shell;
+
+  /// Tabs that may still show a record from before an import or a reset. They
+  /// start over when they are opened.
+  final _stale = <int>{};
+
+  void _select(int i) => shell.goBranch(
+    i,
+    initialLocation: _stale.remove(i) || i == shell.currentIndex,
+  );
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(dataResetProvider, (_, _) {
+      _stale.addAll(Iterable.generate(_tabs.length));
+    });
     final rail = WindowSize.of(context).hasRail;
     // Back from another tab's root returns to Home before leaving the app.
     return PopScope(
       canPop: shell.currentIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) shell.goBranch(0);
+        if (!didPop) _select(0);
       },
       child: Scaffold(
         body: Row(

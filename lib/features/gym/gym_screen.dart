@@ -136,103 +136,114 @@ class _GymScreenState extends ConsumerState<GymScreen> {
     // Search results are in order of their match.
     final canArrange = _search.query.trim().isEmpty;
     // The empty state has its own create button.
-    final isEmpty =
-        switch (tab) {
-          GymTab.exercises => ref.watch(exercisesProvider).value?.isEmpty,
-          GymTab.templates => ref.watch(templatesProvider).value?.isEmpty,
-        } ??
-        true;
-    return Scaffold(
-      appBar: AppBar(
-        // By itself it would keep the state of the list that scrolled last.
-        notificationPredicate: (_) => false,
-        backgroundColor: appBarColor(
-          context,
-          scrolled: _scrolled.contains(tab),
-        ),
-        title: const Text('Gym'),
-        actions: [
-          if (tab == GymTab.exercises && !isEmpty) ...[
-            SearchToggle(isOpen: _search.searching, onPressed: _toggleSearch),
-            IconButton(
-              tooltip: 'Group by',
-              onPressed: canArrange ? _pickGrouping : null,
-              icon: const AppIcon(AppIcons.layers),
-            ),
-            IconButton(
-              tooltip: 'Sort by',
-              onPressed: canArrange ? _pickSort : null,
-              icon: const AppIcon(AppIcons.sort),
-            ),
+    final isEmpty = switch (tab) {
+      GymTab.exercises =>
+        (ref.watch(exercisesProvider).value ?? const []).isEmpty &&
+            (ref.watch(archivedExercisesProvider).value ?? const []).isEmpty,
+      GymTab.templates => ref.watch(templatesProvider).value?.isEmpty ?? true,
+    };
+    return SearchBack(
+      isOpen: _search.searching && tab == GymTab.exercises && !isEmpty,
+      onClose: _toggleSearch,
+      child: Scaffold(
+        appBar: AppBar(
+          // By itself it would keep the state of the list that scrolled last.
+          notificationPredicate: (_) => false,
+          backgroundColor: appBarColor(
+            context,
+            scrolled: _scrolled.contains(tab),
+          ),
+          title: const Text('Gym'),
+          actions: [
+            if (tab == GymTab.exercises && !isEmpty) ...[
+              SearchToggle(isOpen: _search.searching, onPressed: _toggleSearch),
+              IconButton(
+                tooltip: 'Group by',
+                onPressed: canArrange ? _pickGrouping : null,
+                icon: const AppIcon(AppIcons.layers),
+              ),
+              IconButton(
+                tooltip: 'Sort by',
+                onPressed: canArrange ? _pickSort : null,
+                icon: const AppIcon(AppIcons.sort),
+              ),
+            ],
           ],
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(kMinTap + Space.md),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.md),
-            // The same place and width beside the exercise and over the
-            // templates, so it doesn't jump away when tapped.
-            child: Container(
-              alignment: Alignment.centerLeft,
-              child: SizedBox(
-                width: WindowSize.of(context).twoPane
-                    ? listPaneWidth(context) - 2 * Space.lg
-                    : double.infinity,
-                child: SegmentedButton<GymTab>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(
-                      value: GymTab.exercises,
-                      label: SegmentLabel('Exercises'),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(kMinTap + Space.md),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.lg,
+                0,
+                Space.lg,
+                Space.md,
+              ),
+              // The same place and width beside the exercise and over the
+              // templates, so it doesn't jump away when tapped.
+              child: Container(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: WindowSize.of(context).twoPane
+                      ? listPaneWidth(context) - 2 * Space.lg
+                      : double.infinity,
+                  child: SegmentedButton<GymTab>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: GymTab.exercises,
+                        label: SegmentLabel('Exercises'),
+                      ),
+                      ButtonSegment(
+                        value: GymTab.templates,
+                        label: SegmentLabel('Templates'),
+                      ),
+                    ],
+                    selected: {tab},
+                    onSelectionChanged: (s) => context.go(
+                      s.first == GymTab.templates
+                          ? '/gym?tab=templates'
+                          : '/gym',
                     ),
-                    ButtonSegment(
-                      value: GymTab.templates,
-                      label: SegmentLabel('Templates'),
-                    ),
-                  ],
-                  selected: {tab},
-                  onSelectionChanged: (s) => context.go(
-                    s.first == GymTab.templates ? '/gym?tab=templates' : '/gym',
                   ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-      body: IndexedStack(
-        index: tab.index,
-        children: [
-          _tab(
-            GymTab.exercises,
-            ExerciseList(
-              selectedId: widget.selectedId,
-              scroll: _scroll,
-              query: _search.query.trim(),
-              searchField: _search.searching
-                  ? SearchField(
-                      controller: _query,
-                      hintText: 'Search exercises',
-                      onChanged: _setQuery,
-                      onClose: _toggleSearch,
-                    )
-                  : null,
-              onCloseSearch: _toggleSearch,
+        body: IndexedStack(
+          index: tab.index,
+          children: [
+            _tab(
+              GymTab.exercises,
+              ExerciseList(
+                selectedId: widget.selectedId,
+                scroll: _scroll,
+                query: _search.query.trim(),
+                searchField: _search.searching
+                    ? SearchField(
+                        controller: _query,
+                        hintText: 'Search exercises',
+                        onChanged: _setQuery,
+                        onClose: _toggleSearch,
+                      )
+                    : null,
+                onCloseSearch: _toggleSearch,
+              ),
             ),
-          ),
-          _tab(GymTab.templates, const TemplateList()),
-        ],
+            _tab(GymTab.templates, const TemplateList()),
+          ],
+        ),
+        floatingActionButton: isEmpty
+            ? null
+            : FloatingActionButton.extended(
+                heroTag: 'gym-fab',
+                onPressed: () => tab == GymTab.exercises
+                    ? showExerciseEditor(context)
+                    : context.push('/gym/template/new'),
+                icon: const AppIcon(AppIcons.plus),
+                label: Text(tab == GymTab.exercises ? 'Exercise' : 'Template'),
+              ),
       ),
-      floatingActionButton: isEmpty
-          ? null
-          : FloatingActionButton.extended(
-              heroTag: 'gym-fab',
-              onPressed: () => tab == GymTab.exercises
-                  ? showExerciseEditor(context)
-                  : context.push('/gym/template/new'),
-              icon: const AppIcon(AppIcons.plus),
-              label: Text(tab == GymTab.exercises ? 'Exercise' : 'Template'),
-            ),
     );
   }
 }

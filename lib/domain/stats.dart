@@ -166,6 +166,9 @@ enum TrendMetric {
 
   const TrendMetric(this.label);
   final String label;
+
+  /// Whether the values are whole numbers: reps or seconds.
+  bool get isWhole => this == reps || this == time || this == totalTime;
 }
 
 /// Metrics that make sense for an exercise, most useful first.

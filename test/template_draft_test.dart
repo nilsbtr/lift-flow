@@ -42,6 +42,16 @@ void main() {
   Object id(TemplateDraft d, String name) =>
       d.items.firstWhere((i) => i.item.exercise.name == name).id;
 
+  test('undo leaves neighbors apart that were split since', () {
+    final before = draft('(AXB)C');
+    final x = id(before, 'X');
+    final removed = before.remove(x);
+    final a = removed.items.first;
+    final split = removed.withOptions(a.id, a.item, link: false);
+    expect(show(split), 'ABC');
+    expect(show(split.restore(x, before: before)), 'AXBC');
+  });
+
   test('undo puts an exercise back where it was', () {
     for (final (all, gone) in [
       ('AXB', 'X'),

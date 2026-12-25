@@ -132,16 +132,15 @@ class _EditorState extends ConsumerState<_Editor> {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final old = widget.template;
     try {
-      final repo = ref.read(templateRepoProvider);
-      final id = await repo.save(
-        id: old?.id,
-        name: name,
-        items: _draft.result,
-        folderId: _folderId,
-      );
-      if (old != null && _folderId != old.folderId) {
-        await repo.moveToFolder(id, _folderId);
-      }
+      await ref
+          .read(templateRepoProvider)
+          .save(
+            id: old?.id,
+            name: name,
+            items: _draft.result,
+            folderId: _folderId,
+            move: _folderId != old?.folderId,
+          );
     } on Exception {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -345,10 +344,11 @@ class _EditorState extends ConsumerState<_Editor> {
       ),
     );
     return DiscardGuard(
-      canPop: !_dirty || _saving,
+      canPop: !_dirty,
       dirty: () => _dirty,
+      saving: _saving,
       onDiscard: ScaffoldMessenger.of(context).hideCurrentSnackBar,
-      child: AbsorbPointer(absorbing: _saving, child: page),
+      child: page,
     );
   }
 }

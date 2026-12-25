@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/tokens.dart';
 import 'text_metrics.dart';
 
 /// App bar of a page below a tab. Its title sits close to the way back, which
@@ -23,7 +24,11 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) => AppBar(
     automaticallyImplyLeading: back,
     titleSpacing: back ? 0 : null,
-    title: PageTitle(title),
+    // A filled button has no padding of its own to keep the title away.
+    title: Padding(
+      padding: const EdgeInsetsDirectional.only(end: Space.sm),
+      child: PageTitle(title),
+    ),
     actions: actions,
   );
 }

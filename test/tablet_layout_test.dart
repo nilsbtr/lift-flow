@@ -567,6 +567,67 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a workout deleted from its editor closes without a word', (
+    tester,
+  ) async {
+    await pumpApp(tester, phone);
+    await go(tester, '/history/1');
+    await tap(tester, find.byTooltip('Edit workout'));
+    await tap(tester, find.byTooltip('Show menu').last);
+    await tap(tester, find.text('Delete workout').last);
+    await tester.tap(find.text('Delete').last);
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(find.text('Workout not found'), findsNothing);
+    }
+    await settle(tester);
+    expect(location(), '/history');
+    await close(tester);
+  });
+
+  testWidgets('tabs start over once the data was replaced', (tester) async {
+    await pumpApp(tester, phone);
+    await go(tester, '/history/1');
+    await tap(tester, tab('Settings'));
+    await tap(tester, tab('History'));
+    expect(location(), '/history/1');
+
+    await tap(tester, tab('Settings'));
+    ProviderScope.containerOf(tester.element(find.byType(AppShell)))
+        .read(dataResetProvider.notifier)
+        .bump();
+    await settle(tester);
+    await tap(tester, tab('History'));
+    expect(location(), '/history');
+    await close(tester);
+  });
+
+  for (final (name, size) in [('phone', phone), ('tablet', tablet)]) {
+    testWidgets('back closes a search before the tab on a $name', (
+      tester,
+    ) async {
+      await pumpApp(tester, size);
+      for (final path in ['/history', '/gym']) {
+        await go(tester, path);
+        await tap(tester, find.byTooltip('Search'));
+        expect(find.byType(SearchField), findsOneWidget);
+        await back(tester);
+        expect(find.byType(SearchField), findsNothing);
+        expect(location(), path);
+        await back(tester);
+        expect(location(), '/');
+      }
+      // The templates don't show the search, so Back has nothing to close.
+      await go(tester, '/gym');
+      await tap(tester, find.byTooltip('Search'));
+      await tap(tester, find.text('Templates'));
+      await back(tester);
+      expect(location(), '/');
+      await close(tester);
+    });
+  }
+
   testWidgets('resizing across the breakpoints keeps the place', (
     tester,
   ) async {

@@ -8,6 +8,7 @@ import '../../theme/tokens.dart';
 class ChartStyle {
   const ChartStyle({
     required this.line,
+    required this.weak,
     required this.grid,
     required this.guide,
     required this.surface,
@@ -32,6 +33,7 @@ class ChartStyle {
         Color.alphaBlend(scheme.primary.withValues(alpha: a), scheme.surface);
     return ChartStyle(
       line: scheme.primary,
+      weak: tone(0.5),
       grid: scheme.outline.withValues(alpha: 0.6),
       guide: lift.muted.withValues(alpha: 0.6),
       surface: scheme.surface,
@@ -50,7 +52,8 @@ class ChartStyle {
         letterSpacing: 0,
       ),
       tooltipColor: scheme.inverseSurface,
-      ramp: [lift.raised, tone(0.3), tone(0.5), tone(0.75), scheme.primary],
+      // The first step has to stand out from a day without training.
+      ramp: [lift.raised, tone(0.45), tone(0.62), tone(0.8), scheme.primary],
       shares: [
         scheme.primary,
         tone(0.72),
@@ -62,6 +65,9 @@ class ChartStyle {
   }
 
   final Color line;
+
+  /// For a value below its target.
+  final Color weak;
   final Color grid;
 
   /// Scrub guide line.

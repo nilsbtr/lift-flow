@@ -176,6 +176,8 @@ class _PlanRowState extends State<PlanRow> {
   final _maxFocus = FocusNode();
   final _valueFocus = FocusNode();
 
+  bool _inReps = false;
+
   /// The keyboard’s next key goes from field to field.
   final _menuFocus = FocusNode(skipTraversal: true);
 
@@ -230,8 +232,13 @@ class _PlanRowState extends State<PlanRow> {
 
   void _watch(FocusNode node, TextEditingController c, PlanField field) =>
       node.addListener(() {
-        if (node.hasFocus) {
+        // Going from the min to the max stays in the same value.
+        final reps = _minFocus.hasFocus || _maxFocus.hasFocus;
+        if (field == PlanField.reps ? reps && !_inReps : node.hasFocus) {
           widget.onFocus(field);
+        }
+        _inReps = reps;
+        if (node.hasFocus) {
           // Typing replaces the value.
           c.selection = TextSelection(
             baseOffset: 0,
@@ -288,9 +295,11 @@ class _PlanRowState extends State<PlanRow> {
   }
 
   /// Text that is no value, such as a lone separator, leaves the target as it
-  /// was. Only an empty field clears it.
+  /// was. An empty field and a zero clear it.
   static bool _unread(String text, Object? value) =>
-      value == null && text.isNotEmpty;
+      value == null && text.isNotEmpty && !_zero.hasMatch(text);
+
+  static final _zero = RegExp(r'^[.,:]*0[0.,:]*$');
 
   void _onReps(String _) {
     final r = repsFromFields(_min.text, _amrap ? '' : _max.text);
@@ -477,7 +486,10 @@ class _PlanRowState extends State<PlanRow> {
                 _valueFocus,
                 _onValue,
                 formatters: distance
-                    ? decimalInput(whole: 6)
+                    ? decimalInput(
+                        whole: 6,
+                        max: kMaxSetMetres / _du.metres,
+                      )
                     : const [HmsFormatter()],
                 decimal: distance,
               ),

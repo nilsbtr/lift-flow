@@ -357,6 +357,9 @@ class _AxisPainter extends CustomPainter {
   final Animation<double> t;
   final ValueListenable<int?> selected;
 
+  /// The part of a line that digits fill, so labels can be this close.
+  static const _lineShare = 0.75;
+
   @override
   void paint(Canvas canvas, Size size) {
     final g = geometry;
@@ -364,11 +367,19 @@ class _AxisPainter extends CustomPainter {
     final grid = Paint()
       ..color = style.grid
       ..strokeWidth = 1;
+    // From the bottom up. Large text leaves out the labels it has no room for.
+    var below = double.infinity;
     for (final v in yTicks) {
       final y = g.dy(v);
       canvas.drawLine(Offset(p.left, y), Offset(p.right, y), grid);
       final tp = _label(yLabel(v), style.label, scaler);
-      tp.paint(canvas, Offset(p.left - Space.sm - tp.width, y - tp.height / 2));
+      if (below - y >= tp.height * _lineShare) {
+        tp.paint(
+          canvas,
+          Offset(p.left - Space.sm - tp.width, y - tp.height / 2),
+        );
+        below = y;
+      }
       tp.dispose();
     }
     // Right to left so the newest label wins; skip labels that would collide.
@@ -454,7 +465,12 @@ class ChartTooltip extends StatelessWidget {
             horizontal: Space.sm,
             vertical: Space.xs,
           ),
-          child: Text(text, style: style.tooltip),
+          child: Text(
+            text,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: style.tooltip,
+          ),
         ),
       ),
     );

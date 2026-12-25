@@ -91,7 +91,7 @@ class BalanceBars extends StatelessWidget {
                             bottom: 0,
                             width: math.max(Space.sm, w * v / top),
                             child: _Pill(
-                              color: v < low ? style.ramp[2] : style.line,
+                              color: v < low ? style.weak : style.line,
                             ),
                           ),
                         // Cut into the bar, so the target shows at any value.

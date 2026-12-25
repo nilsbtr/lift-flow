@@ -42,7 +42,8 @@ final NumberFormat _compact = NumberFormat.compact(locale: 'en_US');
 
 /// Short axis label, e.g. "950", "1.2K", "12K".
 String fmtCompact(double v) =>
-    v.abs() < 1000 ? fmtNum(v) : _compact.format(v).replaceFirst('-', kMinus);
+    (v.abs() < 1000 ? fmtNum(v) : _compact.format(v))
+        .replaceFirst('-', kMinus);
 
 /// Signed change, e.g. "+2.5", "−5", "±0". [fmt] formats the magnitude.
 String fmtDelta(double d, [String Function(double) fmt = fmtNum]) {

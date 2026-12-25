@@ -36,7 +36,9 @@ class ExerciseList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final list = ref.watch(exercisesProvider).value;
     if (list == null) return PendingView([exercisesProvider]);
-    if (list.isEmpty) {
+    final allArchived =
+        ref.watch(archivedExercisesProvider).value ?? const <Exercise>[];
+    if (list.isEmpty && allArchived.isEmpty) {
       return EmptyState(
         icon: AppIcons.dumbbell,
         title: 'No exercises yet',
@@ -78,8 +80,6 @@ class ExerciseList extends ConsumerWidget {
       usage: usage ?? const {},
       custom: custom,
     ).exercises;
-    final allArchived =
-        ref.watch(archivedExercisesProvider).value ?? const <Exercise>[];
     final archived = searching ? matching(allArchived) : allArchived;
     final sections = searching
         ? [(title: null, exercises: matching(list))]
@@ -163,7 +163,7 @@ class ExerciseList extends ConsumerWidget {
             key: ValueKey(searching),
             exercises: archived,
             subtitle: subtitle,
-            open: searching,
+            open: searching || list.isEmpty,
             selectedId: selectedId,
             onOpen: open,
           ),
