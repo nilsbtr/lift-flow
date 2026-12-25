@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:collection/collection.dart' show IterableExtension;
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
@@ -21,6 +22,7 @@ import 'domain/records.dart';
 import 'domain/rest.dart';
 import 'domain/shortcuts.dart';
 import 'domain/stats.dart';
+import 'domain/template_update.dart';
 import 'services/app_lock.dart';
 import 'services/home_widget.dart';
 import 'services/notifications.dart';
@@ -37,9 +39,7 @@ final notificationsProvider = Provider<NotificationService>(
   (ref) => NotificationService(),
 );
 
-final shortcutsProvider = Provider<ShortcutService>(
-  (ref) => ShortcutService(),
-);
+final shortcutsProvider = Provider<ShortcutService>((ref) => ShortcutService());
 
 /// Overridden in tests; the app asks the device itself.
 final authenticatorProvider = Provider<Authenticator>(
@@ -389,6 +389,23 @@ final workoutInsightsProvider = FutureProvider.autoDispose
         history: history,
         exercises: loaded.exercises,
       );
+    });
+
+/// What a finished workout would change in the template it was started from.
+/// Null without a template.
+final templateUpdateProvider = FutureProvider.autoDispose
+    .family<({TemplateDetail template, TemplateUpdate update})?, int>((
+      ref,
+      id,
+    ) async {
+      final loaded = await ref.watch(workoutDetailProvider(id).future);
+      final templates = await ref.watch(templatesProvider.future);
+      final template = templates.firstWhereOrNull(
+        (d) => d.template.id == loaded?.workout.templateId,
+      );
+      if (template == null) return null;
+      final done = await ref.read(templateRepoProvider).itemsFromWorkout(id);
+      return (template: template, update: templateUpdate(template.items, done));
     });
 
 /// What a workout's entry in the history says beyond its own row.

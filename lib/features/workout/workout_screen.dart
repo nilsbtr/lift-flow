@@ -27,6 +27,7 @@ import 'next_load.dart';
 import 'rest_bar.dart';
 import 'set_menu_sheet.dart';
 import 'set_row.dart';
+import 'workout_actions.dart';
 import 'workout_controller.dart';
 
 /// `/workout`: resolves the live workout once and keeps its id.
@@ -39,13 +40,23 @@ class LiveWorkoutRoute extends ConsumerStatefulWidget {
 
 class _LiveWorkoutRouteState extends ConsumerState<LiveWorkoutRoute> {
   int? _id;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onShow: () => unawaited(_askIfForgotten()),
+    );
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => unawaited(_askIfForgotten()),
     );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   /// Once per app session, asks about a workout that has run for hours.
@@ -77,6 +88,9 @@ class _LiveWorkoutRouteState extends ConsumerState<LiveWorkoutRoute> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(restTimerProvider, (before, rest) {
+      if (before == null && rest != null) unawaited(askForNotifications(ref));
+    });
     _id ??= ref.watch(liveWorkoutProvider)?.id;
     final id = _id;
     if (id == null) {
@@ -122,7 +136,7 @@ class WorkoutScreen extends ConsumerWidget {
     final live = draft.isLive;
     final note = draft.workout.note;
 
-    return Scaffold(
+    final screen = Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
         title: _Title(workoutId: workoutId),
@@ -134,7 +148,7 @@ class WorkoutScreen extends ConsumerWidget {
               minimumSize: const Size(0, kCompactTap),
               padding: const EdgeInsets.symmetric(horizontal: Space.lg),
             ),
-            child: Text(live ? 'Finish' : 'Save'),
+            child: Text(live ? 'Finish' : 'Done'),
           ),
           PopupMenuButton<String>(
             icon: const AppIcon(AppIcons.more),
@@ -183,7 +197,8 @@ class WorkoutScreen extends ConsumerWidget {
               ),
             if (!live) ...[
               WorkoutTimesField(workoutId: workoutId),
-              _BodyweightField(workoutId: workoutId),
+              if (draft.exercises.any((e) => e.type == TrackingType.bodyweight))
+                _BodyweightField(workoutId: workoutId),
             ],
           ],
         ),
@@ -230,6 +245,16 @@ class WorkoutScreen extends ConsumerWidget {
           );
         },
       ),
+    );
+    if (live) return screen;
+    // Edits of a past workout are kept as they are made, so going back means
+    // Done: the totals have to follow, and an unchecked set asks first.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_save(context, ref));
+      },
+      child: screen,
     );
   }
 
@@ -299,22 +324,39 @@ class WorkoutScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _finish(BuildContext context, WidgetRef ref) async {
+  /// Saves a past workout and leaves. An empty new one is dropped.
+  Future<void> _save(BuildContext context, WidgetRef ref) async {
     final editor = ref.read(workoutEditorProvider(workoutId).notifier);
     final draft = ref.read(workoutEditorProvider(workoutId)).requireValue;
-    final completed = draft.completedSets;
-
-    if (!draft.isLive) {
-      if (completed == 0) {
+    if (draft.completedSets == 0 && draft.markableSets == 0) {
+      if (draft.exercises.isNotEmpty || draft.workout.exerciseCount > 0) {
         await _discard(context, ref, false);
         return;
       }
-      await editor.finish();
-      if (context.mounted) context.pop();
+      await editor.discard();
+      if (context.mounted) context.pop(true);
       return;
     }
+    if (draft.uncheckedSets > 0) {
+      final choice = await showFinishDialog(context, draft);
+      if (choice == null || !context.mounted) return;
+      if (choice == UncheckedChoice.discard) {
+        await editor.discard();
+        if (context.mounted) context.pop(true);
+        return;
+      }
+      if (choice == UncheckedChoice.log) editor.markAllDone();
+    }
+    await editor.finish();
+    if (context.mounted) context.pop();
+  }
 
-    if (completed == 0 && draft.markableSets == 0) {
+  Future<void> _finish(BuildContext context, WidgetRef ref) async {
+    final editor = ref.read(workoutEditorProvider(workoutId).notifier);
+    final draft = ref.read(workoutEditorProvider(workoutId)).requireValue;
+    if (!draft.isLive) return _save(context, ref);
+
+    if (draft.completedSets == 0 && draft.markableSets == 0) {
       final ok = await confirm(
         context,
         title: 'Nothing logged yet',
@@ -328,11 +370,21 @@ class WorkoutScreen extends ConsumerWidget {
       return;
     }
 
-    if (!await showFinishDialog(context, workoutId) || !context.mounted) return;
-    final latest = ref.read(workoutEditorProvider(workoutId)).requireValue;
+    // With every planned set done there is nothing to ask.
+    final planDone =
+        draft.workout.templateId != null && draft.uncheckedSets == 0;
+    final unchecked = planDone
+        ? UncheckedChoice.drop
+        : await showFinishDialog(context, draft);
+    if (unchecked == null || !context.mounted) return;
+    if (unchecked == UncheckedChoice.discard) {
+      await editor.discard();
+      if (context.mounted) context.go('/');
+      return;
+    }
     final now = DateTime.now();
-    final started = latest.workout.startedAt;
-    final lastSet = staleEnd(latest.lastSetAt, startedAt: started, now: now);
+    final started = draft.workout.startedAt;
+    final lastSet = staleEnd(draft.lastSetAt, startedAt: started, now: now);
     DateTime? endedAt;
     if (lastSet != null) {
       final choice = await askEndTime(
@@ -344,6 +396,7 @@ class WorkoutScreen extends ConsumerWidget {
       if (choice == null || !context.mounted) return;
       if (choice == EndChoice.lastSet) endedAt = lastSet;
     }
+    if (unchecked == UncheckedChoice.log) editor.markAllDone();
     await _finishAndSummarize(context, ref, workoutId, endedAt: endedAt);
   }
 }
@@ -374,15 +427,38 @@ class _RestButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final running = ref.watch(restTimerProvider.select((r) => r != null));
-    return IconButton(
-      tooltip: running ? 'Restart rest timer' : 'Start rest timer',
-      icon: AppIcon(
-        AppIcons.timer,
-        color: running ? LiftColors.of(context).rest : null,
+    final rest = ref.watch(restTimerProvider);
+    if (rest == null) {
+      return IconButton(
+        tooltip: 'Start rest timer',
+        icon: const AppIcon(AppIcons.timer),
+        onPressed: () =>
+            ref.read(workoutEditorProvider(workoutId).notifier).startRest(),
+      );
+    }
+    // The rest bar has the timer now. While the keyboard covers it, the time
+    // left shows here; a tap closes the keyboard.
+    if (MediaQuery.viewInsetsOf(context).bottom == 0) {
+      return const SizedBox.shrink();
+    }
+    return Tooltip(
+      message: 'Show rest timer',
+      child: TextButton(
+        onPressed: () => FocusManager.instance.primaryFocus?.unfocus(),
+        style: TextButton.styleFrom(
+          foregroundColor: LiftColors.of(context).rest,
+          textStyle: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontFeatures: Fonts.tabular),
+        ),
+        child: PeriodicBuilder(
+          period: const Duration(seconds: 1),
+          anchor: rest.endsAt,
+          builder: (_) => Text(
+            fmtClock(rest.remainingSeconds()),
+            semanticsLabel: 'Rest, ${rest.remainingSeconds()} seconds left',
+          ),
+        ),
       ),
-      onPressed: () =>
-          ref.read(workoutEditorProvider(workoutId).notifier).startRest(),
     );
   }
 }
@@ -405,11 +481,15 @@ class _Title extends ConsumerWidget {
     final t = Theme.of(context).textTheme;
     final muted = LiftColors.of(context).muted;
     final progress = total == 0 ? null : '$done / $total sets';
-    Text sub(String state) => Text(
-      [?progress, state].join(' · '),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: t.bodySmall?.copyWith(color: muted),
+    // Shrinks at large text sizes: the time at its end matters most.
+    Widget sub(String state) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        [?progress, state].join(' · '),
+        maxLines: 1,
+        style: t.bodySmall?.copyWith(color: muted),
+      ),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -794,19 +874,7 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                     } else if (v == 'unlink') {
                       await editor.unlink(ex.id);
                     } else if (v == 'remove') {
-                      final hasDone = ex.sets.any((s) => s.isCompleted);
-                      if (hasDone &&
-                          !(context.mounted &&
-                              await confirm(
-                                context,
-                                title: 'Remove ${ex.exercise.name}?',
-                                message: 'Its logged sets will be removed.',
-                                action: 'Remove',
-                                destructive: true,
-                              ))) {
-                        return;
-                      }
-                      await editor.removeExercise(ex.id);
+                      removeExerciseWithUndo(context, editor, ex);
                     }
                   },
                   itemBuilder: (_) => [
@@ -874,7 +942,10 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: Space.xs),
-                      if (widget.index == 0) const SetMenuHint(),
+                      // The first set comes first, then what else there is.
+                      if (widget.index == 0 &&
+                          ex.sets.any((s) => s.isCompleted))
+                        const SetMenuHint(),
                       if (bar != null && live)
                         NextLoad(exercise: ex, bar: bar, unit: unit),
                       SetHeader(exercise: ex, unit: unit, effort: effort),

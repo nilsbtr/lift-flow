@@ -71,6 +71,10 @@ List<String> _tokens(String s) => [
     if (t.isNotEmpty) _singular(t),
 ];
 
+/// [name] without what people write differently: “Push-ups” and “Pushup” are
+/// the same exercise.
+String exerciseKey(String name) => _tokens(name).join();
+
 String _singular(String t) =>
     t.length > 3 && t.endsWith('s') && !t.endsWith('ss')
     ? t.substring(0, t.length - 1)
@@ -105,10 +109,11 @@ double? matchScore(
             ]) {
       var best = 0.0;
       for (final alt in group) {
-        for (final n in name) {
-          if (n == alt) {
+        for (var i = 0; i < name.length; i++) {
+          if (name[i] == alt) {
             best = math.max(best, 3);
-          } else if (n.startsWith(alt)) {
+            // Joined, so “pushup” finds “Push-up”.
+          } else if (name.skip(i).join().startsWith(alt)) {
             best = math.max(best, 2);
           }
         }

@@ -74,21 +74,48 @@ Future<void> showSetMenu(
   }
 }
 
-/// Removes a set and offers Undo. The delete is written when the snackbar
-/// closes, or earlier if the workout is finished or left.
+/// Removes a set and offers Undo.
 void removeSetWithUndo(
   BuildContext context,
   WorkoutEditor editor,
   int exerciseId,
   int setId,
-) {
+) => _offerUndo(
+  context,
+  editor,
+  message: 'Set deleted',
+  settled: editor.removeSet(exerciseId, setId),
+  commit: () => editor.commitDelete(setId: setId),
+);
+
+/// Removes an exercise with its sets and offers Undo.
+void removeExerciseWithUndo(
+  BuildContext context,
+  WorkoutEditor editor,
+  DraftExercise ex,
+) => _offerUndo(
+  context,
+  editor,
+  message: '${ex.exercise.name} removed',
+  settled: editor.removeExercise(ex.id),
+  commit: () => editor.commitDelete(exerciseId: ex.id),
+);
+
+/// The delete is written when the snackbar closes, or earlier if the workout
+/// is finished or left.
+void _offerUndo(
+  BuildContext context,
+  WorkoutEditor editor, {
+  required String message,
+  required Future<void> settled,
+  required Future<void> Function() commit,
+}) {
   final messenger = ScaffoldMessenger.of(context);
-  final settled = editor.removeSet(exerciseId, setId);
   var open = true;
   messenger.hideCurrentSnackBar();
   final bar = messenger.showSnackBar(
     SnackBar(
-      content: const Text('Set deleted'),
+      content: Text(message, maxLines: 2, overflow: TextOverflow.ellipsis),
       duration: const Duration(seconds: 4),
       persist: false,
       action: SnackBarAction(label: 'Undo', onPressed: editor.undoDelete),
@@ -97,7 +124,7 @@ void removeSetWithUndo(
   unawaited(
     bar.closed.then((_) {
       open = false;
-      return editor.commitDelete(setId);
+      return commit();
     }),
   );
   // Undo must not outlive the delete, e.g. after Finish.

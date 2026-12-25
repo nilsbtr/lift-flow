@@ -108,12 +108,12 @@ class _GymScreenState extends ConsumerState<GymScreen> {
     // Search results are in order of their match.
     final canArrange = _search.query.trim().isEmpty;
     // The empty state has its own create button.
-    final isEmpty =
-        switch (tab) {
-          GymTab.exercises => ref.watch(exercisesProvider).value?.isEmpty,
-          GymTab.templates => ref.watch(templatesProvider).value?.isEmpty,
-        } ??
-        true;
+    final isEmpty = switch (tab) {
+      GymTab.exercises =>
+        (ref.watch(exercisesProvider).value ?? const []).isEmpty &&
+            (ref.watch(archivedExercisesProvider).value ?? const []).isEmpty,
+      GymTab.templates => ref.watch(templatesProvider).value?.isEmpty ?? true,
+    };
     return Scaffold(
       appBar: AppBar(
         title: const Text('Gym'),
@@ -199,7 +199,7 @@ class _GymScreenState extends ConsumerState<GymScreen> {
           : FloatingActionButton.extended(
               heroTag: 'gym-fab',
               onPressed: () => tab == GymTab.exercises
-                  ? showExerciseEditor(context)
+                  ? _addExercises(context, ref)
                   : context.push('/gym/template/new'),
               icon: const AppIcon(AppIcons.plus),
               label: Text(tab == GymTab.exercises ? 'Exercise' : 'Template'),
@@ -207,6 +207,17 @@ class _GymScreenState extends ConsumerState<GymScreen> {
     );
   }
 }
+
+/// Offers the suggestions and creating one. Picking stores them, so there is
+/// nothing left to do with the result.
+Future<void> _addExercises(BuildContext context, WidgetRef ref) =>
+    showExercisePicker(
+      context,
+      exclude: {
+        for (final e in ref.read(exercisesProvider).value ?? const <Exercise>[])
+          e.id,
+      },
+    );
 
 /// Shrinks instead of wrapping: the app bar has no room for a second line.
 class _SegmentLabel extends StatelessWidget {
@@ -238,17 +249,19 @@ class _ExerciseList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final list = ref.watch(exercisesProvider).value;
     if (list == null) return const SizedBox.shrink();
-    if (list.isEmpty) {
+    final allArchived =
+        ref.watch(archivedExercisesProvider).value ?? const <Exercise>[];
+    if (list.isEmpty && allArchived.isEmpty) {
       return EmptyState(
         icon: AppIcons.dumbbell,
         title: 'No exercises yet',
         message:
-            'Add the exercises you do. You can also create them '
-            'on the fly during a workout.',
+            'Pick the ones you do or create your own. You can also add them '
+            'during a workout.',
         action: FilledButton.icon(
-          onPressed: () => showExerciseEditor(context),
+          onPressed: () => _addExercises(context, ref),
           icon: const AppIcon(AppIcons.plus),
-          label: const Text('Create exercise'),
+          label: const Text('Add exercises'),
         ),
       );
     }
@@ -280,8 +293,6 @@ class _ExerciseList extends ConsumerWidget {
       usage: usage ?? const {},
       custom: custom,
     ).exercises;
-    final allArchived =
-        ref.watch(archivedExercisesProvider).value ?? const <Exercise>[];
     final archived = searching ? matching(allArchived) : allArchived;
     final sections = searching
         ? [(title: null, exercises: matching(list))]

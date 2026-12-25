@@ -1,6 +1,4 @@
 import '../data/database.dart';
-import 'stats.dart';
-import 'units.dart';
 
 // ------------------------------------------------------------ filtering
 
@@ -20,53 +18,6 @@ List<Workout> filterHistory(
           (exerciseWorkoutIds == null || exerciseWorkoutIds.contains(w.id)))
         w,
   ];
-}
-
-// ------------------------------------------------------------ weekly load
-
-/// Volume of the week so far against the same stretch of the week before.
-class WeekComparison {
-  const WeekComparison({required this.thisKg, required this.lastKg});
-  final double thisKg;
-  final double lastKg;
-
-  /// Relative change, 0.1 for +10 %.
-  double get change => thisKg / lastKg - 1;
-
-  /// "Volume +12% vs this time last week".
-  String get label {
-    final pct = (change * 100).round();
-    return pct == 0
-        ? 'Volume level with this time last week'
-        : 'Volume ${fmtDelta(pct.toDouble(), (v) => '${v.round()}%')} '
-              'vs this time last week';
-  }
-}
-
-/// Compares like with like: this week up to [now] against the matching part of
-/// last week, so a fresh week doesn't read as a drop. Null until both have
-/// some volume.
-WeekComparison? compareWeeks(
-  Iterable<Workout> workouts, {
-  required DateTime now,
-  int firstDay = DateTime.monday,
-}) {
-  final start = weekStart(now, firstDay);
-  final lastStart = addDays(start, -7);
-  final lastEnd = lastStart.add(now.difference(start));
-  var thisKg = 0.0;
-  var lastKg = 0.0;
-  for (final w in workouts) {
-    if (w.endedAt == null) continue;
-    final t = w.startedAt;
-    if (!t.isBefore(start) && !t.isAfter(now)) {
-      thisKg += w.totalVolumeKg;
-    } else if (!t.isBefore(lastStart) && t.isBefore(lastEnd)) {
-      lastKg += w.totalVolumeKg;
-    }
-  }
-  if (thisKg <= 0 || lastKg <= 0) return null;
-  return WeekComparison(thisKg: thisKg, lastKg: lastKg);
 }
 
 // ------------------------------------------------------------ start and end

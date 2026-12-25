@@ -325,21 +325,30 @@ class _SetRowState extends ConsumerState<SetRow> {
     _time = TextEditingController(text: _timeText(_set.durationSeconds));
     _distance = TextEditingController(text: _distanceText(_set.distanceM));
     _effort = TextEditingController(text: fmtEffort(_set.rpe, widget.effort));
-    for (final f in _focusNodes) {
-      f.addListener(_onBlur);
+    for (final MapEntry(key: focus, value: field) in _fields.entries) {
+      focus.addListener(() {
+        // Typing replaces the value.
+        if (focus.hasFocus) {
+          field.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: field.text.length,
+          );
+        }
+        _onBlur();
+      });
     }
     _mounted[_setId] = this;
   }
 
-  List<FocusNode> get _focusNodes => [
-    _loadFocus,
-    _repsFocus,
-    _timeFocus,
-    _distanceFocus,
-    _effortFocus,
-  ];
+  late final _fields = {
+    _loadFocus: _load,
+    _repsFocus: _reps,
+    _timeFocus: _time,
+    _distanceFocus: _distance,
+    _effortFocus: _effort,
+  };
 
-  bool get _typing => _focusNodes.any((f) => f.hasFocus);
+  bool get _typing => _fields.keys.any((f) => f.hasFocus);
 
   FocusNode _focusOf(SetField field) => switch (field) {
     SetField.load => _loadFocus,
@@ -423,13 +432,9 @@ class _SetRowState extends ConsumerState<SetRow> {
   @override
   void dispose() {
     if (_mounted[_setId] == this) _mounted.remove(_setId);
-    _load.dispose();
-    _reps.dispose();
-    _time.dispose();
-    _distance.dispose();
-    _effort.dispose();
-    for (final f in _focusNodes) {
-      f.dispose();
+    for (final MapEntry(key: focus, value: field) in _fields.entries) {
+      focus.dispose();
+      field.dispose();
     }
     super.dispose();
   }
@@ -466,6 +471,10 @@ class _SetRowState extends ConsumerState<SetRow> {
         _distanceFocus.requestFocus();
     }
   }
+
+  /// The keyboard's ✓. A set that is done keeps what was typed and stays done.
+  void _submit() =>
+      _set.isCompleted ? FocusScope.of(context).unfocus() : _toggle();
 
   /// Whether [target] has room under the previous set, inside the row.
   bool _fitsPrevious(BuildContext context, String target, double width) {
@@ -584,13 +593,17 @@ class _SetRowState extends ConsumerState<SetRow> {
                     exercise: ex,
                     effort: hasEffort,
                   );
-                  Widget input(double width, Widget field) => SizedBox(
-                    width: width,
-                    child: MediaQuery.withClampedTextScaling(
-                      maxScaleFactor: w.inputScale,
-                      child: field,
-                    ),
-                  );
+                  Widget input(double width, String name, Widget field) =>
+                      Semantics(
+                        label: 'Set ${widget.index + 1}, $name',
+                        child: SizedBox(
+                          width: width,
+                          child: MediaQuery.withClampedTextScaling(
+                            maxScaleFactor: w.inputScale,
+                            child: field,
+                          ),
+                        ),
+                      );
                   final below =
                       target != null &&
                       !_fitsPrevious(context, target, w.previous);
@@ -633,6 +646,8 @@ class _SetRowState extends ConsumerState<SetRow> {
                       if (ex.hasLoad) ...[
                         input(
                           w.load,
+                          '${_assisted ? 'assistance' : 'weight'} in '
+                          '${widget.unit.label}',
                           TextField(
                             controller: _load,
                             focusNode: _loadFocus,
@@ -661,6 +676,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                       if (ex.type == TrackingType.distance) ...[
                         input(
                           w.distance,
+                          'distance in ${_du.label}',
                           TextField(
                             controller: _distance,
                             focusNode: _distanceFocus,
@@ -689,6 +705,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                       if (ex.type.hasReps)
                         input(
                           w.reps,
+                          'reps',
                           TextField(
                             controller: _reps,
                             focusNode: _repsFocus,
@@ -705,7 +722,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                             // Done completes the set; _toggle decides the focus.
                             onEditingComplete: hasEffort
                                 ? _effortFocus.requestFocus
-                                : _toggle,
+                                : _submit,
                             decoration: deco(
                               hint.reps?.toString(),
                               increase: hint.increase,
@@ -717,6 +734,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                       else
                         input(
                           w.reps,
+                          'time',
                           timing != null
                               ? PeriodicBuilder(
                                   period: const Duration(seconds: 1),
@@ -749,7 +767,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                                       : TextInputAction.done,
                                   onEditingComplete: hasEffort
                                       ? _effortFocus.requestFocus
-                                      : _toggle,
+                                      : _submit,
                                   decoration: deco(
                                     timedHint.seconds == null
                                         ? null
@@ -798,6 +816,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                         const SizedBox(width: SetCols.gap),
                         input(
                           w.effort,
+                          widget.effort.label,
                           TextField(
                             controller: _effort,
                             focusNode: _effortFocus,
@@ -813,7 +832,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                               LengthLimitingTextInputFormatter(3),
                             ],
                             textInputAction: TextInputAction.done,
-                            onEditingComplete: _toggle,
+                            onEditingComplete: _submit,
                             decoration: deco(null),
                             onChanged: (v) => _editor.setRpe(
                               ex.id,
@@ -840,7 +859,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                                     color: lift.done,
                                   )
                                 : AppIcon(
-                                    AppIcons.check,
+                                    AppIcons.box,
                                     key: const ValueKey(false),
                                     color: scheme.onSurfaceVariant,
                                   ),

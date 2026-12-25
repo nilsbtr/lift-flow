@@ -165,15 +165,21 @@ void main() {
     });
   });
 
-  test('nextField picks the first empty field of the next open set', () {
+  test('nextField picks the first field to fill in the next open set', () {
     final ex = draft([
       set(1, kg: 80, reps: 8, done: true),
       set(2, kg: 80, reps: 8, done: true),
       set(3),
       set(4, kg: 80),
     ]);
-    expect(nextField(ex, 0), (setId: 3, field: SetField.load));
+    expect(nextField(ex, 0), (setId: 3, field: SetField.reps));
     expect(nextField(ex, 2), isNull, reason: 'set 3 is not completed');
+    // Nothing to go by after a warm-up, so the weight comes first.
+    final warm = draft([
+      set(1, kg: 40, reps: 8, done: true, type: SetType.warmup),
+      set(2),
+    ]);
+    expect(nextField(warm, 0), (setId: 2, field: SetField.load));
     final filled = draft([set(1, kg: 80, reps: 8, done: true), set(2, kg: 80)]);
     expect(nextField(filled, 0), (setId: 2, field: SetField.reps));
     expect(nextField(filled, 1), isNull);
@@ -184,6 +190,26 @@ void main() {
     expect(nextField(bodyweight, 0), (setId: 2, field: SetField.reps));
     final last = draft([set(1), set(2, kg: 80, reps: 8, done: true)]);
     expect(nextField(last, 1), isNull);
+  });
+
+  test('a changed load carries down to the sets that had the same', () {
+    final last = [
+      set(1, kg: 80, reps: 8),
+      set(2, kg: 80, reps: 8),
+      set(3, kg: 80, reps: 7),
+      set(4, kg: 60, reps: 12),
+    ];
+    final ex = draft([
+      set(1, kg: 82.5, reps: 8),
+      set(2),
+      set(3),
+      set(4),
+    ], previous: last);
+    expect(ex.hintFor(1), (load: 82.5, reps: 8, increase: false));
+    expect(ex.hintFor(2), (load: 82.5, reps: 7, increase: false));
+    expect(ex.hintFor(3), (load: 60.0, reps: 12, increase: false));
+    final same = draft([set(1), set(2)], previous: last);
+    expect(same.hintFor(1), (load: 80.0, reps: 8, increase: false));
   });
 
   group('SetCols.fit', () {
@@ -295,9 +321,9 @@ void main() {
       final ex = only(id);
 
       final settled = editor.removeSet(ex.id, ex.sets[0].id);
-      await editor.commitDelete(ex.sets[2].id);
+      await editor.commitDelete(setId: ex.sets[2].id);
       expect(await stored(id), hasLength(3), reason: 'another set’s snackbar');
-      await editor.commitDelete(ex.sets[0].id);
+      await editor.commitDelete(setId: ex.sets[0].id);
       await settled;
       await pumpEventQueue();
       expect([for (final s in await stored(id)) s.loadKg], [70, 80]);
@@ -556,7 +582,7 @@ void main() {
     final complete = find.byTooltip('Complete set');
 
     expect(find.text('0 / 2 sets · 0 min'), findsOneWidget);
-    expect(find.textContaining('Tap a set number'), findsOneWidget);
+    expect(find.textContaining('Tap a set number'), findsNothing);
 
     // With the keyboard closed, completing a set leaves it closed.
     await tester.enterText(find.byType(TextField).at(0), '80');
@@ -566,15 +592,33 @@ void main() {
     await tester.tap(complete.first);
     await settle();
     expect(find.text('1 / 2 sets · 0 min'), findsOneWidget);
+    expect(find.textContaining('Tap a set number'), findsOneWidget);
     expect(typing(), isFalse);
     await tester.tap(find.byTooltip('Mark not done'));
     await settle();
 
-    // With it open, the next set's first empty field takes the focus.
+    // With it open, typing goes on in the next set. Its weight is hinted, so
+    // that means the reps.
     await tester.showKeyboard(find.byType(TextField).at(1));
     await tester.tap(complete.first);
     await settle();
-    expect(focused(2), isTrue);
+    expect(focused(3), isTrue);
+
+    // Correcting a completed set keeps it done and closes the keyboard.
+    await tester.showKeyboard(find.byType(TextField).at(1));
+    expect(
+      tester
+          .widget<TextField>(find.byType(TextField).at(1))
+          .controller!
+          .selection,
+      const TextSelection(baseOffset: 0, extentOffset: 1),
+    );
+    await tester.enterText(find.byType(TextField).at(1), '9');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle();
+    expect(find.text('1 / 2 sets · 0 min'), findsOneWidget);
+    expect(find.text('9'), findsWidgets);
+    expect(typing(), isFalse);
 
     // Done on the last set closes the keyboard and collapses the card.
     await tester.showKeyboard(find.byType(TextField).at(3));

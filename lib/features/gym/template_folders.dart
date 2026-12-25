@@ -432,7 +432,25 @@ class FolderMenu extends ConsumerWidget {
   }
 }
 
-enum _TemplateAction { duplicate, move }
+/// Asks first. Returns whether the template was deleted.
+Future<bool> deleteTemplate(
+  BuildContext context,
+  WidgetRef ref,
+  int id,
+) async {
+  final repo = ref.read(templateRepoProvider);
+  final ok = await confirm(
+    context,
+    title: 'Delete template?',
+    message: 'Past workouts stay in your history.',
+    action: 'Delete',
+    destructive: true,
+  );
+  if (ok) await repo.delete(id);
+  return ok;
+}
+
+enum _TemplateAction { duplicate, move, delete }
 
 /// Overflow menu of a template card in Gym.
 class TemplateMenu extends ConsumerWidget {
@@ -453,11 +471,26 @@ class TemplateMenu extends ConsumerWidget {
           if (context.mounted) toast(context, 'Template duplicated');
         case _TemplateAction.move:
           await moveTemplate(context, ref, template);
+        case _TemplateAction.delete:
+          await deleteTemplate(context, ref, template.id);
       }
     },
-    itemBuilder: (_) => const [
-      PopupMenuItem(value: _TemplateAction.duplicate, child: Text('Duplicate')),
-      PopupMenuItem(value: _TemplateAction.move, child: Text('Move to folder')),
+    itemBuilder: (_) => [
+      const PopupMenuItem(
+        value: _TemplateAction.duplicate,
+        child: Text('Duplicate'),
+      ),
+      const PopupMenuItem(
+        value: _TemplateAction.move,
+        child: Text('Move to folder'),
+      ),
+      PopupMenuItem(
+        value: _TemplateAction.delete,
+        child: Text(
+          'Delete template',
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      ),
     ],
   );
 }

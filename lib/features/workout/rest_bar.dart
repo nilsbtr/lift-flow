@@ -86,7 +86,9 @@ class _RestPanel extends ConsumerWidget {
                 backgroundColor: lift.raised,
               ),
             ),
-            Padding(
+            Container(
+              // Without a width of its own the row would huddle in the middle.
+              width: double.infinity,
               padding: const EdgeInsets.fromLTRB(
                 Space.lg,
                 Space.sm,

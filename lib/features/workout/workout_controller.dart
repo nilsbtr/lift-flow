@@ -121,8 +121,7 @@ class DraftExercise {
   bool _reached(num? logged, num? target, num? loggedFor) {
     bool same(num? a, num b) => a != null && (a - b).abs() < 0.005;
     if (logged == null || target == null) return false;
-    return same(logged, target) ||
-        (logged > target && same(loggedFor, target));
+    return same(logged, target) || (logged > target && same(loggedFor, target));
   }
 
   /// Whether the set at [index] still shows its target load.
@@ -183,7 +182,8 @@ class DraftExercise {
   }
 
   /// Placeholder values for a set. The load is its target until that is
-  /// [_reached], then that of the previous session → set above. The reps are
+  /// [_reached], then that of the previous session → set above. Equal loads
+  /// follow what was entered above, so a change carries down. The reps are
   /// those of the previous session if they suit the target → set above →
   /// bottom of the target. With [increaseKg], working sets get the last load
   /// plus that step and the bottom of the rep range instead, flagged as
@@ -205,14 +205,21 @@ class DraftExercise {
       load = _fits(typed) ? typed : plan.loadKg;
       reps = (sameReps ? above.reps : null) ?? plan.repsMin ?? prev?.reps;
     } else if (prev != null) {
-      if (_fits(prev.loadKg)) load = prev.loadKg;
+      // So does a load that was the same as the one above last time.
+      final typed = up >= 0 && previousFor(up)?.loadKg == prev.loadKg
+          ? above!.loadKg ?? aboveHint!.load
+          : null;
+      final step = sets[index].setType.isWarmup ? null : increaseKg;
+      if (_fits(typed)) {
+        load = typed;
+      } else if (_fits(prev.loadKg)) {
+        load = prev.loadKg! + (step ?? 0);
+      }
       final last = prev.reps;
       if (last != null && (plan.covers(last) || plan.sameReps(prev.plan))) {
         reps = last;
       }
-      final step = sets[index].setType.isWarmup ? null : increaseKg;
-      if (step != null && load != null) {
-        load += step;
+      if (step != null && load != null && load > prev.loadKg!) {
         reps = plan.repsMin ?? reps;
         increase = true;
       }
@@ -368,8 +375,8 @@ class DraftExercise {
     final missing = switch (type) {
       TrackingType.weights when (reps ?? 0) > 0 && load == null =>
         CompleteResult.needsWeight,
-      TrackingType.weights ||
-      TrackingType.bodyweight => (reps ?? 0) > 0 ? null : CompleteResult.needsReps,
+      TrackingType.weights || TrackingType.bodyweight =>
+        (reps ?? 0) > 0 ? null : CompleteResult.needsReps,
       TrackingType.duration =>
         (seconds ?? 0) > 0 ? null : CompleteResult.needsTime,
       TrackingType.distance =>
@@ -392,8 +399,8 @@ class DraftExercise {
 enum SetField { load, reps, time, distance }
 
 /// Where typing continues once the set at [index] is completed: the next open
-/// set, in its load field if that is empty and in reps otherwise. Null after
-/// the last set.
+/// set, in its load field if that has neither a value nor a hint and in reps
+/// otherwise. Null after the last set.
 ({int setId, SetField field})? nextField(DraftExercise ex, int index) {
   if (index >= ex.sets.length || !ex.sets[index].isCompleted) return null;
   for (final s in ex.sets.skip(index + 1)) {
@@ -404,7 +411,7 @@ enum SetField { load, reps, time, distance }
 }
 
 SetField _openField(DraftExercise ex, WorkoutSet s) =>
-    ex.hasLoad && s.loadKg == null
+    ex.hasLoad && ex.loadAt(ex.sets.indexOf(s)) == null
     ? SetField.load
     : switch (ex.type) {
         TrackingType.duration => SetField.time,
@@ -607,8 +614,14 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
   Timer? _debounce;
   final Map<int, WorkoutSet> _dirty = {};
 
-  /// A removed set that [undoDelete] can still bring back.
-  ({int exerciseId, int index, WorkoutSet set, Completer<void> settled})?
+  /// The set or exercise removed last, which [undoDelete] can still bring back.
+  ({
+    int? setId,
+    int? exerciseId,
+    void Function() undo,
+    Future<void> Function() write,
+    Completer<void> settled,
+  })?
   _pending;
 
   static const _debounceDelay = Duration(milliseconds: 400);
@@ -691,9 +704,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     final d = state.value;
     if (d == null) return;
     state = AsyncData(
-      d.copyWith(
-        exercises: [for (final e in d.exercises) _withLoading(e)],
-      ),
+      d.copyWith(exercises: [for (final e in d.exercises) _withLoading(e)]),
     );
   }
 
@@ -874,41 +885,52 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     if (ex == null || index < 0) return Future.value();
     unawaited(commitDelete());
     ref.read(setStopwatchProvider.notifier).cancel([setId]);
-    final p = (
-      exerciseId: exerciseId,
-      index: index,
-      set: ex.sets[index],
-      settled: Completer<void>(),
+    final set = ex.sets[index];
+    final settled = Completer<void>();
+    _pending = (
+      setId: setId,
+      exerciseId: null,
+      undo: () {
+        final ex = _draft.byId(exerciseId);
+        if (ex == null) return;
+        final sets = [...ex.sets]..insert(index.clamp(0, ex.sets.length), set);
+        _replaceExercise(ex.copyWith(sets: _renumber(sets)));
+      },
+      write: () {
+        _dirty.remove(setId);
+        return _repo.deleteSet(setId);
+      },
+      settled: settled,
     );
-    _pending = p;
     _replaceExercise(
       ex.copyWith(sets: _renumber([...ex.sets]..removeAt(index))),
     );
     flush();
-    return p.settled.future;
+    return settled.future;
   }
 
-  /// Puts the pending set back where it was. Returns false if there is none.
+  /// Puts what is pending back where it was. Returns false if nothing is.
   bool undoDelete() {
     final p = _pending;
     if (p == null) return false;
     _pending = null;
     p.settled.complete();
-    final ex = _draft.byId(p.exerciseId);
-    if (ex == null) return false;
-    final sets = [...ex.sets]..insert(p.index.clamp(0, ex.sets.length), p.set);
-    _replaceExercise(ex.copyWith(sets: _renumber(sets)));
+    p.undo();
     flush();
     return true;
   }
 
-  /// Writes the pending delete. With [setId], only if it is that set.
-  Future<void> commitDelete([int? setId]) async {
+  /// Writes the pending delete. With [setId] or [exerciseId], only if it is of
+  /// that one.
+  Future<void> commitDelete({int? setId, int? exerciseId}) async {
     final p = _pending;
-    if (p == null || (setId != null && p.set.id != setId)) return;
+    if (p == null ||
+        (setId ?? p.setId) != p.setId ||
+        (exerciseId ?? p.exerciseId) != p.exerciseId) {
+      return;
+    }
     _pending = null;
-    _dirty.remove(p.set.id);
-    await _repo.deleteSet(p.set.id);
+    await p.write();
     p.settled.complete();
   }
 
@@ -1043,23 +1065,35 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     return changed;
   }
 
-  Future<void> removeExercise(int exerciseId) async {
-    final ex = _draft.byId(exerciseId);
-    if (ex == null) return;
-    for (final s in ex.sets) {
-      _dirty.remove(s.id);
-    }
-    state = AsyncData(
-      _draft.copyWith(
-        exercises: [
-          for (final e in _draft.exercises)
-            if (e.id != exerciseId) e,
-        ],
-      ),
+  /// Hides an exercise with its sets the way [removeSet] hides a set.
+  Future<void> removeExercise(int exerciseId) {
+    final index = _draft.exercises.indexWhere((e) => e.id == exerciseId);
+    if (index < 0) return Future.value();
+    unawaited(commitDelete());
+    final ex = _draft.exercises[index];
+    final ids = [for (final s in ex.sets) s.id];
+    ref.read(setStopwatchProvider.notifier).cancel(ids);
+    flush();
+    final settled = Completer<void>();
+    _pending = (
+      setId: null,
+      exerciseId: exerciseId,
+      undo: () {
+        final list = [..._draft.exercises];
+        unawaited(_arrange(list..insert(index.clamp(0, list.length), ex)));
+      },
+      write: () async {
+        ids.forEach(_dirty.remove);
+        await _repo.removeExercise(exerciseId);
+        // Its superset partner may be on its own now.
+        if (ref.mounted) await _arrange(_draft.exercises);
+      },
+      settled: settled,
     );
-    await _repo.removeExercise(exerciseId);
-    // Its superset partner may be on its own now.
-    if (ref.mounted) await _arrange(_draft.exercises);
+    state = AsyncData(
+      _draft.copyWith(exercises: [..._draft.exercises]..removeAt(index)),
+    );
+    return settled.future;
   }
 
   /// Supersets stay together, see [moveGrouped].
@@ -1149,9 +1183,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       d.copyWith(
         exercises: [
           for (final x in d.exercises)
-            x.exercise.id == e.id
-                ? _withLoading(x.copyWith(exercise: e))
-                : x,
+            x.exercise.id == e.id ? _withLoading(x.copyWith(exercise: e)) : x,
         ],
       ),
     );
@@ -1244,7 +1276,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
   }
 
   /// Finishes a live workout or saves edits of a past one. A live one ends at
-  /// [endedAt] instead of now, and a default name becomes
+  /// [endedAt] instead of now. A default name becomes
   /// [WorkoutDraft.suggestedName].
   /// Returns false if nothing was logged (the workout is removed).
   Future<bool> finish({DateTime? endedAt}) async {
@@ -1261,7 +1293,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       bodyweightKg: bodyweight,
       keepEndedAt: !d.isLive,
       endedAt: d.isLive ? endedAt : null,
-      name: d.isLive ? d.suggestedName : null,
+      name: d.suggestedName,
     );
     if (d.isLive) ref.read(restTimerProvider.notifier).skip();
     _release();

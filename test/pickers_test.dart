@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lift_flow/data/database.dart';
+import 'package:lift_flow/data/exercise_repository.dart';
+import 'package:lift_flow/domain/exercise_catalog.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
 import 'package:lift_flow/features/gym/exercise_picker_sheet.dart';
 import 'package:lift_flow/features/gym/muscle_picker_sheet.dart';
@@ -46,6 +49,8 @@ void main() {
     Map<int, ExerciseUsage> usage = const {},
     void Function(Object?)? result,
     Size size = const Size(400, 800),
+    List<Exercise>? own,
+    AppDatabase? db,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -53,7 +58,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          exercisesProvider.overrideWith((ref) => Stream.value(library)),
+          if (db != null) databaseProvider.overrideWithValue(db),
+          exercisesProvider.overrideWith((ref) => Stream.value(own ?? library)),
           archivedExercisesProvider.overrideWith(
             (ref) => Stream.value([
               ex(5, 'Old plank', MuscleGroup.core).copyWith(isArchived: true),
@@ -104,7 +110,8 @@ void main() {
     expect(find.text('ARCHIVED'), findsOneWidget);
     expect(find.text('Restore it in Gym to use it'), findsOneWidget);
     expect(find.textContaining('Create'), findsNothing);
-    expect(find.text('Nothing else matches “plank”'), findsOneWidget);
+    await search(tester, 'old plank');
+    expect(find.text('Nothing else matches “old plank”'), findsOneWidget);
 
     await search(tester, 'zzz');
     expect(find.text('No exercises match “zzz”'), findsOneWidget);
@@ -175,6 +182,88 @@ void main() {
     // A single choice has no boxes and no footer.
     expect(find.byType(PickerFooter), findsNothing);
     expect(tester.widget<ListTile>(tile('Barbell row')).trailing, isNull);
+  });
+
+  testWidgets('a new user picks from the suggestions', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    Object? picked;
+    await pump(
+      tester,
+      (c) => showExercisePicker(c),
+      own: const [],
+      db: db,
+      size: const Size(400, 1400),
+      result: (r) => picked = r,
+    );
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.text('Create exercise'), findsOneWidget);
+    expect(find.text('SUGGESTIONS'), findsOneWidget);
+    expect(find.text('Bench press'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bench press'), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+    await tester.pumpAndSettle();
+
+    // However it is spelled, and with a new one still on offer.
+    await search(tester, 'pushup');
+    expect(tile('Push-up'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Create “pushup”')).dy,
+      greaterThan(tester.getTopLeft(tile('Push-up')).dy),
+    );
+    await tester.tap(tile('Push-up'));
+    await search(tester, 'bench press');
+    await tester.tap(tile('Bench press'));
+    await tester.pumpAndSettle();
+    expect(await tester.runAsync(db.select(db.exercises).get), isEmpty);
+    await tester.tap(find.text('Add 2'));
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+    final got = picked! as List<Exercise>;
+    expect([for (final e in got) e.name], ['Push-up', 'Bench press']);
+    expect(got.every((e) => e.id > 0), isTrue);
+    expect(got.last.equipment, Equipment.barbell);
+    expect(got.last.secondaryMuscles, contains(MuscleGroup.triceps));
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(db.close);
+  });
+
+  test('suggestions leave out what the user has', () {
+    final names = [
+      for (final e in suggestedExercises([
+        ex(1, 'Pushups'),
+        ex(2, 'BENCH PRESS'),
+      ]))
+        e.name,
+    ];
+    expect(names, isNot(contains('Push-up')));
+    expect(names, isNot(contains('Bench press')));
+    expect(names, contains('Pull-up'));
+  });
+
+  test('the catalogue is sound', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final repo = ExerciseRepository(db);
+    expect({
+      for (final e in exerciseCatalog) exerciseKey(e.name),
+    }, hasLength(exerciseCatalog.length));
+    for (final e in exerciseCatalog) {
+      expect(e.isSuggestion, isTrue);
+      final stored = await repo.adopt(e);
+      // Storing it changes nothing.
+      expect(
+        stored.copyWith(secondaryMuscles: const []),
+        e.copyWith(
+          id: stored.id,
+          createdAt: stored.createdAt,
+          secondaryMuscles: const [],
+        ),
+      );
+      expect(stored.secondaryMuscles, unorderedEquals(e.secondaryMuscles));
+    }
+    await db.close();
   });
 
   testWidgets('without recent exercises the search is ready to type', (

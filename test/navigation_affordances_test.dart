@@ -182,6 +182,82 @@ void main() {
     setUp(() => db = AppDatabase(NativeDatabase.memory()));
     tearDown(() => db.close());
 
+    testWidgets('leads with the template that is up next', (tester) async {
+      tester.view.physicalSize = const Size(400, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final handle = tester.ensureSemantics();
+      final templates = TemplateRepository(db);
+      final settings = (await tester.runAsync(
+        () => SettingsRepository(db).get(),
+      ))!;
+      Workout? live;
+      Future<void> settle() async {
+        for (var i = 0; i < 2; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await tester.pump();
+        }
+      }
+
+      // Nothing may watch the database while the test writes to it.
+      Future<void> open({Future<void> Function()? after}) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 1));
+        if (after != null) await tester.runAsync(after);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              databaseProvider.overrideWithValue(db),
+              initialSettingsProvider.overrideWithValue(settings),
+              liveWorkoutProvider.overrideWithValue(live),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              home: const HomeScreen(),
+            ),
+          ),
+        );
+        await settle();
+      }
+
+      await open();
+      expect(find.text('Start workout'), findsOneWidget);
+      expect(find.text('Manage'), findsNothing);
+
+      await open(
+        after: () async {
+          final push = await templates.save(name: 'Push', items: const []);
+          await templates.save(name: 'Pull', items: const []);
+          final wid = await WorkoutRepository(db).start(templateId: push);
+          await (db.update(db.workouts)..where((w) => w.id.equals(wid))).write(
+            WorkoutsCompanion(endedAt: Value(DateTime.now())),
+          );
+        },
+      );
+      expect(find.widgetWithText(FilledButton, 'Start Pull'), findsOneWidget);
+      expect(find.text('Start empty workout'), findsOneWidget);
+      // A trained day opens for a screen reader too.
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(RegExp(', trained'))),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+
+      // The live bar resumes a running workout, so Home doesn’t offer another.
+      await open(
+        after: () async {
+          await WorkoutRepository(db).start();
+          live = await WorkoutRepository(db).getLive();
+        },
+      );
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.text('Start empty workout'), findsNothing);
+      handle.dispose();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
     testWidgets('the card previews and the play button starts', (tester) async {
       tester.view.physicalSize = const Size(400, 1600);
       tester.view.devicePixelRatio = 1;
@@ -248,7 +324,13 @@ void main() {
 
       await tester.tap(find.text('Last done today'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(FilledButton, 'Start Push'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.widgetWithText(FilledButton, 'Start Push'),
+        ),
+        findsOneWidget,
+      );
       handle.dispose();
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));

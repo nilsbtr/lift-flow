@@ -550,7 +550,7 @@ void main() {
       );
       expect(nextField(run, 0), (setId: 2, field: SetField.distance));
       final carry = draft(
-        [set(1, metres: 30, kg: 40, done: true), set(2), set(3, kg: 40)],
+        [set(1, metres: 30, done: true), set(2), set(3, kg: 40)],
         of: exercise(type: dist, mode: LoadMode.added),
       );
       expect(nextField(carry, 0), (setId: 2, field: SetField.load));

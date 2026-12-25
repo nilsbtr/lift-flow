@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/database.dart';
 import '../../data/template_repository.dart';
 import '../../domain/backup_nudge.dart';
-import '../../domain/history.dart';
 import '../../domain/stats.dart';
 import '../../domain/supersets.dart';
 import '../../domain/units.dart';
@@ -17,7 +16,6 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
-import '../../widgets/periodic_builder.dart';
 import '../../widgets/plan_list.dart';
 import '../gym/gym_screen.dart';
 import '../gym/template_folders.dart';
@@ -103,27 +101,15 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
           const _WeekCaption(),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(Space.lg, Space.lg, Space.lg, 0),
-            child: _StartButton(),
-          ),
-          const _BackupNudge(),
-          if (history.isNotEmpty) ...[
-            const SectionLabel('Last workout'),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-              child: WorkoutSummaryCard(
-                workout: history.first,
-                onTap: () => context.go('/workouts/${history.first.id}'),
-              ),
-            ),
-          ],
+          const _StartButtons(),
           SectionLabel(
             'Your templates',
-            trailing: TextButton(
-              onPressed: () => context.go('/gym?tab=templates'),
-              child: const Text('Manage'),
-            ),
+            trailing: templates.isEmpty
+                ? null
+                : TextButton(
+                    onPressed: () => context.go('/gym?tab=templates'),
+                    child: const Text('Manage'),
+                  ),
           ),
           if (templates.isEmpty)
             Padding(
@@ -160,51 +146,72 @@ class HomeScreen extends ConsumerWidget {
                   ],
                 ),
               ),
+          const _BackupNudge(),
+          if (history.isNotEmpty) ...[
+            const SectionLabel('Last workout'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+              child: WorkoutSummaryCard(
+                workout: history.first,
+                onTap: () => context.go('/workouts/${history.first.id}'),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-class _StartButton extends ConsumerWidget {
-  const _StartButton();
+/// Starts the template that is up next, or an empty workout. Gone while a
+/// workout runs: the live bar resumes it.
+class _StartButtons extends ConsumerWidget {
+  const _StartButtons();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final live = ref.watch(liveWorkoutProvider);
-    final t = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final s = ref.watch(homeWidgetSnapshotProvider);
+    if (ref.watch(liveWorkoutProvider) != null) return const SizedBox.shrink();
     final style = FilledButton.styleFrom(
       minimumSize: const Size.fromHeight(56),
-      textStyle: t.titleMedium,
+      textStyle: Theme.of(context).textTheme.titleMedium,
       iconSize: IconSizes.md,
     );
-    return AnimatedSwitcher(
-      duration: Motion.of(context, Motion.medium),
-      child: live != null
-          ? FilledButton.icon(
-              key: const ValueKey('resume'),
-              style: style.copyWith(
-                backgroundColor: WidgetStatePropertyAll(scheme.secondary),
-              ),
-              onPressed: () => context.go('/workout'),
-              icon: const AppIcon(AppIcons.playSolid),
-              label: PeriodicBuilder(
-                period: const Duration(minutes: 1),
-                anchor: live.startedAt,
-                builder: (_) => Text(
-                  'Resume workout · '
-                  '${fmtDuration(DateTime.now().difference(live.startedAt))}',
+    final next = s?.templateId;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.lg, Space.lg, Space.lg, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.xs,
+        children: s == null
+            // Keeps the place until it is known what is up next.
+            ? const [SizedBox(height: 56)]
+            : next == null
+            ? [
+                FilledButton.icon(
+                  style: style,
+                  onPressed: () => startWorkout(context, ref),
+                  icon: const AppIcon(AppIcons.plus),
+                  label: const Text('Start workout'),
                 ),
-              ),
-            )
-          : FilledButton.icon(
-              key: const ValueKey('start'),
-              style: style,
-              onPressed: () => startWorkout(context, ref),
-              icon: const AppIcon(AppIcons.plus),
-              label: const Text('Start empty workout'),
-            ),
+              ]
+            : [
+                FilledButton.icon(
+                  style: style,
+                  onPressed: () => startWorkout(context, ref, templateId: next),
+                  icon: const AppIcon(AppIcons.playSolid),
+                  label: Text(
+                    'Start ${s.templateName ?? 'template'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => startWorkout(context, ref),
+                  child: const Text('Start empty workout'),
+                ),
+              ],
+      ),
     );
   }
 }
@@ -235,6 +242,13 @@ class _WeekStrip extends StatelessWidget {
 
     final dayFmt = DateFormat('EEEE d MMMM');
 
+    void openDay(int i) => showWorkoutDaySheet(
+      context,
+      day: days[i],
+      history: history,
+      workoutPath: (id) => '/workouts/$id',
+    );
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.lg),
       child: Row(
@@ -243,20 +257,14 @@ class _WeekStrip extends StatelessWidget {
             Expanded(
               child: Semantics(
                 button: trained.contains(i),
+                onTap: trained.contains(i) ? () => openDay(i) : null,
                 label:
                     '${dayFmt.format(days[i])}'
                     '${trained.contains(i) ? ', trained' : ''}',
                 excludeSemantics: true,
                 child: InkWell(
                   borderRadius: Radii.smAll,
-                  onTap: trained.contains(i)
-                      ? () => showWorkoutDaySheet(
-                          context,
-                          day: days[i],
-                          history: history,
-                          workoutPath: (id) => '/workouts/$id',
-                        )
-                      : null,
+                  onTap: trained.contains(i) ? () => openDay(i) : null,
                   child: Column(
                     children: [
                       Text(
@@ -302,8 +310,7 @@ class _WeekStrip extends StatelessWidget {
   }
 }
 
-/// This week against the goal, and the streak, with the volume change against
-/// the same point last week. Opens Progress.
+/// This week against the goal, and the streak. Opens Progress.
 class _WeekCaption extends ConsumerWidget {
   const _WeekCaption();
 
@@ -319,11 +326,6 @@ class _WeekCaption extends ConsumerWidget {
           : '${s.workouts} of ${s.goal} this week',
       if (s.streak > 1) '${s.streak}-week streak',
     ];
-    final compare = compareWeeks(
-      ref.watch(historyProvider).value ?? const <Workout>[],
-      now: DateTime.now(),
-      firstDay: ref.watch(settingsProvider.select((s) => s.firstDayOfWeek)),
-    );
     return Padding(
       padding: const EdgeInsets.only(top: Space.xs),
       child: Center(
@@ -336,18 +338,7 @@ class _WeekCaption extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(parts.join(' · '), textAlign: TextAlign.center),
-                    if (compare != null)
-                      Text(
-                        compare.label,
-                        style: Theme.of(context).textTheme.bodySmall,
-                        textAlign: TextAlign.center,
-                      ),
-                  ],
-                ),
+                child: Text(parts.join(' · '), textAlign: TextAlign.center),
               ),
               const SizedBox(width: Space.xs),
               const AppIcon(AppIcons.chevronRight, size: IconSizes.sm),

@@ -7,7 +7,6 @@ import '../../data/database.dart';
 import '../../providers.dart';
 import '../../widgets/common.dart';
 import '../history/workout_times_field.dart';
-import 'workout_controller.dart';
 
 /// Starts a workout (optionally from a template, or repeating [repeat]),
 /// guarding against a live one.
@@ -21,56 +20,19 @@ Future<void> startWorkout(
   final live = await repo.getLive();
   if (!context.mounted) return;
   if (live != null) {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Workout in progress'),
-        content: Text(
-          '“${live.name}” is still running. Resume it, finish it to save it, '
-          'or discard it and start a new one.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'discard'),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            child: const Text('Discard'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'finish'),
-            child: const Text('Finish'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'resume'),
-            child: const Text('Resume'),
-          ),
-        ],
-      ),
+    // Finishing and discarding stay in the workout, with their questions.
+    final resume = await confirm(
+      context,
+      title: 'Workout in progress',
+      message:
+          '“${live.name}” is still running. Finish or discard it before you '
+          'start another.',
+      action: 'Resume',
     );
-    if (!context.mounted) return;
-    if (choice == 'resume') {
-      context.go('/workout');
-      return;
-    }
-    if (choice == 'finish') {
-      // The editor flushes edits, snapshots body weight and clears the rest
-      // timer, like the Finish button. An empty workout is dropped.
-      await ref.read(workoutEditorProvider(live.id).future);
-      final saved = await ref
-          .read(workoutEditorProvider(live.id).notifier)
-          .finish();
-      if (saved && context.mounted) toast(context, 'Saved “${live.name}”');
-    } else if (choice == 'discard') {
-      await repo.discard(live.id);
-      ref.invalidate(workoutEditorProvider(live.id));
-      ref.read(restTimerProvider.notifier).skip();
-    } else {
-      return;
-    }
+    if (resume && context.mounted) context.go('/workout');
+    return;
   }
 
-  await _maybeRequestPermissions(ref);
   try {
     if (repeat == null) {
       await repo.start(templateId: templateId);
@@ -109,7 +71,9 @@ Future<void> logPastWorkout(BuildContext context, WidgetRef ref) async {
   if (context.mounted) await context.push('/history/log/$id');
 }
 
-Future<void> _maybeRequestPermissions(WidgetRef ref) async {
+/// Asks once for the notifications that rest alerts need. Called when the
+/// first rest starts, where it is clear what they are for.
+Future<void> askForNotifications(WidgetRef ref) async {
   final s = ref.read(settingsProvider);
   if (s.permissionsPrompted) return;
   if (s.restAlerts) await ref.read(notificationsProvider).requestPermission();

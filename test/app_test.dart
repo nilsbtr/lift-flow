@@ -892,7 +892,7 @@ void main() {
       expect(c.read(workoutEditorProvider(id)).requireValue.markableSets, 0);
       expect(c.read(workoutEditorProvider(id)).requireValue.uncheckedSets, 3);
       expect(sets(id).first, (true, 105.0, 5, false));
-      expect(sets(id)[1], (true, 100.0, 5, false));
+      expect(sets(id)[1], (true, 105.0, 5, false), reason: 'carried down');
 
       // Marked sets are saved and counted, the rest is dropped.
       expect(await editor.finish(), isTrue);
@@ -1279,35 +1279,6 @@ void main() {
       expect(ids, {id});
       expect(filterHistory(all, exerciseWorkoutIds: ids), [bench0]);
       expect(filterHistory(all, exerciseWorkoutIds: {}), isEmpty);
-    });
-
-    test('week comparison matches the same part of last week', () async {
-      // Wednesday noon: last week’s Friday must not count against this week.
-      final now = DateTime(2026, 10, 14, 12);
-      final all = [
-        await logged(DateTime(2026, 10, 5, 10), kg: 1000),
-        await logged(DateTime(2026, 10, 9, 10), kg: 5000),
-        await logged(DateTime(2026, 10, 11, 10), kg: 500),
-        await logged(DateTime(2026, 10, 13, 10), kg: 1100),
-      ];
-      final monday = compareWeeks(all, now: now)!;
-      expect((monday.thisKg, monday.lastKg), (1100, 1000));
-      expect(monday.label, 'Volume +10% vs this time last week');
-      // With Sunday first, the 11th belongs to this week.
-      final sunday = compareWeeks(all, now: now, firstDay: DateTime.sunday)!;
-      expect((sunday.thisKg, sunday.lastKg), (1600, 1000));
-      expect(sunday.label, 'Volume +60% vs this time last week');
-
-      expect(compareWeeks(all.sublist(1), now: now), isNull);
-      expect(compareWeeks(all.sublist(0, 1), now: now), isNull);
-      final drop = [
-        await logged(DateTime(2026, 10, 6), kg: 1000),
-        await logged(DateTime(2026, 10, 13), kg: 500),
-      ];
-      expect(
-        compareWeeks(drop, now: now)!.label,
-        'Volume ${kMinus}50% vs this time last week',
-      );
     });
 
     test('a workout’s end must follow its start', () {

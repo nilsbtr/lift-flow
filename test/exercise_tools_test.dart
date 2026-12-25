@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -531,7 +533,7 @@ void main() {
         a([set(11, kg: 60, reps: 8, done: true), set(12)]),
         b([set(21, kg: 20, reps: 8, done: true), set(22, kg: 20)]),
       ]);
-      expect(nextFocus(d, 2, 0), (setId: 12, field: SetField.load));
+      expect(nextFocus(d, 2, 0), (setId: 12, field: SetField.reps));
       expect(roundOpen(d, 2, 0), isFalse);
 
       // Done out of order, the round still ends with its last open set.
@@ -563,7 +565,7 @@ void main() {
         ]),
         b([set(21), set(22)]),
       ]);
-      expect(nextFocus(warm, 1, 0), (setId: 12, field: SetField.load));
+      expect(nextFocus(warm, 1, 0), (setId: 12, field: SetField.reps));
       expect(roundOpen(warm, 1, 0), isFalse);
       // The first working set is round one in both exercises.
       expect(nextFocus(warm, 1, 1), (setId: 21, field: SetField.load));
@@ -725,7 +727,20 @@ void main() {
       expect(drafts(id).map((e) => e.id), [b.id, a.id, c.id]);
       expect((await stored(id)).map((e) => e.row.id), [b.id, a.id, c.id]);
 
-      await editor.removeExercise(c.id);
+      // Undo brings it back into the superset, with its sets.
+      unawaited(editor.removeExercise(c.id));
+      expect(drafts(id).map((e) => e.id), [b.id, a.id]);
+      expect(editor.undoDelete(), isTrue);
+      await pumpEventQueue();
+      expect(drafts(id).map((e) => e.id), [b.id, a.id, c.id]);
+      expect(drafts(id).map((e) => e.supersetGroup), [null, 2, 2]);
+      expect(drafts(id).last.sets, c.sets);
+      expect(await stored(id), hasLength(3));
+
+      unawaited(editor.removeExercise(c.id));
+      await editor.commitDelete(setId: c.id);
+      expect(await stored(id), hasLength(3), reason: 'no set is pending');
+      await editor.commitDelete(exerciseId: c.id);
       expect(drafts(id).map((e) => e.supersetGroup), [null, null]);
       expect((await stored(id)).map((e) => e.row.supersetGroup), [null, null]);
     });
@@ -824,7 +839,7 @@ void main() {
       expect(saved.first.sets.map((s) => s.loadKg), [60, 62.5]);
 
       // Hints and bests come from the new exercise.
-      await editor.removeExercise(b.id);
+      unawaited(editor.removeExercise(b.id));
       expect(await editor.replaceExercise(a.id, row), isFalse);
       now = drafts(id).single;
       expect(now.previous.single.loadKg, 40);
@@ -1228,13 +1243,13 @@ void main() {
       await tester.showKeyboard(find.byType(TextField).at(1));
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
-      expect(focused(4), isTrue, reason: 'row, set 1');
+      expect(focused(5), isTrue, reason: 'row, set 1: its weight is hinted');
       expect(find.textContaining('Per side'), findsNothing, reason: 'no bar');
 
       await tester.showKeyboard(find.byType(TextField).at(5));
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
-      expect(focused(2), isTrue, reason: 'bench, set 2');
+      expect(focused(3), isTrue, reason: 'bench, set 2');
       expect(find.text('2 / 4 sets · 0 min'), findsOneWidget);
       await close(tester);
     });

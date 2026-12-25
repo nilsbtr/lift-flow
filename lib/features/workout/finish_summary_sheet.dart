@@ -3,9 +3,11 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../data/template_repository.dart';
 import '../../data/workout_repository.dart';
 import '../../domain/records.dart';
 import '../../domain/stats.dart';
+import '../../domain/template_update.dart';
 import '../../domain/units.dart';
 import '../../domain/workout_name.dart';
 import '../../providers.dart';
@@ -27,6 +29,9 @@ class FinishSummarySheet extends ConsumerStatefulWidget {
 
 class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
   bool _savedTemplate = false;
+
+  /// The template as it was before its update, for Undo.
+  TemplateDetail? _before;
 
   Future<void> _saveAsTemplate(LoadedWorkout w) async {
     final name = await promptText(
@@ -54,31 +59,32 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
     await ref.read(workoutRepoProvider).rename(w.id, name);
   }
 
-  Future<void> _updateTemplate(int templateId) async {
-    final repo = ref.read(templateRepoProvider);
-    final tpl = await repo.get(templateId);
-    if (tpl == null) return;
-    final items = await repo.itemsFromWorkout(widget.workoutId);
-    await repo.save(id: templateId, name: tpl.template.name, items: items);
-    if (mounted) setState(() => _savedTemplate = true);
+  Future<void> _write(TemplateDetail d, List<TemplateItem> items) => ref
+      .read(templateRepoProvider)
+      .save(id: d.template.id, name: d.template.name, items: items);
+
+  Future<void> _updateTemplate(TemplateDetail d, TemplateUpdate update) async {
+    await _write(d, update.items);
+    if (mounted) setState(() => _before = d);
+  }
+
+  Future<void> _undoUpdate(TemplateDetail before) async {
+    await _write(before, before.items);
+    if (mounted) setState(() => _before = null);
   }
 
   @override
   Widget build(BuildContext context) {
     final loaded = ref.watch(workoutDetailProvider(widget.workoutId)).value;
-    final insights = ref
-        .watch(workoutInsightsProvider(widget.workoutId))
-        .value;
-    final templates = ref.watch(templatesProvider).value ?? const [];
+    final insights = ref.watch(workoutInsightsProvider(widget.workoutId)).value;
+    final fromTemplate = ref.watch(templateUpdateProvider(widget.workoutId));
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final t = Theme.of(context).textTheme;
     final lift = LiftColors.of(context);
 
     if (loaded == null) return const SizedBox(height: 200);
     final w = loaded.workout;
-    final tid = w.templateId;
-    final hasTemplate =
-        tid != null && templates.any((d) => d.template.id == tid);
+    final before = _before;
     final duration = (w.endedAt ?? DateTime.now()).difference(w.startedAt);
     final prev = insights?.previous;
     final lifts = [
@@ -86,6 +92,28 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
         if (insights?.lifts[ex.exercise.id] case final l?) (ex.exercise, l),
     ];
     final records = lifts.fold(0, (n, l) => n + l.$2.prs.length);
+    final time = prev == null
+        ? null
+        : _changed(
+            '${fmtDelta((workoutTime(w) - workoutTime(prev)).inMinutes.toDouble())} min',
+          );
+    final sets = prev == null
+        ? null
+        : _changed(fmtDelta((w.totalSets - prev.totalSets).toDouble()));
+    final volume = prev == null || prev.totalVolumeKg <= 0
+        ? null
+        : _changed(
+            fmtMetricDelta(
+              TrendMetric.volume,
+              w.totalVolumeKg - prev.totalVolumeKg,
+              unit,
+            ),
+          );
+    final same =
+        time == null &&
+        sets == null &&
+        volume == null &&
+        lifts.every((l) => _liftDelta(l.$1, l.$2, unit) == null);
 
     return SafeArea(
       top: false,
@@ -139,32 +167,15 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
             ),
             const SizedBox(height: Space.md),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _Metric(
-                  'Time',
-                  fmtDuration(duration),
-                  delta: prev == null
-                      ? null
-                      : '${fmtDelta((workoutTime(w) - workoutTime(prev)).inMinutes.toDouble())} min',
-                ),
-                _Metric(
-                  'Sets',
-                  '${w.totalSets}',
-                  delta: prev == null
-                      ? null
-                      : fmtDelta((w.totalSets - prev.totalSets).toDouble()),
-                ),
+                _Metric('Time', fmtDuration(duration), delta: time),
+                _Metric('Sets', '${w.totalSets}', delta: sets),
                 if (w.totalVolumeKg > 0)
                   _Metric(
                     'Volume',
                     fmtVolume(w.totalVolumeKg, unit),
-                    delta: prev == null || prev.totalVolumeKg <= 0
-                        ? null
-                        : fmtMetricDelta(
-                            TrendMetric.volume,
-                            w.totalVolumeKg - prev.totalVolumeKg,
-                            unit,
-                          ),
+                    delta: volume,
                   ),
               ],
             ),
@@ -172,7 +183,8 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
               Padding(
                 padding: const EdgeInsets.only(top: Space.sm),
                 child: Text(
-                  'Compared with ${DateFormat('d MMM').format(prev.startedAt)}',
+                  '${same ? 'Same as' : 'Compared with'} '
+                  '${DateFormat('d MMM').format(prev.startedAt)}',
                   textAlign: TextAlign.center,
                   style: t.bodySmall?.copyWith(color: lift.muted),
                 ),
@@ -182,19 +194,25 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
               for (final (e, l) in lifts) _LiftRow(e, l, unit),
             ],
             const SizedBox(height: Space.xl),
-            if (!_savedTemplate) ...[
-              if (hasTemplate)
-                OutlinedButton(
-                  onPressed: () => _updateTemplate(tid),
-                  child: const Text('Update template with this workout'),
-                )
-              else
-                OutlinedButton(
-                  onPressed: () => _saveAsTemplate(loaded),
-                  child: const Text('Save as template'),
+            if (before != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.sm),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      '${before.template.name} updated',
+                      style: t.bodyMedium?.copyWith(color: lift.done),
+                    ),
+                    TextButton(
+                      onPressed: () => _undoUpdate(before),
+                      child: const Text('Undo'),
+                    ),
+                  ],
                 ),
-              const SizedBox(height: Space.sm),
-            ] else
+              )
+            else if (_savedTemplate)
               Padding(
                 padding: const EdgeInsets.only(bottom: Space.sm),
                 child: Text(
@@ -202,7 +220,33 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
                   textAlign: TextAlign.center,
                   style: t.bodyMedium?.copyWith(color: lift.done),
                 ),
+              )
+            else if (fromTemplate.value case (:final template, :final update))
+              if (!update.isEmpty) ...[
+                Text(
+                  update.summary,
+                  textAlign: TextAlign.center,
+                  style: t.bodySmall?.copyWith(color: lift.muted),
+                ),
+                const SizedBox(height: Space.xs),
+                OutlinedButton(
+                  onPressed: () => _updateTemplate(template, update),
+                  child: Text(
+                    'Update ${template.template.name}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(height: Space.sm),
+              ] else
+                const SizedBox.shrink()
+            else if (fromTemplate.hasValue) ...[
+              OutlinedButton(
+                onPressed: () => _saveAsTemplate(loaded),
+                child: const Text('Save as template'),
               ),
+              const SizedBox(height: Space.sm),
+            ],
             FilledButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Done'),
@@ -213,6 +257,15 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
     );
   }
 }
+
+/// [delta], or null when it says that nothing changed.
+String? _changed(String delta) => delta.startsWith('±') ? null : delta;
+
+String? _liftDelta(Exercise e, LiftInsight l, WeightUnit unit) =>
+    switch (l.delta) {
+      final d? => _changed(fmtMetricDelta(l.metric, d, unit, mode: e.loadMode)),
+      null => null,
+    };
 
 class _Metric extends StatelessWidget {
   const _Metric(this.label, this.value, {this.delta});
@@ -225,7 +278,11 @@ class _Metric extends StatelessWidget {
     return Expanded(
       child: Column(
         children: [
-          StatText(value, label: label, centered: true),
+          // Shrinks at large text sizes instead of breaking “7,323 kg”.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: StatText(value, label: label, centered: true),
+          ),
           if (delta case final d?) Text(d, style: CardText.of(context).caption),
         ],
       ),
@@ -246,7 +303,7 @@ class _LiftRow extends StatelessWidget {
     final lift = LiftColors.of(context);
     final m = insight.metric;
     final pr = insight.prs.isNotEmpty;
-    final delta = insight.delta;
+    final delta = _liftDelta(exercise, insight, unit);
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.md),
       child: Row(
@@ -276,10 +333,9 @@ class _LiftRow extends StatelessWidget {
           ),
           const SizedBox(width: Space.md),
           if (insight.series.length > 1) ...[
-            Sparkline(
-              [for (final p in insight.series) p.value],
-              color: pr ? lift.record : null,
-            ),
+            Sparkline([
+              for (final p in insight.series) p.value,
+            ], color: pr ? lift.record : null),
             const SizedBox(width: Space.md),
           ],
           Column(
@@ -291,9 +347,9 @@ class _LiftRow extends StatelessWidget {
               ),
               if (delta != null)
                 Text(
-                  fmtMetricDelta(m, delta, unit, mode: exercise.loadMode),
+                  delta,
                   style: text.caption.copyWith(
-                    color: delta > 1e-6 ? lift.done : null,
+                    color: insight.delta! > 0 ? lift.done : null,
                   ),
                 ),
             ],

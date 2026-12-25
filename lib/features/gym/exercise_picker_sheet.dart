@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/exercise_repository.dart';
 import '../../domain/equipment.dart';
+import '../../domain/exercise_catalog.dart';
 import '../../domain/exercise_search.dart';
 import '../../providers.dart';
 import '../../theme/tokens.dart';
@@ -12,7 +15,8 @@ import '../../widgets/picker.dart';
 import 'exercise_editor_sheet.dart';
 
 /// Multi-select exercise picker. Returns the chosen exercises in tap order,
-/// or null when dismissed.
+/// or null when dismissed. It also offers the exercises of `exerciseCatalog`,
+/// which are stored once they are chosen.
 Future<List<Exercise>?> showExercisePicker(
   BuildContext context, {
   Set<int> exclude = const {},
@@ -59,6 +63,7 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
   final List<Exercise> _selected = [];
   MuscleGroup? _group;
   bool _focusDecided = false;
+  bool _closing = false;
 
   @override
   void dispose() {
@@ -74,8 +79,19 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
+  /// Closes with [chosen], storing the suggestions among them first.
+  Future<void> _choose(List<Exercise> chosen) async {
+    if (_closing) return;
+    _closing = true;
+    final stored = [
+      for (final e in chosen)
+        e.isSuggestion ? await ref.read(exerciseRepoProvider).adopt(e) : e,
+    ];
+    if (mounted) Navigator.pop(context, stored);
+  }
+
   void _toggle(Exercise e) {
-    if (widget.single) return Navigator.pop(context, [e]);
+    if (widget.single) return unawaited(_choose([e]));
     setState(() {
       final i = _selected.indexWhere((x) => x.id == e.id);
       if (i >= 0) {
@@ -111,7 +127,12 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       for (final e in all ?? const <Exercise>[])
         if (!widget.exclude.contains(e.id)) e,
     ];
-    final groups = {for (final e in available) e.muscleGroup};
+    final suggested = all == null
+        ? const <Exercise>[]
+        : suggestedExercises([...all, ...archived]);
+    final groups = {
+      for (final e in [...available, ...suggested]) e.muscleGroup,
+    };
     // A filter whose exercises are all gone no longer applies.
     final group = groups.contains(_group) ? _group : null;
     final ranked = rankExercises(
@@ -121,13 +142,21 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       usage: usage ?? const {},
       custom: custom,
     );
+    // In the order of the catalogue, the main lifts of each muscle first.
+    final suggestions = q.isEmpty
+        ? [
+            for (final e in suggested)
+              if (group == null || e.muscleGroup == group) e,
+          ]
+        : rankExercises(suggested, query: q, group: group).exercises;
+    final matches = ranked.exercises.length + suggestions.length;
     List<Exercise> found(List<Exercise> from) => q.isEmpty
         ? const []
         : rankExercises(from, query: q, custom: custom).exercises;
     // Matches the search finds but doesn't offer, so it never comes up blank.
-    final hidden = group == null
+    final hidden = group == null || q.isEmpty
         ? 0
-        : found(available).length - ranked.exercises.length;
+        : found([...available, ...suggested]).length - matches;
     final added = found([
       for (final e in all ?? const <Exercise>[])
         if (widget.exclude.contains(e.id)) e,
@@ -138,7 +167,7 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       ...?all,
       ...archived,
     ].any((e) => e.name.toLowerCase() == name);
-    final canCreate = all != null && (q.isEmpty ? all.isEmpty : !taken);
+    final canCreate = all != null && (q.isEmpty ? available.isEmpty : !taken);
 
     // The keyboard would cover the recent exercises, which are one tap away.
     if (!_focusDecided && all != null && usage != null) {
@@ -150,7 +179,14 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       }
     }
 
-    final rows = rankedRows(ranked);
+    final rows = [
+      ...rankedRows(ranked),
+      if (suggestions.isNotEmpty) ...['Suggestions', ...suggestions],
+    ];
+    final create = PickerAction(
+      label: q.isEmpty ? 'Create exercise' : 'Create “$q”',
+      onTap: _create,
+    );
     return SearchPickerSheet(
       title: widget.title,
       controller: _scroll,
@@ -192,13 +228,7 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
               ),
             ),
           ),
-        if (canCreate)
-          SliverToBoxAdapter(
-            child: PickerAction(
-              label: q.isEmpty ? 'Create exercise' : 'Create “$q”',
-              onTap: _create,
-            ),
-          ),
+        if (canCreate && q.isEmpty) SliverToBoxAdapter(child: create),
         SliverList.builder(
           itemCount: rows.length,
           itemBuilder: (context, i) => switch (rows[i]) {
@@ -217,6 +247,8 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Below the matches: what is there is better than a new one.
+              if (canCreate && q.isNotEmpty) create,
               if (hidden > 0)
                 PickerNote(
                   hidden == 1
@@ -227,7 +259,7 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
                     child: const Text('Show all'),
                   ),
                 )
-              else if (q.isNotEmpty && ranked.exercises.isEmpty)
+              else if (q.isNotEmpty && matches == 0)
                 PickerNote(
                   added.isEmpty && shelved.isEmpty
                       ? 'No exercises match “$q”'
@@ -236,7 +268,8 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
               if (q.isEmpty &&
                   all != null &&
                   all.isNotEmpty &&
-                  available.isEmpty)
+                  available.isEmpty &&
+                  suggestions.isEmpty)
                 const PickerNote('All your exercises are already added.'),
               if (added.isNotEmpty) ...[
                 const SectionLabel('Already added'),
@@ -258,9 +291,7 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
               label: _selected.isEmpty
                   ? 'Select exercises'
                   : 'Add ${_selected.length}',
-              onPressed: _selected.isEmpty
-                  ? null
-                  : () => Navigator.pop(context, List.of(_selected)),
+              onPressed: _selected.isEmpty ? null : () => _choose(_selected),
             ),
     );
   }

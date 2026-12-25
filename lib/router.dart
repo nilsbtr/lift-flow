@@ -8,7 +8,6 @@ import 'features/gym/template_editor_screen.dart';
 import 'features/gym/exercise_detail_screen.dart';
 import 'features/gym/gym_screen.dart';
 import 'features/history/history_screen.dart';
-import 'features/history/log_workout_route.dart';
 import 'features/history/workout_detail_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/progress/progress_screen.dart';
@@ -72,7 +71,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                         path: 'log/:workoutId',
                         parentNavigatorKey: rootNavigatorKey,
                         builder: (_, s) => ReadableWidth(
-                          child: LogWorkoutRoute(
+                          child: WorkoutScreen(
                             workoutId: _param(s, 'workoutId'),
                           ),
                         ),

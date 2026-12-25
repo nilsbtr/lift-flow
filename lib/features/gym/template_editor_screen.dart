@@ -123,15 +123,8 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   }
 
   Future<void> _delete() async {
-    final ok = await confirm(
-      context,
-      title: 'Delete template?',
-      message: 'Past workouts stay in your history.',
-      action: 'Delete',
-      destructive: true,
-    );
-    if (!ok || widget.templateId == null) return;
-    await ref.read(templateRepoProvider).delete(widget.templateId!);
+    final id = widget.templateId;
+    if (id == null || !await deleteTemplate(context, ref, id)) return;
     if (mounted) Navigator.pop(context);
   }
 
