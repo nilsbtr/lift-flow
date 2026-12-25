@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../data/exercise_repository.dart';
 import '../../data/template_repository.dart';
+import '../../domain/exercise_catalog.dart';
 import '../../domain/exercise_search.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
@@ -287,6 +289,16 @@ class _ExerciseList extends ConsumerWidget {
       if (created != null && context.mounted) onCloseSearch();
     }
 
+    // The row moves up to the user’s own exercises.
+    Future<void> adopt(Exercise e) async {
+      try {
+        await ref.read(exerciseRepoProvider).adopt(e);
+      } on DuplicateNameException {
+        return; // Tapped twice.
+      }
+      if (context.mounted) toast(context, '${e.name} added');
+    }
+
     List<Exercise> matching(List<Exercise> from) => rankExercises(
       from,
       query: query,
@@ -303,8 +315,12 @@ class _ExerciseList extends ConsumerWidget {
             usage: usage ?? const {},
             custom: custom,
           );
+    final suggestions = searching
+        ? matching(suggestedExercises([...list, ...allArchived]))
+        : const <Exercise>[];
     final rows = <Object>[
       for (final s in sections) ...[?s.title, ...s.exercises],
+      if (suggestions.isNotEmpty) ...['Suggestions', ...suggestions],
     ];
 
     String subtitle(Exercise e) {
@@ -357,11 +373,13 @@ class _ExerciseList extends ConsumerWidget {
               key: ValueKey(r.id),
               title: Text(r.name),
               subtitle: Text(subtitle(r)),
-              trailing: const AppIcon(AppIcons.chevronRight),
+              trailing: r.isSuggestion
+                  ? Semantics(label: 'Add', child: const AppIcon(AppIcons.plus))
+                  : const AppIcon(AppIcons.chevronRight),
               selected: r.id == selectedId,
               selectedColor: theme.colorScheme.onSurface,
               selectedTileColor: theme.colorScheme.primaryContainer,
-              onTap: () => open(r),
+              onTap: () => r.isSuggestion ? adopt(r) : open(r),
             );
           },
         ),

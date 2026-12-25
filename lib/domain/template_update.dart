@@ -45,56 +45,63 @@ class TemplateUpdate {
   }
 }
 
-/// Brings what was [done] in a workout into its [plan], both as template
-/// items. It only adds: a skipped set or exercise says nothing about the plan,
-/// so it stays. Exercises and working sets beyond the plan are appended, beaten
-/// targets go up and a changed rest time is taken over. Added warm-ups are for
-/// the day.
-TemplateUpdate templateUpdate(
-  List<TemplateItem> plan,
-  List<TemplateItem> done,
-) {
+/// Brings what was [done] in a workout into its [plan]. It only adds: a
+/// skipped set or exercise says nothing about the plan, so it stays. Exercises
+/// and working sets beyond the plan are appended, beaten targets go up and a
+/// changed rest time is taken over. Added warm-ups and an exercise that stood
+/// in for a planned one are for the day.
+TemplateUpdate templateUpdate(List<TemplateItem> plan, List<LoggedItem> done) {
   final left = [...done];
   final items = <TemplateItem>[];
   final raised = <String>[];
+
+  /// The muscle of what was skipped, and the number of sets if only some were.
+  final skipped = <({MuscleGroup muscle, int? sets})>[];
   var moreSets = 0;
   var newRests = 0;
 
   T? higher<T extends num>(T? target, T? reached) =>
       target == null || reached == null ? target : math.max(target, reached);
+  int working(TemplateItem i) => i.sets.where((s) => !s.type.isWarmup).length;
 
   for (final item in plan) {
-    final at = left.indexWhere((d) => d.exercise.id == item.exercise.id);
+    final muscle = item.exercise.muscleGroup;
+    final at = left.indexWhere((d) => d.item.exercise.id == item.exercise.id);
     if (at < 0) {
       items.add(item);
+      skipped.add((muscle: muscle, sets: null));
       continue;
     }
-    final log = left.removeAt(at);
-    // Like with like, so a skipped warm-up doesn't shift the working sets.
-    final warmups = log.sets.where((s) => s.type.isWarmup).iterator;
-    final working = log.sets.where((s) => !s.type.isWarmup).iterator;
-    final sets = <SetPlan>[];
-    for (final s in item.sets) {
-      final logged = s.type.isWarmup ? warmups : working;
-      if (!logged.moveNext()) {
-        sets.add(s);
+    final (item: log, :planned) = left.removeAt(at);
+    final more = working(log) - working(item);
+    if (more < 0) skipped.add((muscle: muscle, sets: -more));
+
+    // Each set goes to the one it was started from. Counting them off would
+    // give a skipped set the numbers of the next.
+    final sets = [...item.sets];
+    final extra = <SetPlan>[];
+    var next = 0;
+    for (final (i, p) in planned.indexed) {
+      final d = log.sets[i];
+      final own = item.sets.indexWhere((s) => s == p, next);
+      if (own < 0) {
+        if (!d.type.isWarmup) extra.add(d);
         continue;
       }
-      final d = logged.current;
-      sets.add(
-        s.copyWith(
-          loadKg: () => higher(s.loadKg, d.loadKg),
-          seconds: () => higher(s.seconds, d.seconds),
-          metres: () => higher(s.metres, d.metres),
-        ),
+      next = own + 1;
+      sets[own] = p.copyWith(
+        loadKg: () => higher(p.loadKg, d.loadKg),
+        seconds: () => higher(p.seconds, d.seconds),
+        metres: () => higher(p.metres, d.metres),
       );
     }
     if (sets.indexed.any((e) => e.$2 != item.sets[e.$1])) {
       raised.add(item.exercise.name);
     }
     final like = sets.where((s) => s.type == SetType.normal).lastOrNull;
-    while (working.moveNext() && sets.length < kMaxPlannedSets) {
-      final d = working.current;
+    // Sets without their plan count as more only beyond the planned number.
+    for (final d in extra.skip(math.max(0, extra.length - math.max(0, more)))) {
+      if (sets.length == kMaxPlannedSets) break;
       sets.add(
         d.type == SetType.normal && like != null
             ? like
@@ -108,12 +115,22 @@ TemplateUpdate templateUpdate(
     items.add(item.copyWith(sets: sets, restSeconds: () => log.restSeconds));
   }
 
+  final added = <TemplateItem>[];
+  for (final (item: d, planned: _) in left) {
+    final instead = skipped.indexWhere(
+      (s) =>
+          s.muscle == d.exercise.muscleGroup &&
+          (s.sets == null || working(d) <= s.sets!),
+    );
+    instead < 0 ? added.add(d) : skipped.removeAt(instead);
+  }
+
   // Their supersets must not run into those of the plan.
   final offset = plan.fold(0, (n, i) => math.max(n, i.supersetGroup ?? 0));
   return TemplateUpdate(
     items: normalizedSupersets([
       ...items,
-      for (final d in left)
+      for (final d in added)
         d.copyWith(
           supersetGroup: () => switch (d.supersetGroup) {
             final g? => g + offset + 1,
@@ -121,7 +138,7 @@ TemplateUpdate templateUpdate(
           },
         ),
     ]),
-    added: [for (final d in left) d.exercise.name],
+    added: [for (final d in added) d.exercise.name],
     raised: raised,
     moreSets: moreSets,
     newRests: newRests,

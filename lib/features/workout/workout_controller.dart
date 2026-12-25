@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 
 import '../../data/database.dart';
+import '../../data/template_repository.dart';
 import '../../data/workout_repository.dart';
 import '../../domain/equipment.dart';
 import '../../domain/loading.dart';
@@ -60,6 +61,7 @@ class DraftExercise {
   final double? barKg;
 
   DraftExercise copyWith({
+    int? id,
     List<WorkoutSet>? sets,
     Exercise? exercise,
     List<WorkoutSet>? previous,
@@ -70,7 +72,7 @@ class DraftExercise {
     double? Function()? stepKg,
     double? Function()? barKg,
   }) => DraftExercise(
-    id: id,
+    id: id ?? this.id,
     exercise: exercise ?? this.exercise,
     sets: sets ?? this.sets,
     previous: previous ?? this.previous,
@@ -474,10 +476,14 @@ class WorkoutDraft {
     required this.workout,
     required this.exercises,
     this.bodyweightKg,
+    this.reopened = const {},
   });
 
   final Workout workout;
   final List<DraftExercise> exercises;
+
+  /// Sets (ids) whose ✓ was taken away and that were not edited since.
+  final Set<int> reopened;
 
   /// Body weight used for past-workout edits.
   final double? bodyweightKg;
@@ -491,10 +497,36 @@ class WorkoutDraft {
 
   int get totalSets => exercises.fold(0, (n, e) => n + e.sets.length);
 
-  int get uncheckedSets => exercises.fold(
+  int get uncheckedSets => totalSets - completedSets;
+
+  /// Whether the set at [index] of [e] has numbers of its own but no ✓. It was
+  /// done, so finishing keeps it. Warm-ups come filled in, and a set whose ✓
+  /// was taken away is meant to stay without.
+  bool isEntered(DraftExercise e, int index) {
+    final s = e.sets[index];
+    final own = switch (e.type) {
+      TrackingType.duration => s.durationSeconds,
+      TrackingType.distance => s.distanceM,
+      _ => s.reps,
+    };
+    return !s.isCompleted &&
+        !s.setType.isWarmup &&
+        !reopened.contains(s.id) &&
+        own != null &&
+        e.completion(index).result == CompleteResult.ok;
+  }
+
+  int get enteredSets => exercises.fold(
     0,
-    (n, e) => n + e.sets.where((s) => !s.isCompleted).length,
+    (n, e) =>
+        n +
+        [for (var i = 0; i < e.sets.length; i++) i]
+            .where((i) => isEntered(e, i))
+            .length,
   );
+
+  /// Sets that finishing drops.
+  int get openSets => uncheckedSets - enteredSets;
 
   /// Unchecked sets that mark all done can complete.
   int get markableSets {
@@ -565,10 +597,12 @@ class WorkoutDraft {
     Workout? workout,
     List<DraftExercise>? exercises,
     double? Function()? bodyweightKg,
+    Set<int>? reopened,
   }) => WorkoutDraft(
     workout: workout ?? this.workout,
     exercises: exercises ?? this.exercises,
     bodyweightKg: bodyweightKg != null ? bodyweightKg() : this.bodyweightKg,
+    reopened: reopened ?? this.reopened,
   );
 }
 
@@ -637,6 +671,19 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       unawaited(_writeDirty());
     });
 
+    final draft = await _load();
+    if (draft.isLive) _keepAlive = ref.keepAlive();
+    ref.listen(
+      settingsProvider.select(
+        (s) => (s.weightUnit, s.plates, s.barWeightKg, s.szBarWeightKg),
+      ),
+      (_, _) => _refreshLoading(),
+    );
+    ref.listen(customEquipmentProvider, (_, _) => _refreshLoading());
+    return draft;
+  }
+
+  Future<WorkoutDraft> _load() async {
     final loaded = await _repo.load(workoutId);
     if (loaded == null) throw StateError('Workout $workoutId not found');
     final w = loaded.workout;
@@ -648,14 +695,6 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     final exercises = await Future.wait([
       for (final e in loaded.exercises) _toDraft(e, w, bests[e.exercise.id]),
     ]);
-    if (w.endedAt == null) _keepAlive = ref.keepAlive();
-    ref.listen(
-      settingsProvider.select(
-        (s) => (s.weightUnit, s.plates, s.barWeightKg, s.szBarWeightKg),
-      ),
-      (_, _) => _refreshLoading(),
-    );
-    ref.listen(customEquipmentProvider, (_, _) => _refreshLoading());
     return WorkoutDraft(
       workout: w,
       exercises: exercises,
@@ -764,9 +803,22 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
 
   void _edit(int exerciseId, WorkoutSet updated) {
     _replaceSet(exerciseId, updated);
+    _reopen(updated.id, false);
     _dirty[updated.id] = updated;
     _debounce?.cancel();
     _debounce = Timer(_debounceDelay, flush);
+  }
+
+  void _reopen(int setId, bool reopened) {
+    final d = _draft;
+    if (d.reopened.contains(setId) == reopened) return;
+    state = AsyncData(
+      d.copyWith(
+        reopened: reopened
+            ? {...d.reopened, setId}
+            : d.reopened.difference({setId}),
+      ),
+    );
   }
 
   /// [rpe] is RPE 1–10 in 0.5 steps, also when it is entered as RIR.
@@ -804,6 +856,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     if (s.isCompleted) {
       final u = s.copyWith(isCompleted: false, completedAt: const Value(null));
       _replaceSet(exerciseId, u);
+      _reopen(setId, true);
       _dirty[u.id] = u;
       flush();
       return CompleteResult.ok;
@@ -982,29 +1035,43 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     }
   }
 
+  /// Makes this workout one from [template]. For one without exercises.
+  Future<void> useTemplate(TemplateDetail template) async {
+    await _repo.fill(workoutId, template);
+    if (!ref.mounted) return;
+    final filled = await _load();
+    if (ref.mounted) state = AsyncData(filled);
+  }
+
   /// Swaps the exercise of a card and keeps its place, superset, note, rest
-  /// and sets. Hints, previous sets and bests come from [e]. Loads carry over
-  /// when both exercises track and enter load the same way. Otherwise they are
-  /// cleared along with what [e] doesn't record (reps, time or distance), and a
-  /// completed set that now lacks what [e] needs is reopened.
-  /// Returns whether loads were cleared.
-  Future<bool> replaceExercise(int exerciseId, Exercise e) async {
+  /// and sets. Hints, previous sets and bests come from [e]. What was entered
+  /// in open sets was meant for the old exercise, so it is cleared. Completed
+  /// sets keep their loads when both exercises track and enter load the same
+  /// way. Otherwise they lose them along with what [e] doesn't record (reps,
+  /// time or distance), and one that now lacks what [e] needs is reopened.
+  ///
+  /// With [openOnly], completed sets stay with the old exercise, and the open
+  /// ones move to a new card below it.
+  ///
+  /// Returns whether loads of completed sets were cleared, and what undoes it.
+  /// Null if there was nothing to do.
+  Future<({bool cleared, Future<void> Function() undo})?> replaceExercise(
+    int exerciseId,
+    Exercise e, {
+    bool openOnly = false,
+  }) async {
     await commitDelete();
     final w = _draft.workout;
-    if (_draft.byId(exerciseId)?.exercise.id == e.id) return false;
+    if (_draft.byId(exerciseId)?.exercise.id == e.id) return null;
     final previous = await _repo.previousSets(
       e.id,
       excludeWorkoutId: w.id,
       before: w.startedAt,
     );
     final bests = bestsBefore(await _repo.setFacts([e.id]), w.id, w.startedAt);
-    await _repo.updateExercise(
-      exerciseId,
-      WorkoutExercisesCompanion(exerciseId: Value(e.id)),
-    );
-    if (!ref.mounted) return false;
+    if (!ref.mounted) return null;
     final old = _draft.byId(exerciseId);
-    if (old == null) return false;
+    if (old == null) return null;
     final weights = e.trackingType == TrackingType.weights;
     final same =
         old.type == e.trackingType &&
@@ -1026,7 +1093,8 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
             TrackingType.distance => (metres ?? 0) > 0,
           };
       final load = done && e.loadMode != LoadMode.none ? 0.0 : null;
-      final u = s.copyWith(
+      changed = changed || (s.isCompleted && s.loadKg != load);
+      return s.copyWith(
         loadKg: Value(load),
         reps: Value(reps),
         durationSeconds: Value(seconds),
@@ -1034,14 +1102,24 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
         isCompleted: done,
         completedAt: Value(done ? s.completedAt : null),
       );
-      changed = changed || s.loadKg != load;
-      return u;
     }
+
+    WorkoutSet emptied(WorkoutSet s) => s.copyWith(
+      loadKg: const Value(null),
+      reps: const Value(null),
+      durationSeconds: const Value(null),
+      distanceM: const Value(null),
+    );
 
     // The target weight was meant for the old exercise.
     WorkoutSet swapped(WorkoutSet s) {
       final plan = s.plan.copyWith(loadKg: () => null).fitting(e);
-      final u = (same ? s : cleared(s)).copyWith(
+      final kept = !s.isCompleted
+          ? emptied(s)
+          : same
+          ? s
+          : cleared(s);
+      final u = kept.copyWith(
         targetLoadKg: const Value(null),
         targetRepsMin: Value(plan.repsMin),
         targetRepsMax: Value(plan.repsMax),
@@ -1051,18 +1129,90 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       return u == s ? s : _dirty[s.id] = u;
     }
 
+    DraftExercise replaced(int id, List<WorkoutSet> sets) => _withLoading(
+      old.copyWith(
+        id: id,
+        exercise: e,
+        sets: _renumber([for (final s in sets) swapped(s)]),
+        previous: previous,
+        bests: () => bests[e.id],
+      ),
+    );
+
+    final done = [
+      for (final s in old.sets)
+        if (s.isCompleted) s,
+    ];
+    if (openOnly && done.isNotEmpty) {
+      final open = [
+        for (final s in old.sets)
+          if (!s.isCompleted) s,
+      ];
+      final row = await _repo.splitExercise(exerciseId, e.id, [
+        for (final s in open) s.id,
+      ]);
+      if (!ref.mounted) return null;
+      final added = replaced(row.id, open);
+      await _arrange([
+        for (final x in _draft.exercises)
+          if (x.id == exerciseId) ...[
+            x.copyWith(sets: _renumber(done)),
+            added,
+          ] else
+            x,
+      ]);
+    } else {
+      await _repo.updateExercise(
+        exerciseId,
+        WorkoutExercisesCompanion(exerciseId: Value(e.id)),
+      );
+      if (!ref.mounted) return null;
+      _replaceExercise(replaced(exerciseId, old.sets));
+    }
+    flush();
+    return (cleared: changed, undo: () => _undoReplace(old, e.id));
+  }
+
+  /// Brings back [old] after [replaceExercise] put the exercise [by] there.
+  Future<void> _undoReplace(DraftExercise old, int by) async {
+    if (!ref.mounted) return;
+    await commitDelete();
+    final at = _draft.exercises.indexWhere((x) => x.id == old.id);
+    if (at < 0) return;
+    final now = [..._draft.exercises[at].sets];
+    if (_draft.exercises[at].exercise.id == by) {
+      await _repo.updateExercise(
+        old.id,
+        WorkoutExercisesCompanion(exerciseId: Value(old.exercise.id)),
+      );
+    } else {
+      final split = _draft.exercises.elementAtOrNull(at + 1);
+      if (split?.exercise.id != by) return;
+      now.addAll(split!.sets);
+      await _repo.joinExercise(split.id, old.id);
+      if (!ref.mounted) return;
+      await _arrange([
+        for (final x in _draft.exercises)
+          if (x.id != split.id) x,
+      ]);
+    }
+    if (!ref.mounted) return;
+    for (final s in old.sets) {
+      _dirty[s.id] = s;
+    }
+    final known = {for (final s in old.sets) s.id};
     _replaceExercise(
       _withLoading(
         old.copyWith(
-          exercise: e,
-          sets: [for (final s in old.sets) swapped(s)],
-          previous: previous,
-          bests: () => bests[e.id],
+          sets: _renumber([
+            ...old.sets,
+            for (final s in now)
+              if (!known.contains(s.id)) s,
+          ]),
         ),
       ),
     );
     flush();
-    return changed;
   }
 
   /// Hides an exercise with its sets the way [removeSet] hides a set.
@@ -1253,13 +1403,21 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
   /// hints. Sets with nothing to use for a field they need stay unchecked and
   /// are counted in `skipped`. Marked sets get no time, and no rest starts.
   ({int marked, int skipped}) markAllDone() {
+    final result = _markDone();
+    flush();
+    return result;
+  }
+
+  ({int marked, int skipped}) _markDone({bool enteredOnly = false}) {
     var marked = 0;
     var skipped = 0;
     for (final id in [for (final e in _draft.exercises) e.id]) {
       for (var i = 0; i < _draft.byId(id)!.sets.length; i++) {
         final ex = _draft.byId(id)!;
         final s = ex.sets[i];
-        if (s.isCompleted) continue;
+        if (s.isCompleted || (enteredOnly && !_draft.isEntered(ex, i))) {
+          continue;
+        }
         final c = ex.completion(i);
         if (c.result != CompleteResult.ok) {
           skipped++;
@@ -1271,18 +1429,19 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
         marked++;
       }
     }
-    flush();
     return (marked: marked, skipped: skipped);
   }
 
   /// Finishes a live workout or saves edits of a past one. A live one ends at
   /// [endedAt] instead of now. A default name becomes
-  /// [WorkoutDraft.suggestedName].
+  /// [WorkoutDraft.suggestedName]. Sets with numbers of their own are kept
+  /// ([WorkoutDraft.isEntered]), other sets without a ✓ are dropped.
   /// Returns false if nothing was logged (the workout is removed).
   Future<bool> finish({DateTime? endedAt}) async {
     _debounce?.cancel();
     _cancelStopwatch();
     await commitDelete();
+    _markDone(enteredOnly: true);
     await _writeDirty();
     final d = _draft;
     final bodyweight = d.isLive

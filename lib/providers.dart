@@ -404,7 +404,7 @@ final templateUpdateProvider = FutureProvider.autoDispose
         (d) => d.template.id == loaded?.workout.templateId,
       );
       if (template == null) return null;
-      final done = await ref.read(templateRepoProvider).itemsFromWorkout(id);
+      final done = await ref.read(templateRepoProvider).loggedItems(id);
       return (template: template, update: templateUpdate(template.items, done));
     });
 

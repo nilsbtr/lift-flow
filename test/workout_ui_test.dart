@@ -358,7 +358,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.textContaining(
-          '1 of 3 sets are logged. The other 2 won’t be saved.',
+          '1 of 3 sets is logged. The other 2 won’t be saved. '
+          'Logging more fills in the suggested numbers.',
         ),
         findsOneWidget,
       );
@@ -383,9 +384,32 @@ void main() {
       expect(find.text('No sets logged yet'), findsOneWidget);
       expect(find.textContaining('Finish with'), findsNothing);
       expect(find.text('Log 2 more and finish'), findsOneWidget);
+      // Going back is the safe choice, so it comes first.
+      expect(
+        find.widgetWithText(FilledButton, 'Keep training'),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(find.text('Discard workout')).dy,
+        greaterThan(tester.getTopLeft(find.text('Keep training')).dy),
+      );
       await tester.tap(find.text('Discard workout'));
       await tester.pumpAndSettle();
       expect(result, UncheckedChoice.discard);
+
+      // A set with its numbers typed counts and is said to have no ✓.
+      final first = draft().exercises.first;
+      editor.setReps(first.id, first.sets[0].id, 6);
+      result = null;
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('1 of 3 sets is logged, 1 without a ✓.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Finish with 1 set'));
+      await tester.pumpAndSettle();
+      expect(result, UncheckedChoice.drop);
 
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -723,6 +747,8 @@ void main() {
             initialSettingsProvider.overrideWithValue(
               await SettingsRepository(db).get(),
             ),
+            // Its query would wait for the test clock.
+            templatesProvider.overrideWith((ref) => Stream.value(const [])),
           ],
         );
       });
@@ -783,7 +809,11 @@ void main() {
     testWidgets('typed sets without a ✓ are not lost silently', (tester) async {
       final id = await pump(tester, reps: [5, 6, null]);
       await back(tester);
-      expect(find.text('No sets logged yet'), findsOneWidget);
+      expect(find.text('Save workout?'), findsOneWidget);
+      expect(
+        find.textContaining('2 of 3 sets are logged, 2 without a ✓.'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Keep editing'));
       await settle(tester);
       expect(find.text('Bench press'), findsOneWidget);
@@ -795,6 +825,15 @@ void main() {
       expect(find.text('home'), findsOneWidget);
       final w = (await tester.runAsync(() => repo.load(id)))!;
       expect(w.workout.totalSets, 3);
+      await close(tester);
+    });
+
+    testWidgets('typed sets are saved without a question', (tester) async {
+      final id = await pump(tester, reps: [5, 6]);
+      await back(tester);
+      expect(find.text('home'), findsOneWidget);
+      final w = (await tester.runAsync(() => repo.load(id)))!;
+      expect(w.workout.totalSets, 2);
       await close(tester);
     });
 

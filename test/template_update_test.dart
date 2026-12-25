@@ -14,10 +14,10 @@ import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-Exercise exercise(int id, String name) => Exercise(
+Exercise exercise(int id, String name, MuscleGroup muscle) => Exercise(
   id: id,
   name: name,
-  muscleGroup: MuscleGroup.chest,
+  muscleGroup: muscle,
   trackingType: TrackingType.weights,
   loadMode: LoadMode.none,
   isArchived: false,
@@ -30,12 +30,30 @@ Exercise exercise(int id, String name) => Exercise(
   plateEntry: PlateEntry.total,
 );
 
-final bench = exercise(1, 'Bench press');
-final squat = exercise(2, 'Squat');
-final dip = exercise(3, 'Dip');
+final bench = exercise(1, 'Bench press', MuscleGroup.chest);
+final squat = exercise(2, 'Squat', MuscleGroup.quads);
+final dip = exercise(3, 'Dip', MuscleGroup.chest);
 
 SetPlan plan(double? kg, {int? reps = 5, SetType type = SetType.normal}) =>
     SetPlan(type: type, loadKg: kg, repsMin: reps);
+
+/// [exercise] as done, with sets started from [planned]. [reached] has what
+/// was logged where it differs from the plan.
+LoggedItem did(
+  Exercise exercise,
+  List<SetPlan> planned, {
+  Map<int, SetPlan> reached = const {},
+  int? rest,
+  int? superset,
+}) => (
+  planned: planned,
+  item: TemplateItem(
+    exercise: exercise,
+    sets: [for (final (i, p) in planned.indexed) reached[i] ?? p],
+    restSeconds: rest,
+    supersetGroup: superset,
+  ),
+);
 
 void main() {
   final warm = plan(40, reps: 10, type: SetType.warmup);
@@ -56,7 +74,7 @@ void main() {
   test('what was skipped stays in the plan', () {
     final u = templateUpdate(template, [
       // The warm-up and the last set were skipped, and squats altogether.
-      TemplateItem(exercise: bench, sets: [plan(80), plan(80)]),
+      did(bench, [plan(80), plan(80)]),
     ]);
     expect(u.isEmpty, isTrue);
     expect(u.summary, '');
@@ -64,14 +82,74 @@ void main() {
     expect(u.items.map((i) => i.supersetGroup), [1, 1]);
   });
 
+  test('a skipped set doesn’t get the numbers of the next', () {
+    final ramp = [
+      TemplateItem(exercise: bench, sets: [plan(60), plan(80), plan(100)]),
+    ];
+    var u = templateUpdate(ramp, [
+      did(bench, [plan(80), plan(100)]),
+    ]);
+    expect(u.isEmpty, isTrue);
+    expect(u.items.single.sets, ramp.single.sets);
+
+    u = templateUpdate(ramp, [
+      did(bench, [plan(80), plan(100)], reached: {1: plan(105)}),
+    ]);
+    expect(u.items.single.sets, [plan(60), plan(80), plan(105)]);
+
+    // The template was changed meanwhile, so nothing says which set is which.
+    u = templateUpdate(ramp, [
+      did(bench, [plan(70), plan(90), plan(110)], reached: {0: plan(75)}),
+    ]);
+    expect(u.isEmpty, isTrue);
+  });
+
+  test('an exercise done instead of a planned one is for the day', () {
+    TemplateUpdate instead(List<LoggedItem> done) => templateUpdate(template, [
+      did(squat, template[1].sets, rest: 180),
+      ...done,
+    ]);
+    // Skipped altogether, or swapped after two of its three sets.
+    expect(
+      instead([
+        did(dip, [plan(null), plan(null)]),
+      ]).isEmpty,
+      isTrue,
+    );
+    expect(
+      instead([
+        did(bench, [warm, plan(80), plan(80)]),
+        did(dip, [plan(null)]),
+      ]).isEmpty,
+      isTrue,
+    );
+    // More than what was left out is an addition, and so is a second one.
+    expect(
+      instead([
+        did(bench, [warm, plan(80), plan(80)]),
+        did(dip, [plan(null), plan(null)]),
+      ]).added,
+      ['Dip'],
+    );
+    final fly = exercise(4, 'Fly', MuscleGroup.chest);
+    expect(
+      instead([
+        did(dip, [plan(null)]),
+        did(fly, [plan(null)]),
+      ]).added,
+      ['Fly'],
+    );
+  });
+
   test('beaten targets, more sets, a new rest and new exercises', () {
     final u = templateUpdate(template, [
-      TemplateItem(
-        exercise: bench,
-        sets: [warm, plan(82.5), plan(75), plan(80), plan(null), plan(null)],
+      did(
+        bench,
+        [warm, plan(80), plan(80), plan(80), plan(null), plan(null)],
+        reached: {1: plan(82.5)},
       ),
-      TemplateItem(exercise: squat, sets: [plan(100)], restSeconds: 120),
-      TemplateItem(exercise: dip, sets: [plan(null)], supersetGroup: 1),
+      did(squat, [plan(100)], rest: 120),
+      did(dip, [plan(null)], superset: 1),
     ]);
     expect(
       u.summary,
@@ -95,13 +173,14 @@ void main() {
         TemplateItem(exercise: bench, sets: const [SetPlan(), SetPlan()]),
       ],
       [
-        TemplateItem(
-          exercise: bench,
-          sets: [
-            plan(null, reps: 8),
-            plan(null, reps: 8),
-            plan(null, reps: 8, type: SetType.drop),
-          ],
+        did(
+          bench,
+          const [SetPlan(), SetPlan(), SetPlan(type: SetType.drop)],
+          reached: {
+            0: plan(null, reps: 8),
+            1: plan(null, reps: 8),
+            2: plan(null, reps: 8, type: SetType.drop),
+          },
         ),
       ],
     );

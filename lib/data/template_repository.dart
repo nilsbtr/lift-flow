@@ -50,6 +50,10 @@ class TemplateItem {
   );
 }
 
+/// An exercise as done in a workout. Each of its sets has the plan it was
+/// started with at the same index of [planned].
+typedef LoggedItem = ({TemplateItem item, List<SetPlan> planned});
+
 class TemplateDetail {
   const TemplateDetail(this.template, this.items);
   final WorkoutTemplate template;
@@ -309,7 +313,12 @@ class TemplateRepository {
   /// Builds template items from a workout: its exercises, and for each set its
   /// type and target. A target that was beaten is raised to what was logged.
   /// Exercises without any target get the range of their logged reps.
-  Future<List<TemplateItem>> itemsFromWorkout(int workoutId) async {
+  Future<List<TemplateItem>> itemsFromWorkout(int workoutId) async => [
+    for (final l in await loggedItems(workoutId)) l.item,
+  ];
+
+  /// [itemsFromWorkout] together with the plan each set was started with.
+  Future<List<LoggedItem>> loggedItems(int workoutId) async {
     final we = _db.workoutExercises;
     final e = _db.exercises;
     final rows =
@@ -319,7 +328,7 @@ class TemplateRepository {
               ..where(we.workoutId.equals(workoutId))
               ..orderBy([OrderingTerm.asc(we.position)]))
             .get();
-    final items = <TemplateItem>[];
+    final items = <LoggedItem>[];
     for (final r in rows) {
       final w = r.readTable(we);
       final ex = r.readTable(e);
@@ -346,8 +355,9 @@ class TemplateRepository {
       }
       T? raised<T extends num>(T? target, T? logged) =>
           target == null || logged == null || logged < target ? target : logged;
-      items.add(
-        TemplateItem(
+      items.add((
+        planned: [for (final s in sets.take(kMaxPlannedSets)) s.plan],
+        item: TemplateItem(
           exercise: ex,
           sets: sets.isEmpty
               ? List.filled(3, const SetPlan())
@@ -374,7 +384,7 @@ class TemplateRepository {
           restSeconds: w.restSeconds,
           supersetGroup: w.supersetGroup,
         ),
-      );
+      ));
     }
     return items;
   }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../data/database.dart';
 
 // ------------------------------------------------------------ filtering
@@ -39,21 +41,16 @@ DateTime endAtClock(DateTime start, int hour, int minute) {
       : sameDay;
 }
 
-/// How long a past workout is until its times are set.
-const kPastWorkoutLength = Duration(hours: 1);
-
-/// The start suggested for a workout logged later: on [day] at the time of
-/// [now], early enough to be over.
-DateTime pastWorkoutStart(DateTime day, DateTime now) {
-  final latest = now.subtract(kPastWorkoutLength);
-  final start = DateTime(
-    day.year,
-    day.month,
-    day.day,
-    latest.hour,
-    latest.minute,
-  );
-  return start.isAfter(latest) ? latest : start;
+/// The times suggested for a workout logged later: the hour before [now]’s
+/// time, all of it on [day]. Right after midnight, today has less of it.
+({DateTime start, DateTime end}) pastWorkoutTimes(DateTime day, DateTime now) {
+  final minute = math.max(0, now.hour * 60 + now.minute - 60);
+  final start = DateTime(day.year, day.month, day.day, 0, minute);
+  final end = start.add(const Duration(hours: 1));
+  if (!end.isAfter(now)) return (start: start, end: end);
+  // A workout needs a length, so one logged at midnight ends a minute later.
+  final least = start.add(const Duration(minutes: 1));
+  return (start: start, end: now.isBefore(least) ? least : now);
 }
 
 /// Why [start] and [end] can't be saved, or null when they can.

@@ -66,8 +66,10 @@ const _abbreviations = <String, List<List<String>>>{
   ],
 };
 
+final _separators = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+
 List<String> _tokens(String s) => [
-  for (final t in s.toLowerCase().split(RegExp('[^a-z0-9]+')))
+  for (final t in s.toLowerCase().split(_separators))
     if (t.isNotEmpty) _singular(t),
 ];
 

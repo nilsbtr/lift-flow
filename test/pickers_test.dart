@@ -206,13 +206,15 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
     await tester.pumpAndSettle();
 
-    // However it is spelled, and with a new one still on offer.
-    await search(tester, 'pushup');
-    expect(tile('Push-up'), findsOneWidget);
+    // A new one is on offer below the matches, but not under a name that is
+    // there, however it is spelled.
+    await search(tester, 'push');
     expect(
-      tester.getTopLeft(find.text('Create “pushup”')).dy,
+      tester.getTopLeft(find.text('Create “push”')).dy,
       greaterThan(tester.getTopLeft(tile('Push-up')).dy),
     );
+    await search(tester, 'pushup');
+    expect(find.textContaining('Create'), findsNothing);
     await tester.tap(tile('Push-up'));
     await search(tester, 'bench press');
     await tester.tap(tile('Bench press'));
@@ -228,6 +230,59 @@ void main() {
     expect(got.last.secondaryMuscles, contains(MuscleGroup.triceps));
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(db.close);
+  });
+
+  testWidgets('one created on its own is picked right away', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    Object? picked;
+    await pump(
+      tester,
+      (c) => showExercisePicker(c),
+      db: db,
+      size: tall,
+      result: (r) => picked = r,
+    );
+    Future<void> create(String name) async {
+      await search(tester, name);
+      await tester.tap(find.text('Create “$name”'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Main muscle'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Forearms'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+    }
+
+    await create('Zottman');
+    expect([for (final e in picked! as List<Exercise>) e.name], ['Zottman']);
+
+    // With others chosen, it joins them.
+    picked = null;
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(tile('Plank'));
+    await create('Farmer hold');
+    expect(picked, isNull);
+    await tester.tap(find.text('Add 2'));
+    await tester.pumpAndSettle();
+    expect(
+      [for (final e in picked! as List<Exercise>) e.name],
+      ['Plank', 'Farmer hold'],
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(db.close);
+  });
+
+  test('search words keep their umlauts', () {
+    final found = rankExercises([
+      ex(1, 'Rückenstrecker'),
+      ex(2, 'Beinpresse'),
+    ], query: 'rücken').exercises;
+    expect([for (final e in found) e.name], ['Rückenstrecker']);
+    expect(exerciseKey('Überzüge'), exerciseKey('überzüge'));
+    expect(exerciseKey('Überzüge'), isNot(exerciseKey('berzge')));
   });
 
   test('suggestions leave out what the user has', () {

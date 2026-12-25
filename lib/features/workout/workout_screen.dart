@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/enums.dart';
+import '../../data/template_repository.dart';
 import '../../domain/finish.dart';
 import '../../domain/loading.dart';
 import '../../domain/set_plan.dart';
@@ -16,6 +17,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/picker.dart';
 import '../../widgets/set_actions.dart';
 import '../../widgets/periodic_builder.dart';
 import '../gym/exercise_editor_sheet.dart';
@@ -134,6 +136,9 @@ class WorkoutScreen extends ConsumerWidget {
       for (final e in draft.exercises) e.supersetGroup,
     ]);
     final live = draft.isLive;
+    final templates = live || draft.exercises.isNotEmpty
+        ? const <TemplateDetail>[]
+        : ref.watch(templatesProvider).value ?? const [];
     final note = draft.workout.note;
 
     final screen = Scaffold(
@@ -208,10 +213,21 @@ class WorkoutScreen extends ConsumerWidget {
               ? EmptyState(
                   icon: AppIcons.addExercise,
                   title: 'Add your first exercise',
-                  action: FilledButton.icon(
-                    onPressed: () => _addExercises(context, ref, draft),
-                    icon: const AppIcon(AppIcons.plus),
-                    label: const Text('Add exercise'),
+                  action: Column(
+                    spacing: Space.sm,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () => _addExercises(context, ref, draft),
+                        icon: const AppIcon(AppIcons.plus),
+                        label: const Text('Add exercise'),
+                      ),
+                      if (!live && templates.isNotEmpty)
+                        TextButton(
+                          onPressed: () =>
+                              _useTemplate(context, ref, templates),
+                          child: const Text('Use a template'),
+                        ),
+                    ],
                   ),
                 )
               : OutlinedButton.icon(
@@ -256,6 +272,24 @@ class WorkoutScreen extends ConsumerWidget {
       },
       child: screen,
     );
+  }
+
+  Future<void> _useTemplate(
+    BuildContext context,
+    WidgetRef ref,
+    List<TemplateDetail> templates,
+  ) async {
+    final picked = await pickOption(
+      context,
+      title: 'Use a template',
+      values: templates,
+      label: (d) => d.template.name,
+      subtitle: (d) => d.items.map((i) => i.exercise.name).join(' · '),
+    );
+    if (picked == null) return;
+    await ref
+        .read(workoutEditorProvider(workoutId).notifier)
+        .useTemplate(picked);
   }
 
   Future<void> _addExercises(
@@ -337,7 +371,7 @@ class WorkoutScreen extends ConsumerWidget {
       if (context.mounted) context.pop(true);
       return;
     }
-    if (draft.uncheckedSets > 0) {
+    if (draft.openSets > 0) {
       final choice = await showFinishDialog(context, draft);
       if (choice == null || !context.mounted) return;
       if (choice == UncheckedChoice.discard) {
@@ -360,7 +394,7 @@ class WorkoutScreen extends ConsumerWidget {
       final ok = await confirm(
         context,
         title: 'Nothing logged yet',
-        message: 'Complete a set with ✓ to log it. Discard this workout?',
+        message: 'Tick a set to log it. Discard this workout?',
         action: 'Discard',
         destructive: true,
       );
@@ -371,8 +405,7 @@ class WorkoutScreen extends ConsumerWidget {
     }
 
     // With every planned set done there is nothing to ask.
-    final planDone =
-        draft.workout.templateId != null && draft.uncheckedSets == 0;
+    final planDone = draft.workout.templateId != null && draft.openSets == 0;
     final unchecked = planDone
         ? UncheckedChoice.drop
         : await showFinishDialog(context, draft);
@@ -463,14 +496,15 @@ class _RestButton extends ConsumerWidget {
     }
     return Tooltip(
       message: 'Show rest timer',
-      child: TextButton(
+      child: TextButton.icon(
+        icon: const AppIcon(AppIcons.timer, size: IconSizes.sm),
         onPressed: () => FocusManager.instance.primaryFocus?.unfocus(),
         style: TextButton.styleFrom(
           foregroundColor: LiftColors.of(context).rest,
           textStyle: Theme.of(context).textTheme.titleMedium
               ?.copyWith(fontFeatures: Fonts.tabular),
         ),
-        child: PeriodicBuilder(
+        label: PeriodicBuilder(
           period: const Duration(seconds: 1),
           anchor: rest.endsAt,
           builder: (_) => Text(
@@ -717,6 +751,9 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
   bool? _allDone;
   bool _collapsed = false;
 
+  /// The set (id) with the cursor.
+  int? _typingIn;
+
   WorkoutEditor get _editor =>
       ref.read(workoutEditorProvider(widget.workoutId).notifier);
 
@@ -730,6 +767,12 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
     if (note != null) _editor.setExerciseNote(ex.id, note);
   }
 
+  void _onTyping(int setId, bool typing) {
+    if (typing == (_typingIn == setId)) return;
+    // The next row may have the focus already.
+    setState(() => _typingIn = typing ? setId : null);
+  }
+
   Future<void> _replace(DraftExercise ex) async {
     final draft = ref.read(workoutEditorProvider(widget.workoutId)).value;
     final picked = await pickExercise(
@@ -740,11 +783,43 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
           e.exercise.id,
       },
     );
-    if (picked == null) return;
-    final cleared = await _editor.replaceExercise(ex.id, picked);
-    if (cleared && mounted) {
-      toast(context, 'Loads cleared to fit ${picked.name}');
+    if (picked == null || !mounted) return;
+    final now = ref
+        .read(workoutEditorProvider(widget.workoutId))
+        .value
+        ?.byId(ex.id);
+    if (now == null) return;
+    // A done set is what was lifted, so who changes it has to say so.
+    final done = now.sets.where((s) => s.isCompleted).length;
+    var openOnly = false;
+    if ((draft?.isLive ?? false) && done > 0 && done < now.sets.length) {
+      final choice = await pickOption(
+        context,
+        title: 'Replace with ${picked.name}',
+        values: const [true, false],
+        label: (open) => open ? 'Only the open sets' : 'All sets',
+        subtitle: (open) => open
+            ? '${done == 1 ? 'The done set stays' : 'The $done done sets stay'} '
+                  'with ${ex.exercise.name}'
+            : 'If it was ${picked.name} from the start',
+      );
+      if (choice == null) return;
+      openOnly = choice;
     }
+    final editor = _editor;
+    final result = await editor.replaceExercise(
+      ex.id,
+      picked,
+      openOnly: openOnly,
+    );
+    if (result == null || !mounted) return;
+    offerUndo(
+      context,
+      result.cleared
+          ? 'Loads cleared to fit ${picked.name}'
+          : 'Replaced with ${picked.name}',
+      result.undo,
+    );
   }
 
   @override
@@ -787,6 +862,11 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
             curved: ex.exercise.equipment == Equipment.szBar,
           )
         : null;
+    // While typing in an open set, its plates are what counts.
+    final typingIn = ex.sets.indexWhere(
+      (s) => s.id == _typingIn && !s.isCompleted,
+    );
+    final pictured = typingIn < 0 ? ex.nextOpen : typingIn;
     final warmups = ex.warmups();
     final increase = ex.increaseKg;
     final superset = widget.superset;
@@ -962,12 +1042,13 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: Space.xs),
-                      // The first set comes first, then what else there is.
-                      if (widget.index == 0 &&
-                          ex.sets.any((s) => s.isCompleted))
-                        const SetMenuHint(),
                       if (bar != null && live)
-                        NextLoad(exercise: ex, bar: bar, unit: unit),
+                        NextLoad(
+                          exercise: ex,
+                          index: pictured,
+                          bar: bar,
+                          unit: unit,
+                        ),
                       SetHeader(exercise: ex, unit: unit, effort: effort),
                       const SizedBox(height: Space.xs),
                       for (var i = 0; i < ex.sets.length; i++)
@@ -998,7 +1079,9 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                             effort: effort,
                             records: records[ex.sets[i].id] ?? const {},
                             bar: bar,
-                            pictured: live && i == ex.nextOpen,
+                            pictured: live && i == pictured,
+                            onTyping: (typing) =>
+                                _onTyping(ex.sets[i].id, typing),
                             showTarget: !ex.sets[i].plan.sameTarget(shared),
                           ),
                         ),
@@ -1018,6 +1101,10 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
                               )
                             : null,
                       ),
+                      // Comes with the first ✓, so it must not move the sets.
+                      if (widget.index == 0 &&
+                          ex.sets.any((s) => s.isCompleted))
+                        const SetMenuHint(),
                     ],
                   ),
           ),

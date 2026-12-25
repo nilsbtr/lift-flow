@@ -266,6 +266,7 @@ class SetRow extends ConsumerStatefulWidget {
     this.bar,
     this.pictured = false,
     this.showTarget = false,
+    this.onTyping,
   });
 
   final int workoutId;
@@ -287,6 +288,9 @@ class SetRow extends ConsumerStatefulWidget {
 
   /// Whether this set has a target of its own to show while it is open.
   final bool showTarget;
+
+  /// Called when the focus enters, leaves or moves within the row.
+  final ValueChanged<bool>? onTyping;
 
   @override
   ConsumerState<SetRow> createState() => _SetRowState();
@@ -369,6 +373,7 @@ class _SetRowState extends ConsumerState<SetRow> {
 
   void _onBlur() {
     if (!_typing) _editor.flush();
+    if (mounted) widget.onTyping?.call(_typing);
     // The plates line comes and goes with the focus.
     if (widget.bar != null && mounted) setState(() {});
     if (widget.index >= widget.exercise.sets.length) return;
@@ -595,7 +600,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                   );
                   Widget input(double width, String name, Widget field) =>
                       Semantics(
-                        label: 'Set ${widget.index + 1}, $name',
+                        label: '${setSemantics(s.setType, label)}, $name',
                         child: SizedBox(
                           width: width,
                           child: MediaQuery.withClampedTextScaling(

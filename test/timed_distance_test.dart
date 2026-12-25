@@ -945,26 +945,26 @@ void main() {
       editor.toggleDone(ex.id, ex.sets[0].id);
 
       // Weights to time: no time yet, so the set opens again.
-      expect(await editor.replaceExercise(ex.id, plank), isTrue);
+      expect((await editor.replaceExercise(ex.id, plank))!.cleared, isTrue);
       var s = drafts(id).single.sets.single;
       expect((s.loadKg, s.reps, s.isCompleted), (null, null, false));
       editor.setDuration(ex.id, s.id, 60);
       expect(editor.toggleDone(ex.id, s.id), CompleteResult.ok);
 
       // Time to distance: the time stays, the distance is missing.
-      expect(await editor.replaceExercise(ex.id, run), isFalse);
+      expect((await editor.replaceExercise(ex.id, run))!.cleared, isFalse);
       s = drafts(id).single.sets.single;
       expect((s.durationSeconds, s.distanceM, s.isCompleted), (60, null, false));
       editor.setDistance(ex.id, s.id, 400);
       expect(editor.toggleDone(ex.id, s.id), CompleteResult.ok);
 
       // Distance to time: done sets stay done with their time.
-      expect(await editor.replaceExercise(ex.id, plank), isFalse);
+      expect((await editor.replaceExercise(ex.id, plank))!.cleared, isFalse);
       s = drafts(id).single.sets.single;
       expect((s.durationSeconds, s.distanceM, s.isCompleted), (60, null, true));
 
       // Back to weights: nothing of it applies.
-      expect(await editor.replaceExercise(ex.id, bench), isFalse);
+      expect((await editor.replaceExercise(ex.id, bench))!.cleared, isFalse);
       s = drafts(id).single.sets.single;
       expect((s.durationSeconds, s.reps, s.isCompleted), (null, null, false));
       await pumpEventQueue();

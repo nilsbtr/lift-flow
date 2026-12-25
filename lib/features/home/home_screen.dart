@@ -102,6 +102,7 @@ class HomeScreen extends ConsumerWidget {
           ),
           const _WeekCaption(),
           const _StartButtons(),
+          const _BackupNudge(),
           SectionLabel(
             'Your templates',
             trailing: templates.isEmpty
@@ -146,7 +147,6 @@ class HomeScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-          const _BackupNudge(),
           if (history.isNotEmpty) ...[
             const SectionLabel('Last workout'),
             Padding(

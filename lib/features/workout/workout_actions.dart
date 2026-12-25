@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,7 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/database.dart';
 import '../../domain/history.dart';
 import '../../providers.dart';
+import '../../router.dart' show rootNavigatorKey;
 import '../../widgets/common.dart';
+import '../gym/exercise_picker_sheet.dart';
+import 'workout_controller.dart';
 
 /// Starts a workout (optionally from a template, or repeating [repeat]),
 /// guarding against a live one.
@@ -33,9 +38,11 @@ Future<void> startWorkout(
     return;
   }
 
+  int? empty;
   try {
     if (repeat == null) {
-      await repo.start(templateId: templateId);
+      final id = await repo.start(templateId: templateId);
+      if (templateId == null) empty = id;
     } else {
       final items = await ref
           .read(templateRepoProvider)
@@ -49,7 +56,23 @@ Future<void> startWorkout(
   } on Exception {
     return;
   }
-  if (context.mounted) context.go('/workout');
+  if (!context.mounted) return;
+  context.go('/workout');
+  if (empty != null) await _pickFirst(empty);
+}
+
+/// Opens the exercise picker over a new, empty workout. Without a choice, the
+/// workout has a button for it.
+Future<void> _pickFirst(int workoutId) async {
+  await WidgetsBinding.instance.endOfFrame;
+  final context = rootNavigatorKey.currentContext;
+  if (context == null || !context.mounted) return;
+  final container = ProviderScope.containerOf(context, listen: false);
+  final picked = await showExercisePicker(context);
+  if (picked == null || picked.isEmpty) return;
+  await container
+      .read(workoutEditorProvider(workoutId).notifier)
+      .addExercises(picked);
 }
 
 /// Asks for the day, then opens an empty past workout in the editor, where the
@@ -64,15 +87,19 @@ Future<void> logPastWorkout(BuildContext context, WidgetRef ref) async {
     helpText: 'Workout date',
   );
   if (day == null || !context.mounted) return;
-  final start = pastWorkoutStart(day, now);
+  final (:start, :end) = pastWorkoutTimes(day, now);
   final id = await ref
       .read(workoutRepoProvider)
       .createPast(
         start,
-        start.add(kPastWorkoutLength),
+        end,
         bodyweightKg: ref.read(settingsProvider).bodyweightKg,
       );
-  if (context.mounted) await context.push('/history/log/$id');
+  if (!context.mounted) return;
+  // With templates, one of them may be what was done.
+  final pick = ref.read(templatesProvider).value?.isEmpty ?? false;
+  unawaited(context.push('/history/log/$id'));
+  if (pick) await _pickFirst(id);
 }
 
 /// Asks once for the notifications that rest alerts need. Called when the

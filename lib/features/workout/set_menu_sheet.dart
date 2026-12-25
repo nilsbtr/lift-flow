@@ -101,6 +101,20 @@ void removeExerciseWithUndo(
   commit: () => editor.commitDelete(exerciseId: ex.id),
 );
 
+/// Says [message] with an Undo button that runs [undo].
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason> offerUndo(
+  BuildContext context,
+  String message,
+  void Function() undo,
+) => (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(
+  SnackBar(
+    content: Text(message, maxLines: 2, overflow: TextOverflow.ellipsis),
+    duration: const Duration(seconds: 4),
+    persist: false,
+    action: SnackBarAction(label: 'Undo', onPressed: undo),
+  ),
+);
+
 /// The delete is written when the snackbar closes, or earlier if the workout
 /// is finished or left.
 void _offerUndo(
@@ -112,15 +126,7 @@ void _offerUndo(
 }) {
   final messenger = ScaffoldMessenger.of(context);
   var open = true;
-  messenger.hideCurrentSnackBar();
-  final bar = messenger.showSnackBar(
-    SnackBar(
-      content: Text(message, maxLines: 2, overflow: TextOverflow.ellipsis),
-      duration: const Duration(seconds: 4),
-      persist: false,
-      action: SnackBarAction(label: 'Undo', onPressed: editor.undoDelete),
-    ),
-  );
+  final bar = offerUndo(context, message, editor.undoDelete);
   unawaited(
     bar.closed.then((_) {
       open = false;

@@ -1292,15 +1292,29 @@ void main() {
       final now = DateTime(2026, 10, 14, 12);
       const after = 'End must be after start.';
       const future = 'That’s in the future.';
-      // Logged later: on that day, an hour before now, never in the future.
-      expect(
-        pastWorkoutStart(DateTime(2026, 10, 10), DateTime(2026, 10, 14, 12, 7)),
-        DateTime(2026, 10, 10, 11, 7),
-      );
-      expect(
-        pastWorkoutStart(DateTime(2026, 10, 14), DateTime(2026, 10, 14, 0, 30)),
-        DateTime(2026, 10, 13, 23, 30),
-      );
+      // Logged later: the hour before now, always on the chosen day.
+      ({DateTime start, DateTime end}) times(int day, int hour, int minute) =>
+          pastWorkoutTimes(
+            DateTime(2026, 10, day),
+            DateTime(2026, 10, 14, hour, minute, 20),
+          );
+      expect(times(10, 12, 7), (
+        start: DateTime(2026, 10, 10, 11, 7),
+        end: DateTime(2026, 10, 10, 12, 7),
+      ));
+      expect(times(14, 23, 59), (
+        start: DateTime(2026, 10, 14, 22, 59),
+        end: DateTime(2026, 10, 14, 23, 59),
+      ));
+      expect(times(14, 0, 20), (
+        start: DateTime(2026, 10, 14),
+        end: DateTime(2026, 10, 14, 0, 20, 20),
+      ));
+      expect(times(14, 0, 0).end, DateTime(2026, 10, 14, 0, 1));
+      expect(times(13, 0, 20), (
+        start: DateTime(2026, 10, 13),
+        end: DateTime(2026, 10, 13, 1),
+      ));
       expect(workoutTimesError(morning, DateTime(2026, 10, 13, 11), now), isNull);
       expect(workoutTimesError(morning, morning, now), after);
       expect(workoutTimesError(morning, DateTime(2026, 10, 13, 9), now), after);

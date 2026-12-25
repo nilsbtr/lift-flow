@@ -12,28 +12,31 @@ import 'workout_controller.dart';
 /// Where the plates go, e.g. "Per side".
 String plateSide(BarSetup bar) => bar.oneEnd ? 'One end' : 'Per side';
 
-/// Pictures what to load for the next open set of [exercise]. Empty when all
-/// sets are done or the next one has no known weight.
+/// Pictures what to load for the set at [index] of [exercise]. Empty without
+/// one or when its weight isn’t known.
 class NextLoad extends StatelessWidget {
   const NextLoad({
     super.key,
     required this.exercise,
+    required this.index,
     required this.bar,
     required this.unit,
   });
 
   final DraftExercise exercise;
+  final int? index;
   final BarSetup bar;
   final WeightUnit unit;
 
   @override
   Widget build(BuildContext context) {
-    final i = exercise.nextOpen;
+    final i = index;
     final kg = i == null ? null : exercise.loadAt(i);
     if (i == null || kg == null) return const SizedBox.shrink();
     final text = CardText.of(context);
     final labels = setLabels(exercise.sets.map((s) => s.setType));
     final set = setSemantics(exercise.sets[i].setType, labels[i]);
+    final next = i == exercise.nextOpen ? 'Next: ' : '';
     final weight = '${fmtWeight(kg, unit)} ${unit.label}';
     final total = bar.entry.toTotal(kg, bar.barKg);
     final load = bar.load(kg);
@@ -66,7 +69,7 @@ class NextLoad extends StatelessWidget {
     };
     return Semantics(
       container: true,
-      label: ['Next: $what', '${plateSide(bar)}: $plates', ?left].join('. '),
+      label: ['$next$what', '${plateSide(bar)}: $plates', ?left].join('. '),
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -86,7 +89,7 @@ class NextLoad extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Next: $set', style: text.caption),
+                  Text('$next$set', style: text.caption),
                   Text(detail, style: text.item),
                   // Squeezed plates may be too narrow for their labels.
                   if (BarView.widthOf(context, load, oneEnd: bar.oneEnd) >

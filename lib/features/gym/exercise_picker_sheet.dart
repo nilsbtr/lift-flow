@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
-import '../../data/exercise_repository.dart';
 import '../../domain/equipment.dart';
 import '../../domain/exercise_catalog.dart';
 import '../../domain/exercise_search.dart';
@@ -108,7 +107,10 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       initialName: _query.text.trim(),
     );
     if (created == null || !mounted) return;
-    if (widget.single) return Navigator.pop(context, [created]);
+    // On its own there is nothing left to confirm.
+    if (widget.single || _selected.isEmpty) {
+      return Navigator.pop(context, [created]);
+    }
     setState(() {
       _selected.add(created);
       _query.clear();
@@ -162,11 +164,12 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
         if (widget.exclude.contains(e.id)) e,
     ]);
     final shelved = found(archived);
-    final name = ExerciseRepository.normalizeName(q).toLowerCase();
+    final name = exerciseKey(q);
     final taken = [
       ...?all,
       ...archived,
-    ].any((e) => e.name.toLowerCase() == name);
+      ...suggested,
+    ].any((e) => name.isNotEmpty && exerciseKey(e.name) == name);
     final canCreate = all != null && (q.isEmpty ? available.isEmpty : !taken);
 
     // The keyboard would cover the recent exercises, which are one tap away.

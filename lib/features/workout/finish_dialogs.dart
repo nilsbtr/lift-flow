@@ -9,7 +9,8 @@ final _clock = DateFormat('HH:mm');
 
 String _sets(int n) => '$n ${n == 1 ? 'set' : 'sets'}';
 
-/// What happens to the sets without a ✓ when a workout is finished or saved.
+/// What happens to the open sets ([WorkoutDraft.openSets]) when a workout is
+/// finished or saved.
 enum UncheckedChoice { drop, log, discard }
 
 /// The question before finishing a live workout or saving a past one. It
@@ -19,9 +20,11 @@ Future<UncheckedChoice?> showFinishDialog(
   WorkoutDraft draft,
 ) {
   final live = draft.isLive;
-  final logged = draft.completedSets;
-  final open = draft.uncheckedSets;
-  final fillable = draft.markableSets;
+  final entered = draft.enteredSets;
+  final logged = draft.completedSets + entered;
+  final open = draft.openSets;
+  final fillable = draft.markableSets - entered;
+  final noTick = entered == 0 ? '' : ', $entered without a ✓';
   return showDialog<UncheckedChoice>(
     context: context,
     builder: (ctx) {
@@ -29,6 +32,9 @@ Future<UncheckedChoice?> showFinishDialog(
       if (open == 0) {
         return AlertDialog(
           title: const Text('Finish workout?'),
+          content: entered == 0
+              ? null
+              : Text('${_sets(logged)} logged$noTick.'),
           actions: [
             TextButton(onPressed: pop, child: const Text('Cancel')),
             TextButton(
@@ -38,9 +44,15 @@ Future<UncheckedChoice?> showFinishDialog(
           ],
         );
       }
-      final log = fillable < open
-          ? 'Log $fillable more'
-          : 'Log all ${logged + open}';
+      final some = fillable < open;
+      final log = OutlinedButton(
+        onPressed: () => pop(UncheckedChoice.log),
+        child: Text(
+          '${some ? 'Log $fillable more' : 'Log all ${logged + open}'} '
+          'and ${live ? 'finish' : 'save'}',
+        ),
+      );
+      final back = Text(live ? 'Keep training' : 'Keep editing');
       return AlertDialog(
         title: Text(
           logged == 0
@@ -52,12 +64,14 @@ Future<UncheckedChoice?> showFinishDialog(
         content: Text(
           [
             if (logged == 0)
-              'A set counts once it has a ✓.'
+              'Tick a set to log it.'
             else
-              '$logged of ${_sets(logged + open)} are logged. '
+              '$logged of ${_sets(logged + open)} '
+                  '${logged == 1 ? 'is' : 'are'} logged$noTick. '
                   'The ${open == 1 ? 'other one' : 'other $open'} won’t be '
                   'saved.',
-            if (fillable > 0) 'Logging them fills in the suggested numbers.',
+            if (fillable > 0)
+              'Logging ${some ? 'more' : 'all'} fills in the suggested numbers.',
           ].join(' '),
         ),
         actions: [
@@ -65,19 +79,10 @@ Future<UncheckedChoice?> showFinishDialog(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: Space.sm,
             children: [
-              if (logged > 0)
-                FilledButton(
-                  onPressed: () => pop(UncheckedChoice.drop),
-                  child: Text(
-                    '${live ? 'Finish with' : 'Save'} ${_sets(logged)}',
-                  ),
-                ),
-              if (fillable > 0)
-                OutlinedButton(
-                  onPressed: () => pop(UncheckedChoice.log),
-                  child: Text('$log and ${live ? 'finish' : 'save'}'),
-                ),
-              if (logged == 0)
+              // With nothing logged, Finish was most likely a slip.
+              if (logged == 0) ...[
+                FilledButton(onPressed: pop, child: back),
+                if (fillable > 0) log,
                 TextButton(
                   onPressed: () => pop(UncheckedChoice.discard),
                   style: TextButton.styleFrom(
@@ -85,10 +90,16 @@ Future<UncheckedChoice?> showFinishDialog(
                   ),
                   child: Text(live ? 'Discard workout' : 'Delete workout'),
                 ),
-              TextButton(
-                onPressed: pop,
-                child: Text(live ? 'Keep training' : 'Keep editing'),
-              ),
+              ] else ...[
+                FilledButton(
+                  onPressed: () => pop(UncheckedChoice.drop),
+                  child: Text(
+                    '${live ? 'Finish with' : 'Save'} ${_sets(logged)}',
+                  ),
+                ),
+                if (fillable > 0) log,
+                TextButton(onPressed: pop, child: back),
+              ],
             ],
           ),
         ],

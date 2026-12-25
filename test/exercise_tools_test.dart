@@ -111,10 +111,7 @@ void expectRoundInk(WidgetTester tester) {
   expect(buttons, findsWidgets);
   for (final e in buttons.evaluate()) {
     final button = find.byWidget(e.widget);
-    final ink = find.descendant(
-      of: button,
-      matching: find.byType(InkResponse),
-    );
+    final ink = find.descendant(of: button, matching: find.byType(InkResponse));
     final w = tester.widget<InkResponse>(ink);
     expect(w.containedInkWell, isFalse);
     final circle = Rect.fromCircle(
@@ -241,10 +238,7 @@ void main() {
       expect(draft(open).warmups(), isEmpty, reason: 'no weight');
       expect(draft([set(1, kg: 100), set(2)]).warmups(), hasLength(4));
       final hinted = draft(open, previous: [set(9, kg: 60, reps: 8)]);
-      expect(
-        [for (final w in hinted.warmups()) w.loadKg],
-        [20, 30, 42.5, 50],
-      );
+      expect([for (final w in hinted.warmups()) w.loadKg], [20, 30, 42.5, 50]);
       final dumbbell = draft([
         set(1, kg: 30),
       ], of: exercise(equipment: Equipment.dumbbell));
@@ -398,7 +392,10 @@ void main() {
       expect(other.hintFor(0).load, 100);
       expect(other.hintFor(1), (load: 80.0, reps: 8, increase: false));
       // Missed last time.
-      final missed = draft(sets, previous: [set(10, kg: 95, reps: 3, plan: top)]);
+      final missed = draft(
+        sets,
+        previous: [set(10, kg: 95, reps: 3, plan: top)],
+      );
       expect(missed.hintFor(0).load, 100);
     });
 
@@ -820,7 +817,7 @@ void main() {
         trackingType: TrackingType.weights,
         equipment: Equipment.kettlebell,
       );
-      expect(await editor.replaceExercise(a.id, curl), isFalse);
+      expect((await editor.replaceExercise(a.id, curl))!.cleared, isFalse);
       var now = drafts(id).first;
       expect(now.id, a.id);
       expect(now.exercise.id, curl.id);
@@ -830,17 +827,18 @@ void main() {
       );
       expect(now.sets.map((s) => (s.loadKg, s.reps, s.isCompleted)), [
         (60.0, 8, true),
-        (62.5, null, false),
+        // Typed for the old exercise.
+        (null, null, false),
       ]);
       expect(now.stepKg, 4, reason: 'kettlebell');
       await pumpEventQueue();
       var saved = await stored(id);
       expect(saved.map((e) => e.exercise.id), [curl.id, row.id]);
-      expect(saved.first.sets.map((s) => s.loadKg), [60, 62.5]);
+      expect(saved.first.sets.map((s) => s.loadKg), [60, null]);
 
       // Hints and bests come from the new exercise.
       unawaited(editor.removeExercise(b.id));
-      expect(await editor.replaceExercise(a.id, row), isFalse);
+      expect((await editor.replaceExercise(a.id, row))!.cleared, isFalse);
       now = drafts(id).single;
       expect(now.previous.single.loadKg, 40);
       expect(now.bests!.heaviest, 40);
@@ -852,7 +850,7 @@ void main() {
         muscleGroup: MuscleGroup.back,
         trackingType: TrackingType.bodyweight,
       );
-      expect(await editor.replaceExercise(a.id, pullUp), isTrue);
+      expect((await editor.replaceExercise(a.id, pullUp))!.cleared, isTrue);
       now = drafts(id).single;
       expect(now.previous, isEmpty);
       expect(now.bests, isNull);
@@ -862,7 +860,8 @@ void main() {
       ]);
 
       // Weights need a load, so a completed set is opened again.
-      expect(await editor.replaceExercise(a.id, bench), isFalse);
+      expect((await editor.replaceExercise(a.id, bench))!.cleared, isFalse);
+      expect(await editor.replaceExercise(a.id, bench), isNull);
       now = drafts(id).single;
       expect(now.sets.map((s) => (s.loadKg, s.reps, s.isCompleted)), [
         (null, 8, false),
@@ -881,11 +880,173 @@ void main() {
       );
       log(editor, now, 0, 60);
       container.read(restTimerProvider.notifier).skip();
-      expect(await editor.replaceExercise(a.id, dip), isTrue);
+      expect((await editor.replaceExercise(a.id, dip))!.cleared, isTrue);
       expect(drafts(id).single.sets.map((s) => (s.loadKg, s.isCompleted)), [
         (0.0, true),
         (null, false),
       ]);
+    });
+
+    test('replacing only the open sets keeps what was lifted', () async {
+      final (id, editor) = await open([bench, row], sets: 3);
+      final [a, b] = drafts(id);
+      await editor.linkWithNext(a.id);
+      log(editor, a, 0, 60);
+      editor.setLoad(a.id, a.sets[1].id, 65);
+      final curl = await exercises.create(
+        name: 'Curl',
+        muscleGroup: MuscleGroup.biceps,
+        trackingType: TrackingType.weights,
+      );
+      List<(int, String)> cards() => [
+        for (final e in drafts(id))
+          (e.exercise.id, e.sets.map((s) => s.id).join(' ')),
+      ];
+      final before = cards();
+      final [s1, s2, s3] = [for (final s in a.sets) s.id];
+
+      final result = await editor.replaceExercise(a.id, curl, openOnly: true);
+      expect(result!.cleared, isFalse);
+      expect(cards(), [
+        (bench.id, '$s1'),
+        (curl.id, '$s2 $s3'),
+        before.last,
+      ]);
+      expect(drafts(id).map((e) => e.supersetGroup), [1, 1, 1]);
+      expect(drafts(id)[1].sets.map((s) => (s.loadKg, s.position)), [
+        (null, 0),
+        (null, 1),
+      ]);
+      await pumpEventQueue();
+      var saved = await stored(id);
+      expect(saved.map((e) => e.exercise.id), [bench.id, curl.id, row.id]);
+      expect(saved.map((e) => e.sets.length), [1, 2, 3]);
+      expect(saved.first.sets.single.loadKg, 60);
+
+      // Undo joins them again, with what was typed.
+      await result.undo();
+      expect(cards(), before);
+      expect(drafts(id).first.sets.map((s) => s.loadKg), [60, 65, null]);
+      await pumpEventQueue();
+      saved = await stored(id);
+      expect(saved.map((e) => e.exercise.id), [bench.id, row.id]);
+      expect(saved.first.sets.map((s) => (s.id, s.position, s.loadKg)), [
+        (s1, 0, 60.0),
+        (s2, 1, 65.0),
+        (s3, 2, null),
+      ]);
+      expect(b.id, drafts(id).last.id);
+    });
+
+    test('undoing a replacement brings back loads and later sets', () async {
+      final (id, editor) = await open([bench]);
+      final a = drafts(id).single;
+      log(editor, a, 0, 60);
+      editor.setLoad(a.id, a.sets[1].id, 62.5);
+      final pullUp = await exercises.create(
+        name: 'Pull-up',
+        muscleGroup: MuscleGroup.back,
+        trackingType: TrackingType.bodyweight,
+      );
+      final result = await editor.replaceExercise(a.id, pullUp);
+      expect(result!.cleared, isTrue);
+      await editor.addSet(a.id);
+      await result.undo();
+      final now = drafts(id).single;
+      expect(now.exercise.id, bench.id);
+      expect(now.stepKg, 2.5);
+      expect(now.sets.map((s) => (s.loadKg, s.isCompleted)), [
+        (60.0, true),
+        (62.5, false),
+        (null, false),
+      ]);
+      await pumpEventQueue();
+      final saved = (await stored(id)).single;
+      expect(saved.exercise.id, bench.id);
+      expect(saved.sets.map((s) => (s.position, s.loadKg)), [
+        (0, 60.0),
+        (1, 62.5),
+        (2, null),
+      ]);
+    });
+
+    test('finishing keeps typed sets, but no emptied ✓ or warm-up', () async {
+      final (first, before) = await open([bench], sets: 1);
+      log(before, drafts(first).single, 0, 50);
+      await finish(before, first, 1);
+
+      final (id, editor) = await open([bench], sets: 4);
+      final a = drafts(id).single;
+      WorkoutDraft now() =>
+          container.read(workoutEditorProvider(id)).requireValue;
+      log(editor, a, 0, 60);
+      log(editor, a, 1, 60);
+      // Its weight is the suggested one.
+      editor.setReps(a.id, a.sets[2].id, 7);
+      editor.setLoad(a.id, a.sets[3].id, 70);
+      await editor.addWarmups(a.id);
+      expect((now().completedSets, now().enteredSets), (2, 1));
+
+      // Taking the ✓ away is a choice; typing in it again is one too.
+      editor.toggleDone(a.id, a.sets[1].id);
+      expect((now().completedSets, now().enteredSets), (1, 1));
+      expect(now().openSets, now().totalSets - 2);
+      editor.setReps(a.id, a.sets[1].id, 6);
+      expect(now().enteredSets, 2);
+      editor.toggleDone(a.id, a.sets[1].id);
+      editor.toggleDone(a.id, a.sets[1].id);
+      expect(now().enteredSets, 1);
+
+      expect(await editor.finish(), isTrue);
+      final saved = (await stored(id)).single.sets;
+      expect(saved.map((s) => (s.loadKg, s.reps, s.isCompleted)), [
+        (60.0, 8, true),
+        (60.0, 7, true),
+      ]);
+    });
+
+    test('an empty past workout can take over a template', () async {
+      final tid = await TemplateRepository(db).save(
+        name: 'Push',
+        items: [
+          TemplateItem.uniform(
+            exercise: bench,
+            targetSets: 3,
+            repsMin: 8,
+            repsMax: 10,
+            targetWeightKg: 60,
+            restSeconds: 90,
+          ),
+          TemplateItem.uniform(exercise: row, targetSets: 1),
+        ],
+      );
+      final template = (await TemplateRepository(db).get(tid))!;
+      final day = DateTime(2025, 3, 1, 18);
+      final id = await repo.createPast(
+        day,
+        day.add(const Duration(hours: 1)),
+        bodyweightKg: null,
+      );
+      container.listen(workoutEditorProvider(id), (_, _) {});
+      await container.read(workoutEditorProvider(id).future);
+      final editor = container.read(workoutEditorProvider(id).notifier);
+      await editor.useTemplate(template);
+      final w = container.read(workoutEditorProvider(id)).requireValue;
+      expect((w.workout.name, w.workout.templateId), ('Push', tid));
+      expect(w.workout.startedAt, day);
+      expect(w.isLive, isFalse);
+      expect(w.exercises.map((e) => e.sets.length), [3, 1]);
+      expect(w.exercises.first.restSeconds, 90);
+      expect(w.exercises.first.hintFor(0), (
+        load: 60,
+        reps: 8,
+        increase: false,
+      ));
+
+      // Logged from the plan like a live one.
+      editor.markAllDone();
+      expect(await editor.finish(), isTrue);
+      expect((await stored(id)).first.sets.map((s) => s.loadKg), [60, 60, 60]);
     });
 
     test('warm-up sets go before the first working set', () async {
@@ -951,39 +1112,43 @@ void main() {
       );
     });
 
-    test('an added set takes the reps of the last one, not its weight', () async {
-      final tid = await TemplateRepository(db).save(
-        name: 'Push',
-        items: [
-          TemplateItem(
-            exercise: bench,
-            sets: const [
-              SetPlan(loadKg: 100, repsMin: 3, repsMax: 5),
-              SetPlan(type: SetType.drop, loadKg: 60, repsMin: 12),
-            ],
-          ),
-        ],
-      );
-      final id = await repo.start(templateId: tid);
-      container.listen(workoutEditorProvider(id), (_, _) {});
-      await container.read(workoutEditorProvider(id).future);
-      final editor = container.read(workoutEditorProvider(id).notifier);
-      await editor.addSet(drafts(id).single.id);
-      final added = drafts(id).single.sets.last;
-      expect(added.setType, SetType.normal);
-      expect(
-        added.plan.sameTarget(const SetPlan(repsMin: 3, repsMax: 5)),
-        isTrue,
-      );
+    test(
+      'an added set takes the reps of the last one, not its weight',
+      () async {
+        final tid = await TemplateRepository(db).save(
+          name: 'Push',
+          items: [
+            TemplateItem(
+              exercise: bench,
+              sets: const [
+                SetPlan(loadKg: 100, repsMin: 3, repsMax: 5),
+                SetPlan(type: SetType.drop, loadKg: 60, repsMin: 12),
+              ],
+            ),
+          ],
+        );
+        final id = await repo.start(templateId: tid);
+        container.listen(workoutEditorProvider(id), (_, _) {});
+        await container.read(workoutEditorProvider(id).future);
+        final editor = container.read(workoutEditorProvider(id).notifier);
+        await editor.addSet(drafts(id).single.id);
+        final added = drafts(id).single.sets.last;
+        expect(added.setType, SetType.normal);
+        expect(
+          added.plan.sameTarget(const SetPlan(repsMin: 3, repsMax: 5)),
+          isTrue,
+        );
 
-      // Another exercise keeps the reps and drops the weight.
-      expect(await editor.replaceExercise(drafts(id).single.id, row), isFalse);
-      editor.flush();
-      await pumpEventQueue();
-      final stored = (await repo.load(id))!.exercises.single.sets;
-      expect([for (final s in stored) s.targetLoadKg], [null, null, null]);
-      expect([for (final s in stored) s.targetRepsMin], [3, 12, 3]);
-    });
+        // Another exercise keeps the reps and drops the weight.
+        final swap = await editor.replaceExercise(drafts(id).single.id, row);
+        expect(swap!.cleared, isFalse);
+        editor.flush();
+        await pumpEventQueue();
+        final stored = (await repo.load(id))!.exercises.single.sets;
+        expect([for (final s in stored) s.targetLoadKg], [null, null, null]);
+        expect([for (final s in stored) s.targetRepsMin], [3, 12, 3]);
+      },
+    );
 
     test('a template’s range and target weight drive the hints', () async {
       final tid = await TemplateRepository(db).save(
@@ -1231,14 +1396,20 @@ void main() {
       await tester.showKeyboard(find.byType(TextField).at(0));
       await tester.pump();
       expect(find.textContaining('Per side'), findsNothing, reason: 'pictured');
+      expect(find.text('Next: Set 1'), findsOneWidget);
+
+      // The picture follows the cursor and goes back with it.
       await tester.showKeyboard(find.byType(TextField).at(2));
       await tester.pump();
-      expect(find.text('Per side: 20 · 1.25'), findsOneWidget);
+      expect(find.text('Next: Set 1'), findsNothing);
+      expect(find.text('Set 2'), findsOneWidget);
+      expect(find.textContaining('Per side'), findsNothing, reason: 'pictured');
       await tester.enterText(find.byType(TextField).at(2), '100');
       await tester.pump();
-      expect(find.text('Per side: 25 · 15'), findsOneWidget);
+      expect(find.textContaining('100 kg'), findsWidgets);
       await tester.enterText(find.byType(TextField).at(2), '');
       await tester.pump();
+      expect(find.bySemanticsLabel(RegExp('^Set 2, weight')), findsWidgets);
 
       await tester.showKeyboard(find.byType(TextField).at(1));
       await tester.testTextInput.receiveAction(TextInputAction.done);

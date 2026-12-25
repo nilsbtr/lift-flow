@@ -335,11 +335,25 @@ void main() {
       expect(find.text('Bench press'), findsNothing);
     }
 
-    await tester.enterText(find.byType(TextField), 'Row');
+    // Common exercises can be added from here.
+    await tester.enterText(find.byType(TextField), 'pullup');
+    await settle(tester);
+    expect(find.text('SUGGESTIONS'), findsOneWidget);
+    await tap(tester, find.widgetWithText(ListTile, 'Pull-up'));
+    expect(find.text('Pull-up added'), findsOneWidget);
+    expect(top('Pull-up'), lessThan(top('SUGGESTIONS')));
+    await tap(tester, find.widgetWithText(ListTile, 'Pull-up'));
+    expect(find.byType(ExerciseDetailScreen), findsOneWidget);
+    await back(tester);
+
+    await tester.enterText(find.byType(TextField), 'Zottman');
     await settle(tester);
     expect(find.text('No matching exercises'), findsOneWidget);
-    await tap(tester, find.text('Create “Row”'));
-    expect(find.widgetWithText(TextField, 'Row').hitTestable(), findsOneWidget);
+    await tap(tester, find.text('Create “Zottman”'));
+    expect(
+      find.widgetWithText(TextField, 'Zottman').hitTestable(),
+      findsOneWidget,
+    );
     await back(tester);
     await tap(tester, find.byTooltip('Close search'));
     expect(find.byType(TextField), findsNothing);
