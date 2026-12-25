@@ -71,8 +71,7 @@ class _LiveWorkoutRouteState extends ConsumerState<LiveWorkoutRoute> {
     asked.add(id);
     final draft = await ref.read(workoutEditorProvider(id).future);
     final lastSet = draft.lastSetAt;
-    final logged = draft.completedSets + draft.enteredSets;
-    if (!mounted || (logged > 0 && lastSet == null)) return;
+    if (!mounted || (draft.loggedSets > 0 && lastSet == null)) return;
     final choice = await askForgotten(
       context,
       running: DateTime.now().difference(live.startedAt),
@@ -382,6 +381,7 @@ class WorkoutScreen extends ConsumerWidget {
       final choice = await showFinishDialog(context, draft);
       if (choice == null || !context.mounted) return;
       if (choice == UncheckedChoice.discard) {
+        _hideUndo(context);
         await editor.discard();
         if (context.mounted) context.pop(true);
         return;
@@ -833,13 +833,20 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
       openOnly: openOnly,
     );
     if (result == null || !mounted) return;
-    offerUndo(
+    final bar = offerUndo(
       context,
       result.cleared
           ? 'Loads cleared to fit ${picked.name}'
           : 'Replaced with ${picked.name}',
       result.undo,
     );
+    // Undo brings the old sets back, so it must not outlive a newly logged one.
+    final logged = ref.listenManual(
+      workoutEditorProvider(widget.workoutId)
+          .select((d) => d.value?.loggedSets),
+      (_, _) => bar.close(),
+    );
+    unawaited(bar.closed.then((_) => logged.close()));
   }
 
   @override

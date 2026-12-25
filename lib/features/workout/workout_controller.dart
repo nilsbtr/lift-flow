@@ -88,7 +88,12 @@ class DraftExercise {
     supersetGroup: supersetGroup != null ? supersetGroup() : this.supersetGroup,
     stepKg: stepKg != null ? stepKg() : this.stepKg,
     barKg: barKg != null ? barKg() : this.barKg,
-    roundsBefore: roundsBefore ?? this.roundsBefore,
+    // Out of its superset, it has no rounds to keep up with.
+    roundsBefore:
+        roundsBefore ??
+        (supersetGroup != null && supersetGroup() == null
+            ? 0
+            : this.roundsBefore),
   );
 
   TrackingType get type => exercise.trackingType;
@@ -534,6 +539,9 @@ class WorkoutDraft {
             .length,
   );
 
+  /// Sets that finishing keeps.
+  int get loggedSets => completedSets + enteredSets;
+
   /// Sets that finishing drops.
   int get openSets => uncheckedSets - enteredSets;
 
@@ -787,31 +795,34 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
   void setLoad(int exerciseId, int setId, double? kg) {
     final s = _set(exerciseId, setId);
     if (s == null || s.loadKg == kg) return;
-    _type(exerciseId, s.copyWith(loadKg: Value(kg)));
+    _type(exerciseId, s.copyWith(loadKg: Value(kg)), kg);
   }
 
   void setReps(int exerciseId, int setId, int? reps) {
     final s = _set(exerciseId, setId);
     if (s == null || s.reps == reps) return;
-    _type(exerciseId, s.copyWith(reps: Value(reps)));
+    _type(exerciseId, s.copyWith(reps: Value(reps)), reps);
   }
 
   void setDuration(int exerciseId, int setId, int? seconds) {
     final s = _set(exerciseId, setId);
     if (s == null || s.durationSeconds == seconds) return;
-    _type(exerciseId, s.copyWith(durationSeconds: Value(seconds)));
+    _type(exerciseId, s.copyWith(durationSeconds: Value(seconds)), seconds);
   }
 
   void setDistance(int exerciseId, int setId, double? metres) {
     final s = _set(exerciseId, setId);
     if (s == null || s.distanceM == metres) return;
-    _type(exerciseId, s.copyWith(distanceM: Value(metres)));
+    _type(exerciseId, s.copyWith(distanceM: Value(metres)), metres);
   }
 
-  /// New numbers: a set that lost its ✓ counts as typed again.
-  void _type(int exerciseId, WorkoutSet s) => _edit(
+  /// With a new number, a set that lost its ✓ counts as typed again. Erasing
+  /// one isn’t typing.
+  void _type(int exerciseId, WorkoutSet s, num? number) => _edit(
     exerciseId,
-    s.isCompleted ? s : s.copyWith(completedAt: const Value(null)),
+    s.isCompleted || number == null
+        ? s
+        : s.copyWith(completedAt: const Value(null)),
   );
 
   void _edit(int exerciseId, WorkoutSet updated) {
@@ -1059,7 +1070,8 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
   /// now lacks what [e] needs is open again until someone fills it in.
   ///
   /// With [openOnly], lifted sets stay with the old exercise, and the open ones
-  /// move to a new card below it.
+  /// move to a new card below it. That one takes its place in a superset, and
+  /// the old one goes above it.
   ///
   /// Returns whether loads of lifted sets were cleared, and what undoes it.
   /// Null if there was nothing to do.
@@ -1086,9 +1098,14 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
         (weights
             ? old.exercise.plateEntry == e.plateEntry
             : old.mode == e.loadMode);
+    // A typed set takes its suggested numbers along: they depend on its place
+    // and on the exercise.
     final lifted = {
       for (final (i, s) in old.sets.indexed)
-        if (s.isCompleted || _draft.isEntered(old, i)) s.id,
+        if (s.isCompleted)
+          s.id: s
+        else if (_draft.isEntered(old, i))
+          s.id: old.completion(i).set,
     };
     var changed = false;
     WorkoutSet cleared(WorkoutSet s) {
@@ -1124,11 +1141,12 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     // The target weight was meant for the old exercise.
     WorkoutSet swapped(WorkoutSet s) {
       final plan = s.plan.copyWith(loadKg: () => null).fitting(e);
-      final kept = !lifted.contains(s.id)
+      final done = lifted[s.id];
+      final kept = done == null
           ? emptied(s)
           : same
-          ? s
-          : cleared(s);
+          ? done
+          : cleared(done);
       final u = kept.copyWith(
         targetLoadKg: const Value(null),
         targetRepsMin: Value(plan.repsMin),
@@ -1149,14 +1167,15 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       ),
     );
 
-    final done = [
-      for (final s in old.sets)
-        if (lifted.contains(s.id)) s,
-    ];
+    final done = [...lifted.values];
+    int? split;
     if (openOnly && done.isNotEmpty) {
+      for (final s in done) {
+        _dirty[s.id] = s;
+      }
       final open = [
         for (final s in old.sets)
-          if (!lifted.contains(s.id)) s,
+          if (!lifted.containsKey(s.id)) s,
       ];
       final row = await _repo.splitExercise(exerciseId, e.id, [
         for (final s in open) s.id,
@@ -1165,17 +1184,20 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       // The note stays with what was lifted.
       final added = replaced(row.id, open).copyWith(
         note: () => null,
-        roundsBefore:
-            old.roundsBefore + done.where((s) => !s.setType.isWarmup).length,
+        roundsBefore: old.supersetGroup == null
+            ? 0
+            : old.roundsBefore + done.where((s) => !s.setType.isWarmup).length,
       );
-      await _arrange([
-        for (final x in _draft.exercises)
-          if (x.id == exerciseId) ...[
-            x.copyWith(sets: _renumber(done)),
-            added,
-          ] else
-            x,
-      ]);
+      split = row.id;
+      final list = [..._draft.exercises];
+      final at = list.indexWhere((x) => x.id == exerciseId);
+      final run = supersetRun([for (final x in list) x.supersetGroup], at);
+      final kept = list[at].copyWith(
+        sets: _renumber(done),
+        supersetGroup: () => null,
+      );
+      list[at] = added;
+      await _arrange(list..insert(run?.start ?? at, kept));
     } else {
       await _repo.updateExercise(
         exerciseId,
@@ -1185,30 +1207,31 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       _replaceExercise(replaced(exerciseId, old.sets));
     }
     flush();
-    return (cleared: changed, undo: () => _undoReplace(old, e.id));
+    return (cleared: changed, undo: () => _undoReplace(old, split));
   }
 
-  /// Brings back [old] after [replaceExercise] put the exercise [by] there.
-  Future<void> _undoReplace(DraftExercise old, int by) async {
+  /// Brings back [old] after [replaceExercise], which may have moved its open
+  /// sets to the card [split].
+  Future<void> _undoReplace(DraftExercise old, int? split) async {
     if (!ref.mounted) return;
     await commitDelete();
-    final at = _draft.exercises.indexWhere((x) => x.id == old.id);
-    if (at < 0) return;
-    final now = [..._draft.exercises[at].sets];
-    if (_draft.exercises[at].exercise.id == by) {
+    final now = [
+      ...?_draft.byId(old.id)?.sets,
+      if (split != null) ...?_draft.byId(split)?.sets,
+    ];
+    if (_draft.byId(old.id) == null) return;
+    if (split == null) {
       await _repo.updateExercise(
         old.id,
         WorkoutExercisesCompanion(exerciseId: Value(old.exercise.id)),
       );
     } else {
-      final split = _draft.exercises.elementAtOrNull(at + 1);
-      if (split?.exercise.id != by) return;
-      now.addAll(split!.sets);
-      await _repo.joinExercise(split.id, old.id);
+      if (_draft.byId(split) == null) return;
+      await _repo.joinExercise(split, old.id);
       if (!ref.mounted) return;
       await _arrange([
         for (final x in _draft.exercises)
-          if (x.id != split.id) x,
+          if (x.id == split) old else if (x.id != old.id) x,
       ]);
     }
     if (!ref.mounted) return;

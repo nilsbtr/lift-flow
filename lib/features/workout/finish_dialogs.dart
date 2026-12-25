@@ -22,7 +22,7 @@ Future<UncheckedChoice?> showFinishDialog(
   final live = draft.isLive;
   final done = draft.completedSets;
   final entered = draft.enteredSets;
-  final logged = done + entered;
+  final logged = draft.loggedSets;
   final open = draft.openSets;
   final fillable = draft.markableSets - entered;
   final total = _sets(logged + open);

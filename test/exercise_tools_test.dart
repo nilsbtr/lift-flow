@@ -908,7 +908,8 @@ void main() {
       final result = await editor.replaceExercise(a.id, curl, openOnly: true);
       expect(result!.cleared, isFalse);
       expect(cards(), [(bench.id, '$s1'), (curl.id, '$s2 $s3'), before.last]);
-      expect(drafts(id).map((e) => e.supersetGroup), [1, 1, 1]);
+      // The new one takes over the superset.
+      expect(drafts(id).map((e) => e.supersetGroup), [null, 1, 1]);
       expect(drafts(id)[1].sets.map((s) => (s.loadKg, s.position)), [
         (null, 0),
         (null, 1),
@@ -917,6 +918,7 @@ void main() {
       var saved = await stored(id);
       expect(saved.map((e) => e.exercise.id), [bench.id, curl.id, row.id]);
       expect(saved.map((e) => e.sets.length), [1, 2, 3]);
+      expect(saved.map((e) => e.row.supersetGroup), [null, 1, 1]);
       expect(saved.first.sets.single.loadKg, 60);
 
       // Undo joins them again, with what was typed.
@@ -926,12 +928,26 @@ void main() {
       await pumpEventQueue();
       saved = await stored(id);
       expect(saved.map((e) => e.exercise.id), [bench.id, row.id]);
+      expect(saved.map((e) => e.row.supersetGroup), [1, 1]);
       expect(saved.first.sets.map((s) => (s.id, s.position, s.loadKg)), [
         (s1, 0, 60.0),
         (s2, 1, 65.0),
         (s3, 2, null),
       ]);
       expect(b.id, drafts(id).last.id);
+
+      // The second of a superset leaves it above the first, and comes back.
+      log(editor, b, 0, 40);
+      final second = await editor.replaceExercise(b.id, curl, openOnly: true);
+      expect(
+        drafts(id).map((e) => (e.exercise.id, e.supersetGroup, e.sets.length)),
+        [(row.id, null, 1), (bench.id, 1, 3), (curl.id, 1, 2)],
+      );
+      await second!.undo();
+      expect(
+        drafts(id).map((e) => (e.exercise.id, e.supersetGroup, e.sets.length)),
+        [(bench.id, 1, 3), (row.id, 1, 3)],
+      );
     });
 
     test('a partly replaced superset keeps its rounds', () async {
@@ -987,6 +1003,9 @@ void main() {
       expect((now().completedSets, now().enteredSets), (0, 0));
       expect(drafts(id).single.sets.map((s) => s.reps), [8, 7]);
 
+      // Its exercise is in no superset, so its rounds start at the first set.
+      expect(drafts(id).single.roundsBefore, 0);
+
       // It counts again once someone types in it.
       editor.setLoad(a.id, a.sets[0].id, 45);
       expect(now().enteredSets, 1);
@@ -1010,6 +1029,29 @@ void main() {
           (row.id, 1),
         ]);
         expect(drafts(id).first.sets.map((s) => s.reps), [8, 7]);
+      },
+    );
+
+    test(
+      'a typed set keeps its suggested weight when sets move away',
+      () async {
+        // Last time 60 and 80 kg, so the second set suggests 80.
+        final (first, before) = await open([bench]);
+        log(before, drafts(first).single, 0, 60);
+        log(before, drafts(first).single, 1, 80);
+        await finish(before, first, 1);
+        final (id, editor) = await open([bench]);
+        final a = drafts(id).single;
+        expect(a.hintFor(1).load, 80);
+        editor.setReps(a.id, a.sets[1].id, 8);
+        final result = await editor.replaceExercise(a.id, row, openOnly: true);
+        final kept = drafts(id).first;
+        expect((kept.sets.single.loadKg, kept.hintFor(0).load), (80, 60));
+        await result!.undo();
+        expect(drafts(id).single.sets.map((s) => s.loadKg), [null, null]);
+        await editor.replaceExercise(a.id, row, openOnly: true);
+        expect(await editor.finish(), isTrue);
+        expect((await stored(id)).single.sets.single.loadKg, 80);
       },
     );
 
@@ -1074,7 +1116,9 @@ void main() {
       await container.read(workoutEditorProvider(id).future);
       expect((now().completedSets, now().enteredSets), (1, 1));
       editor = container.read(workoutEditorProvider(id).notifier);
-      editor.setReps(a.id, a.sets[1].id, 6);
+      editor.setLoad(a.id, a.sets[1].id, null);
+      expect(now().enteredSets, 1, reason: 'erasing is not typing');
+      editor.setLoad(a.id, a.sets[1].id, 60);
       expect(now().enteredSets, 2);
       editor.toggleDone(a.id, a.sets[1].id);
       editor.toggleDone(a.id, a.sets[1].id);
@@ -1459,6 +1503,60 @@ void main() {
         await close(tester);
       });
     }
+
+    testWidgets('replacing asks about done sets and can be undone', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(411, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await seed(tester);
+      await tester.pumpWidget(app(WorkoutScreen(workoutId: id)));
+      await settle(tester);
+      Future<void> replaceWith(String name) async {
+        await tester.tap(find.byTooltip('Exercise options').first);
+        await settle(tester);
+        await tester.tap(find.text('Replace exercise'));
+        await settle(tester);
+        await tester.enterText(find.byType(TextField).last, name);
+        await settle(tester);
+        await tester.tap(find.widgetWithText(ListTile, name).last);
+        await settle(tester);
+      }
+
+      // Nothing is done yet, so there is nothing to ask.
+      await replaceWith('Cable fly');
+      expect(find.text('Only the open sets'), findsNothing);
+      expect(find.text('Replaced with Cable fly'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      expect(find.text('Cable fly'), findsNothing);
+      expect(find.text('Incline dumbbell bench press'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Complete set').first);
+      await settle(tester);
+      await replaceWith('Cable fly');
+      expect(
+        find.text('The done set stays with Incline dumbbell bench press'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Only the open sets'));
+      await settle(tester);
+      expect(find.text('Cable fly'), findsOneWidget);
+      expect(find.text('Superset · 1 of 2'), findsOneWidget);
+      expect(find.text('Superset · 2 of 2'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+
+      // Once more is logged, undoing would lose it.
+      await tester.tap(find.byTooltip('Complete set').last);
+      await settle(tester);
+      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Cable fly'), findsOneWidget);
+      // The picker’s streams end in the test zone, which [close] would block.
+      addTearDown(db.close);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
 
     testWidgets('typing moves through a superset and shows plates', (
       tester,

@@ -7,7 +7,7 @@ A gym tracker for Android that keeps everything on the phone. There is no accoun
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
-    <img src="docs/images/home-light.png" width="32%" alt="Home: the training days of this week, the last workout and the templates">
+    <img src="docs/images/home-light.png" width="32%" alt="Home: the training days of this week, a button that starts the next workout, and the templates">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/workout-dark.png">
