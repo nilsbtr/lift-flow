@@ -840,13 +840,17 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
           : 'Replaced with ${picked.name}',
       result.undo,
     );
-    // Undo brings the old sets back, so it must not outlive a newly logged one.
-    final logged = ref.listenManual(
-      workoutEditorProvider(widget.workoutId)
-          .select((d) => d.value?.loggedSets),
+    // Undo brings the old sets back, so it must not outlive a change to them.
+    final sets = ref.listenManual(
+      workoutEditorProvider(widget.workoutId).select(
+        (d) => Object.hashAll([
+          for (final e in d.value?.exercises ?? const <DraftExercise>[])
+            ...e.sets,
+        ]),
+      ),
       (_, _) => bar.close(),
     );
-    unawaited(bar.closed.then((_) => logged.close()));
+    unawaited(bar.closed.then((_) => sets.close()));
   }
 
   @override

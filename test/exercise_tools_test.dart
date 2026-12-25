@@ -1116,6 +1116,7 @@ void main() {
       await container.read(workoutEditorProvider(id).future);
       expect((now().completedSets, now().enteredSets), (1, 1));
       editor = container.read(workoutEditorProvider(id).notifier);
+      editor.setLoad(a.id, a.sets[1].id, 6);
       editor.setLoad(a.id, a.sets[1].id, null);
       expect(now().enteredSets, 1, reason: 'erasing is not typing');
       editor.setLoad(a.id, a.sets[1].id, 60);
@@ -1547,8 +1548,9 @@ void main() {
       expect(find.text('Superset · 2 of 2'), findsOneWidget);
       expect(find.text('Undo'), findsOneWidget);
 
-      // Once more is logged, undoing would lose it.
-      await tester.tap(find.byTooltip('Complete set').last);
+      // Once a set changes, undoing would lose it. A load alone logs nothing.
+      final fields = find.byType(EditableText);
+      await tester.enterText(fields.at(fields.evaluate().length - 2), '20');
       await settle(tester);
       expect(find.text('Undo'), findsNothing);
       expect(find.text('Cable fly'), findsOneWidget);

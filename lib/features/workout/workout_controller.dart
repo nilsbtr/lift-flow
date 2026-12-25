@@ -514,8 +514,8 @@ class WorkoutDraft {
 
   /// Whether the set at [index] of [e] has numbers of its own but no ✓. It was
   /// done, so finishing keeps it. Warm-ups come filled in, and a set that lost
-  /// its ✓ (an open one with a `completedAt`) is meant to stay without until
-  /// its numbers are typed again.
+  /// its ✓ or a number (an open one with a `completedAt`) is meant to stay
+  /// without until a number is typed again.
   bool isEntered(DraftExercise e, int index) {
     final s = e.sets[index];
     final own = switch (e.type) {
@@ -817,11 +817,13 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
   }
 
   /// With a new number, a set that lost its ✓ counts as typed again. Erasing
-  /// one isn’t typing.
+  /// one takes that back, whatever was left on the way (60, 6, nothing).
   void _type(int exerciseId, WorkoutSet s, num? number) => _edit(
     exerciseId,
-    s.isCompleted || number == null
+    s.isCompleted
         ? s
+        : number == null
+        ? _reopened(s)
         : s.copyWith(completedAt: const Value(null)),
   );
 
@@ -857,8 +859,8 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     flush();
   }
 
-  /// [s] without its ✓. The time stays and says that it had one, also after a
-  /// restart ([WorkoutDraft.isEntered]).
+  /// [s] open and not counted as typed. The time says so, also after a restart
+  /// ([WorkoutDraft.isEntered]).
   static WorkoutSet _reopened(WorkoutSet s) => s.copyWith(
     isCompleted: false,
     completedAt: Value(s.completedAt ?? DateTime.now()),
