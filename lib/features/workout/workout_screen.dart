@@ -24,8 +24,6 @@ import 'note_line.dart';
 import 'rest_bar.dart';
 import 'workout_controller.dart';
 
-
-
 /// `/workout`: resolves the live workout once and keeps its id.
 class LiveWorkoutRoute extends ConsumerStatefulWidget {
   const LiveWorkoutRoute({super.key});

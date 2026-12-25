@@ -16,8 +16,6 @@ import '../../widgets/charts/sparkline.dart';
 import '../../widgets/common.dart';
 import 'trophy_burst.dart';
 
-
-
 /// Shown after finishing a workout.
 class FinishSummarySheet extends ConsumerStatefulWidget {
   const FinishSummarySheet({super.key, required this.workoutId});

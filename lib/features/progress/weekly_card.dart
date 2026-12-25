@@ -7,6 +7,7 @@ import '../../domain/dates.dart';
 import '../../domain/stats.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
+import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/charts/chart_card.dart';
 import '../../widgets/charts/week_bar_chart.dart';
@@ -91,6 +92,15 @@ class _WeeklyCardState extends ConsumerState<WeeklyCard> {
                 '${_load.label} per week, last ${weeks.length} weeks. '
                 'This week ${fmt(current)}.',
             animateKey: (_load, _range),
+          ),
+          const SizedBox(height: Space.sm),
+          Text(
+            [
+              'Dashed line: average of your active weeks.',
+              if (_load == _Load.workouts && goal != null)
+                'Solid line: your goal.',
+            ].join(' '),
+            style: CardText.of(context).caption,
           ),
           const SizedBox(height: Space.md),
           ChipChoice(

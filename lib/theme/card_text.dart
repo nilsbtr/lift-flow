@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-
 /// Text styles for what stands on a card, by role. Cards take their styles from
 /// here, so the same kind of text looks the same on every card.
 @immutable

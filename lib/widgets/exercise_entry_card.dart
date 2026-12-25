@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../data/database.dart';
 import '../domain/records.dart';
 import '../domain/stats.dart';
-import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 import 'common.dart';
@@ -71,8 +70,7 @@ class ExerciseEntryCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (onTap != null)
-                AppIcon(AppIcons.chevronRight, color: lift.muted),
+              if (onTap != null) const RowChevron(),
             ],
           ),
           if (tag != null || kinds.isNotEmpty)
@@ -84,12 +82,7 @@ class ExerciseEntryCard extends StatelessWidget {
                 children: [
                   ?tag,
                   for (final k in PrKind.values)
-                    if (kinds.contains(k))
-                      Tag(
-                        k.label,
-                        color: lift.record,
-                        icon: AppIcons.trophySolid,
-                      ),
+                    if (kinds.contains(k)) RecordTag(k),
                 ],
               ),
             ),
@@ -118,7 +111,8 @@ class ExerciseEntryCard extends StatelessWidget {
     final mode = exercise.loadMode;
     return [
       TextSpan(
-        text: '${t.metric.label} '
+        text:
+            '${t.metric.label} '
             '${whole(fmtMetric(t.metric, t.value, unit, mode: mode))}',
       ),
       if (delta.abs() > 1e-6)

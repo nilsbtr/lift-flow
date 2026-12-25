@@ -5,19 +5,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/database.dart';
 import '../../domain/dates.dart';
 import '../../domain/history.dart';
+import '../../domain/template_sections.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/picker.dart';
-import '../gym/template_sections.dart';
 import '../workout/workout_actions.dart';
 import 'exercise_filter_sheet.dart';
 import 'month_calendar.dart';
 import 'workout_day_sheet.dart';
 import 'workout_summary_card.dart';
-
-
 
 /// Finished workouts that include an exercise; follows the history.
 final _exerciseWorkoutsProvider = FutureProvider.autoDispose
@@ -148,7 +146,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
     Widget body;
     if (list == null) {
-      body = const SizedBox.shrink();
+      body = const LoadingView();
     } else if (all!.isEmpty) {
       body = EmptyState(
         icon: AppIcons.history,
@@ -215,6 +213,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('History'),
+        // The search and the filters are below it, so the edge is there.
+        notificationPredicate: (_) => false,
         actions: [
           if (hasHistory) ...[
             IconButton(
@@ -241,18 +241,20 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       ),
       body: Column(
         children: [
-          if (_searching && hasHistory)
-            SearchField(
-              controller: _query,
-              hintText: 'Search by name',
-              onChanged: (_) => setState(() {}),
-            ),
+          Reveal(
+            child: _searching && hasHistory
+                ? SearchField(
+                    controller: _query,
+                    hintText: 'Search by name',
+                    onChanged: (_) => setState(() {}),
+                  )
+                : null,
+          ),
           if (hasHistory)
             Container(
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-              child: Wrap(
-                spacing: Space.sm,
+              child: ChipWrap(
                 children: [
                   _FilterChip(
                     label: 'Template',
@@ -271,7 +273,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 ],
               ),
             ),
-          Expanded(child: body),
+          Expanded(
+            child: ScrollEdge(
+              top: true,
+              bottom: false,
+              child: AnimatedSwitcher(
+                duration: Motion.of(context, Motion.medium),
+                switchInCurve: Motion.curve,
+                switchOutCurve: Motion.curve.flipped,
+                child: KeyedSubtree(key: ValueKey(_calendar), child: body),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -298,6 +311,7 @@ class _FilterChip extends StatelessWidget {
           selected: true,
           onPressed: onTap,
           onDeleted: onClear,
+          deleteIcon: const AppIcon(AppIcons.close, size: IconSizes.xs),
           deleteButtonTooltipMessage: 'Clear $label',
         );
 }

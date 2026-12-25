@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/database.dart';
 import '../../domain/dates.dart';
 import '../../domain/stats.dart';
-import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import 'workout_summary.dart';
@@ -44,35 +43,23 @@ class WorkoutDaySheet extends StatelessWidget {
   final String Function(int workoutId) workoutPath;
 
   @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-          child: Text(
-            fmtDay(day),
-            style: t.titleLarge,
+  Widget build(BuildContext context) => AppSheet(
+    title: fmtDay(day),
+    children: [
+      for (final w in workouts)
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: Space.lg,
+            vertical: Space.sm,
           ),
+          title: WorkoutSummary(workout: w, showTime: true),
+          trailing: const RowChevron(),
+          onTap: () {
+            final router = GoRouter.of(context);
+            Navigator.pop(context);
+            router.go(workoutPath(w.id));
+          },
         ),
-        for (final w in workouts)
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: Space.lg,
-              vertical: Space.sm,
-            ),
-            title: WorkoutSummary(workout: w, showTime: true),
-            trailing: const AppIcon(AppIcons.chevronRight),
-            onTap: () {
-              final router = GoRouter.of(context);
-              Navigator.pop(context);
-              router.go(workoutPath(w.id));
-            },
-          ),
-        const SizedBox(height: Space.sm),
-      ],
-    );
-  }
+    ],
+  );
 }

@@ -51,9 +51,7 @@ class _StatGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget cell((String, String)? s) => Expanded(
-      child: s == null
-          ? const SizedBox.shrink()
-          : StatText(s.$1, label: s.$2),
+      child: s == null ? const SizedBox.shrink() : StatText(s.$1, label: s.$2),
     );
     return Column(
       spacing: Space.md,
@@ -61,6 +59,7 @@ class _StatGrid extends StatelessWidget {
         for (var i = 0; i < stats.length; i += 2)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.md,
             children: [
               cell(stats[i]),
               cell(i + 1 < stats.length ? stats[i + 1] : null),
@@ -89,34 +88,30 @@ class _YearSheetState extends ConsumerState<_YearSheet> {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final records = ref.watch(prHistoryProvider).value;
     final stats = periodStats(widget.history, year: year);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Year in review', style: Theme.of(context).textTheme.titleLarge),
-          if (years.length > 1) ...[
-            const SizedBox(height: Space.md),
-            ChipChoice(
-              values: years,
-              selected: year,
-              label: (y) => '$y',
-              onSelected: (y) => setState(() => _year = y),
-            ),
-          ],
-          const SizedBox(height: Space.lg),
-          _StatGrid([
-            ..._periodRows(stats, unit),
-            ('${stats.days}', 'Training days'),
-            (
-              records == null
-                  ? '–'
-                  : '${records.where((r) => r.date.year == year).length}',
-              'Records',
-            ),
-          ]),
-        ],
-      ),
+    return AppSheet(
+      title: 'Year in review',
+      message: years.length > 1 ? null : '$year',
+      inset: true,
+      children: [
+        if (years.length > 1)
+          ChipChoice(
+            values: years,
+            selected: year,
+            label: (y) => '$y',
+            onSelected: (y) => setState(() => _year = y),
+          ),
+        const SizedBox(height: Space.sm),
+        _StatGrid([
+          ..._periodRows(stats, unit),
+          ('${stats.days}', 'Training days'),
+          (
+            records == null
+                ? '–'
+                : '${records.where((r) => r.date.year == year).length}',
+            'Records',
+          ),
+        ]),
+      ],
     );
   }
 }

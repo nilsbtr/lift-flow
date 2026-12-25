@@ -43,22 +43,22 @@ class RepMaxCard extends StatelessWidget {
       TextStyle? value,
       TextStyle? caption,
     }) => ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: kCompactTap),
-          child: Row(
-            children: [
-              Expanded(flex: 2, child: Text(reps, style: item ?? text.label)),
-              Expanded(flex: 3, child: Text(best, style: value ?? text.label)),
-              Expanded(
-                flex: 3,
-                child: Text(
-                  when,
-                  style: caption ?? text.label,
-                  textAlign: TextAlign.end,
-                ),
-              ),
-            ],
+      constraints: const BoxConstraints(minHeight: kCompactTap),
+      child: Row(
+        children: [
+          Expanded(flex: 2, child: Text(reps, style: item ?? text.label)),
+          Expanded(flex: 3, child: Text(best, style: value ?? text.label)),
+          Expanded(
+            flex: 3,
+            child: Text(
+              when,
+              style: caption ?? text.label,
+              textAlign: TextAlign.end,
+            ),
           ),
-        );
+        ],
+      ),
+    );
 
     return ChartCard(
       title: 'Rep maxes',
@@ -70,7 +70,7 @@ class RepMaxCard extends StatelessWidget {
             row(
               '${r.reps}',
               load(r.loadKg),
-              fmtDate(r.date),
+              fmtDate(r.date).replaceAll(' ', '\u00A0'),
               item: text.item,
               value: text.value,
               caption: text.caption,

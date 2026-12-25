@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/records.dart';
+import '../domain/supersets.dart';
 import '../domain/units.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 
-/// Small flat badge, e.g. for PRs.
+/// Small flat badge.
 class Tag extends StatelessWidget {
   const Tag(this.label, {super.key, required this.color, this.icon});
   final String label;
@@ -41,6 +43,19 @@ class Tag extends StatelessWidget {
   }
 }
 
+/// A record that was set, e.g. "Heaviest".
+class RecordTag extends StatelessWidget {
+  const RecordTag(this.kind, {super.key});
+  final PrKind kind;
+
+  @override
+  Widget build(BuildContext context) => Tag(
+    kind.label,
+    color: LiftColors.of(context).record,
+    icon: AppIcons.trophySolid,
+  );
+}
+
 /// Trophy badge with the number of records a workout set.
 class RecordsTag extends StatelessWidget {
   const RecordsTag(this.count, {super.key});
@@ -55,5 +70,17 @@ class RecordsTag extends StatelessWidget {
       color: LiftColors.of(context).record,
       icon: AppIcons.trophySolid,
     ),
+  );
+}
+
+/// The place of an exercise in its superset, e.g. "Superset · 1 of 2".
+class SupersetTag extends StatelessWidget {
+  const SupersetTag(this.span, {super.key});
+  final ({int index, int count}) span;
+
+  @override
+  Widget build(BuildContext context) => Tag(
+    '${supersetLabel(span.count)} · ${span.index + 1} of ${span.count}',
+    color: Theme.of(context).colorScheme.primary,
   );
 }

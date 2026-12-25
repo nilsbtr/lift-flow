@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
@@ -19,7 +20,7 @@ class ChartStyle {
     required this.tooltip,
     required this.tooltipColor,
     required this.ramp,
-    required this.categories,
+    required this.shares,
   });
 
   factory ChartStyle.of(BuildContext context) {
@@ -49,13 +50,12 @@ class ChartStyle {
       ),
       tooltipColor: scheme.inverseSurface,
       ramp: [lift.raised, tone(0.3), tone(0.5), tone(0.75), scheme.primary],
-      categories: [
+      shares: [
         scheme.primary,
-        lift.done,
-        lift.rest,
-        lift.record,
-        tone(0.45),
-        lift.muted,
+        tone(0.72),
+        tone(0.5),
+        tone(0.34),
+        lift.muted.withValues(alpha: 0.4),
       ],
     );
   }
@@ -81,10 +81,9 @@ class ChartStyle {
   /// Tonal steps from empty (0) to full (4).
   final List<Color> ramp;
 
-  /// Distinct colors for categories such as muscle groups.
-  final List<Color> categories;
-
-  Color category(int i) => categories[i % categories.length];
+  /// The parts of a whole, largest first; the last stands for all the rest.
+  /// Status colors stay out of it, as no share is better than another.
+  final List<Color> shares;
 
   @override
   bool operator ==(Object other) =>
@@ -101,15 +100,29 @@ class ChartStyle {
 
 /// One semantics node that describes the whole chart in words.
 class ChartSemantics extends StatelessWidget {
-  const ChartSemantics({super.key, required this.label, required this.child});
+  const ChartSemantics({
+    super.key,
+    required this.label,
+    this.actions = const {},
+    required this.child,
+  });
 
   final String label;
+
+  /// What a tap on parts of the chart does, by name.
+  final Map<String, VoidCallback> actions;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
     label: label,
+    customSemanticsActions: actions.isEmpty
+        ? null
+        : {
+            for (final MapEntry(:key, :value) in actions.entries)
+              CustomSemanticsAction(label: key): value,
+          },
     child: ExcludeSemantics(child: RepaintBoundary(child: child)),
   );
 }

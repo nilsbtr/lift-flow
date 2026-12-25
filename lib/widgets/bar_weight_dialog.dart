@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +6,8 @@ import '../data/database.dart';
 import '../domain/equipment.dart';
 import '../domain/units.dart';
 import '../providers.dart';
+import 'dialogs.dart';
+import 'fields.dart';
 
 /// Asks for the weight of the barbell or SZ bar and stores it.
 Future<void> editBarWeight(
@@ -18,12 +18,14 @@ Future<void> editBarWeight(
   final s = ref.read(settingsProvider);
   final settings = ref.read(settingsProvider.notifier);
   final sz = equipment == Equipment.szBar;
-  final result = await _askBar(
-    context,
-    title: sz ? 'SZ bar weight' : 'Bar weight',
-    unit: s.weightUnit,
-    barKg: settingsBarKg(equipment, s)!,
-    custom: (sz ? s.szBarWeightKg : s.barWeightKg) != null,
+  final result = await showDialog<({double? kg})>(
+    context: context,
+    builder: (_) => _BarWeightDialog(
+      title: sz ? 'SZ bar weight' : 'Bar weight',
+      unit: s.weightUnit,
+      barKg: settingsBarKg(equipment, s)!,
+      custom: (sz ? s.szBarWeightKg : s.barWeightKg) != null,
+    ),
   );
   if (result == null) return;
   await settings.update(
@@ -33,61 +35,66 @@ Future<void> editBarWeight(
   );
 }
 
-/// Asks for the bar weight. Returns null on cancel and a null `kg` to go back
-/// to the default.
-Future<({double? kg})?> _askBar(
-  BuildContext context, {
-  required String title,
-  required WeightUnit unit,
-  required double barKg,
-  required bool custom,
-}) {
-  final ctrl = TextEditingController(text: fmtWeight(barKg, unit));
-  return showDialog<({double? kg})>(
-    context: context,
-    builder: (ctx) {
-      String? error;
-      return StatefulBuilder(
-        builder: (ctx, setLocal) {
-          void submit() {
-            final v = parseNumber(ctrl.text);
-            final kg = v == null ? null : unitToKg(v, unit);
-            if (kg == null || kg < 0 || kg > 100) {
-              setLocal(() => error = 'Enter a bar weight');
-              return;
-            }
-            Navigator.pop(ctx, (kg: kg));
-          }
+/// Returns null on cancel and a null `kg` to go back to the default.
+class _BarWeightDialog extends StatefulWidget {
+  const _BarWeightDialog({
+    required this.title,
+    required this.unit,
+    required this.barKg,
+    required this.custom,
+  });
+  final String title;
+  final WeightUnit unit;
+  final double barKg;
 
-          return AlertDialog(
-            title: Text(title),
-            content: TextField(
-              controller: ctrl,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                suffixText: unit.label,
-                errorText: error,
-              ),
-              onSubmitted: (_) => submit(),
-            ),
-            actions: [
-              if (custom)
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, (kg: null)),
-                  child: const Text('Use default'),
-                ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel'),
-              ),
-              TextButton(onPressed: submit, child: const Text('Save')),
-            ],
-          );
-        },
-      );
-    },
+  /// Whether the weight differs from the default.
+  final bool custom;
+
+  @override
+  State<_BarWeightDialog> createState() => _BarWeightDialogState();
+}
+
+class _BarWeightDialogState extends State<_BarWeightDialog> {
+  late final _ctrl = TextEditingController(
+    text: fmtWeight(widget.barKg, widget.unit),
+  );
+  String? _error;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final v = parseNumber(_ctrl.text);
+    final kg = v == null ? null : unitToKg(v, widget.unit);
+    if (kg == null || kg < 0 || kg > 100) {
+      setState(() => _error = 'Enter a bar weight');
+      return;
+    }
+    Navigator.pop(context, (kg: kg));
+  }
+
+  @override
+  Widget build(BuildContext context) => InputDialog(
+    title: widget.title,
+    onSubmit: _submit,
+    reset: widget.custom
+        ? DialogAction(
+            'Use default',
+            onPressed: () => Navigator.pop(context, (kg: null)),
+          )
+        : null,
+    children: [
+      NumberField(
+        controller: _ctrl,
+        unit: widget.unit.label,
+        error: _error,
+        autofocus: true,
+        onChanged: (_) => setState(() => _error = null),
+        onSubmitted: _submit,
+      ),
+    ],
   );
 }

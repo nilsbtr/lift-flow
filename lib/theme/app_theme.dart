@@ -57,11 +57,8 @@ abstract final class AppTheme {
     final raised = black
         ? tint(d.surfaceContainerHigh, 0.6)
         : d.surfaceContainerHigh;
-    Color semantic(Color palette) => ensureContrast(
-      palette.harmonizeWith(d.primary),
-      [surface, raised],
-      min: 3,
-    );
+    Color semantic(Color palette) =>
+        ensureContrast(palette.harmonizeWith(d.primary), [surface, raised]);
     return _build(
       brightness: d.brightness,
       background: background,
@@ -74,7 +71,7 @@ abstract final class AppTheme {
       green: semantic(dark ? Palette.darkGreen : Palette.lightGreen),
       yellow: semantic(dark ? Palette.darkYellow : Palette.lightYellow),
       violet: semantic(dark ? Palette.darkViolet : Palette.lightViolet),
-      red: ensureContrast(d.error, [surface, raised], min: 3),
+      red: ensureContrast(d.error, [surface, raised]),
       onAccent: d.onPrimary,
     );
   }
@@ -228,7 +225,10 @@ abstract final class AppTheme {
         CardText.from(textTheme, muted: muted),
       ],
       appBarTheme: AppBarTheme(
-        backgroundColor: background,
+        // Takes the ground of the bottom bar once content scrolls below it.
+        backgroundColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.scrolledUnder) ? surface : background,
+        ),
         foregroundColor: text,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -244,8 +244,7 @@ abstract final class AppTheme {
         height: 64,
         indicatorColor: scheme.primaryContainer,
         indicatorShape: const StadiumBorder(),
-        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-        labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith(
           (s) => IconThemeData(
             size: IconSizes.md,
@@ -257,6 +256,18 @@ abstract final class AppTheme {
             color: s.contains(WidgetState.selected) ? blue : muted,
           ),
         ),
+      ),
+      // The bottom bar on its side.
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: surface,
+        elevation: 0,
+        labelType: NavigationRailLabelType.all,
+        indicatorColor: scheme.primaryContainer,
+        indicatorShape: const StadiumBorder(),
+        selectedIconTheme: IconThemeData(size: IconSizes.md, color: blue),
+        unselectedIconTheme: IconThemeData(size: IconSizes.md, color: muted),
+        selectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: blue),
+        unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: muted),
       ),
       cardTheme: CardThemeData(
         color: surface,
@@ -421,7 +432,25 @@ abstract final class AppTheme {
         shape: shapeMd,
       ),
       switchTheme: SwitchThemeData(
-        trackOutlineColor: WidgetStatePropertyAll(outline),
+        thumbColor: WidgetStateProperty.resolveWith((s) {
+          final on = s.contains(WidgetState.selected);
+          if (s.contains(WidgetState.disabled)) return on ? surface : outline;
+          return on ? onAccent : muted;
+        }),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) => !s.contains(WidgetState.selected)
+              ? raised
+              : s.contains(WidgetState.disabled)
+              ? outline
+              : blue,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? Colors.transparent
+              : s.contains(WidgetState.disabled)
+              ? outline
+              : muted,
+        ),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: raised,

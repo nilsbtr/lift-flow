@@ -96,47 +96,30 @@ class AppShell extends StatelessWidget {
   }
 }
 
-/// The bottom bar's destinations as a rail, styled to match it. Scrolls when
-/// a landscape phone is too short for all five.
+/// The bottom bar's destinations as a rail. Scrolls when a landscape phone is
+/// too short for all five.
 class _Rail extends StatelessWidget {
   const _Rail({required this.index, required this.onSelect});
   final int index;
   final ValueChanged<int> onSelect;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final muted = LiftColors.of(context).muted;
-    final label = theme.textTheme.labelMedium;
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.15,
-      child: NavigationRail(
-        selectedIndex: index,
-        onDestinationSelected: onSelect,
-        labelType: NavigationRailLabelType.all,
-        scrollable: true,
-        backgroundColor: scheme.surface,
-        indicatorColor: scheme.primaryContainer,
-        indicatorShape: const StadiumBorder(),
-        selectedIconTheme: IconThemeData(
-          size: IconSizes.md,
-          color: scheme.primary,
-        ),
-        unselectedIconTheme: IconThemeData(size: IconSizes.md, color: muted),
-        selectedLabelTextStyle: label?.copyWith(color: scheme.primary),
-        unselectedLabelTextStyle: label?.copyWith(color: muted),
-        destinations: [
-          for (final (icon, selected, label) in _tabs)
-            NavigationRailDestination(
-              icon: AppIcon(icon),
-              selectedIcon: AppIcon(selected),
-              label: Text(label),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.15,
+    child: NavigationRail(
+      selectedIndex: index,
+      onDestinationSelected: onSelect,
+      scrollable: true,
+      destinations: [
+        for (final (icon, selected, label) in _tabs)
+          NavigationRailDestination(
+            icon: AppIcon(icon),
+            selectedIcon: AppIcon(selected),
+            label: Text(label),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Compact bar above the bottom bar, or under the content beside the rail,
@@ -165,50 +148,60 @@ class _LiveBar extends ConsumerWidget {
                 child: SafeArea(
                   top: false,
                   bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: Space.lg,
-                      vertical: Space.md,
-                    ),
-                    child: DefaultTextStyle.merge(
-                      style: t.titleSmall?.copyWith(color: onLive),
-                      child: IconTheme.merge(
-                        data: IconThemeData(color: onLive, size: IconSizes.sm),
-                        child: Row(
-                          children: [
-                            const AppIcon(AppIcons.playSolid),
-                            const SizedBox(width: Space.sm),
-                            Expanded(
-                              child: Text(
-                                live.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (rest != null)
-                              PeriodicBuilder(
-                                period: const Duration(seconds: 1),
-                                anchor: rest.endsAt,
-                                builder: (_) => Text(
-                                  'Rest ${fmtClock(rest.remainingSeconds())}',
-                                  style: const TextStyle(
-                                    fontFeatures: Fonts.tabular,
-                                  ),
-                                ),
-                              )
-                            else
-                              PeriodicBuilder(
-                                period: const Duration(minutes: 1),
-                                anchor: live.startedAt,
-                                builder: (_) => Text(
-                                  fmtDuration(
-                                    DateTime.now().difference(live.startedAt),
-                                  ),
+                  child: Center(
+                    heightFactor: 1,
+                    child: Container(
+                      // As wide as the content above it.
+                      constraints: const BoxConstraints(
+                        maxWidth: kMaxContentWidth,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: Space.lg,
+                        vertical: Space.md,
+                      ),
+                      child: DefaultTextStyle.merge(
+                        style: t.titleSmall?.copyWith(color: onLive),
+                        child: IconTheme.merge(
+                          data: IconThemeData(
+                            color: onLive,
+                            size: IconSizes.sm,
+                          ),
+                          child: Row(
+                            children: [
+                              const AppIcon(AppIcons.playSolid),
+                              const SizedBox(width: Space.sm),
+                              Expanded(
+                                child: Text(
+                                  live.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                            const SizedBox(width: Space.xs),
-                            const AppIcon(AppIcons.chevronRight),
-                          ],
+                              if (rest != null)
+                                PeriodicBuilder(
+                                  period: const Duration(seconds: 1),
+                                  anchor: rest.endsAt,
+                                  builder: (_) => Text(
+                                    'Rest ${fmtClock(rest.remainingSeconds())}',
+                                    style: const TextStyle(
+                                      fontFeatures: Fonts.tabular,
+                                    ),
+                                  ),
+                                )
+                              else
+                                PeriodicBuilder(
+                                  period: const Duration(minutes: 1),
+                                  anchor: live.startedAt,
+                                  builder: (_) => Text(
+                                    fmtDuration(
+                                      DateTime.now().difference(live.startedAt),
+                                    ),
+                                  ),
+                                ),
+                              const SizedBox(width: Space.xs),
+                              const AppIcon(AppIcons.chevronRight),
+                            ],
+                          ),
                         ),
                       ),
                     ),

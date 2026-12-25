@@ -9,17 +9,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/bar_weight_dialog.dart';
-
-/// Chips already pad themselves to the minimum tap height, so the runs need no
-/// gap of their own.
-class FormChips extends StatelessWidget {
-  const FormChips(this.children, {super.key});
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) =>
-      Wrap(spacing: Space.sm, children: children);
-}
+import '../../widgets/common.dart';
 
 /// Opens a picker and shows what was picked.
 class FormPickerTile extends StatelessWidget {
@@ -48,15 +38,22 @@ class FormPickerTile extends StatelessWidget {
     return ListTile(
       title: Text(title),
       subtitle: Text(value ?? placeholder, style: TextStyle(color: color)),
-      trailing: const AppIcon(AppIcons.chevronRight),
+      trailing: const RowChevron(),
       onTap: onTap,
     );
   }
 }
 
+/// A quiet button below the field it belongs to.
 class FormLinkButton extends StatelessWidget {
-  const FormLinkButton({super.key, required this.label, required this.onPressed});
+  const FormLinkButton({
+    super.key,
+    required this.label,
+    this.icon = AppIcons.edit,
+    required this.onPressed,
+  });
   final String label;
+  final AppIconData icon;
   final VoidCallback onPressed;
 
   @override
@@ -64,7 +61,7 @@ class FormLinkButton extends StatelessWidget {
     alignment: Alignment.centerLeft,
     child: TextButton.icon(
       onPressed: onPressed,
-      icon: const AppIcon(AppIcons.edit, size: IconSizes.sm),
+      icon: AppIcon(icon, size: IconSizes.sm),
       label: Text(label),
     ),
   );
@@ -87,6 +84,7 @@ class BarWeightButton extends ConsumerWidget {
   }
 }
 
+/// One of several choices that need explaining.
 class FormOption<T extends Object> extends StatelessWidget {
   const FormOption({
     super.key,
@@ -107,17 +105,26 @@ class FormOption<T extends Object> extends StatelessWidget {
   );
 }
 
-class FormLabel extends StatelessWidget {
-  const FormLabel(this.text, {super.key});
-  final String text;
+/// A switch of a form, in line with its fields.
+class FormSwitch extends StatelessWidget {
+  const FormSwitch({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: Space.sm),
-    child: Text(
-      text.toUpperCase(),
-      style: Theme.of(context).textTheme.labelMedium
-          ?.copyWith(color: LiftColors.of(context).muted, letterSpacing: 0.8),
-    ),
+  Widget build(BuildContext context) => SwitchListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(title),
+    subtitle: Text(subtitle),
+    value: value,
+    onChanged: onChanged,
   );
 }

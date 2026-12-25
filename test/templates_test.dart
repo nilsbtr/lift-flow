@@ -13,12 +13,12 @@ import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/supersets.dart';
+import 'package:lift_flow/domain/template_sections.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/features/gym/gym_screen.dart';
 import 'package:lift_flow/features/gym/template_card.dart';
 import 'package:lift_flow/features/gym/template_editor_screen.dart';
 import 'package:lift_flow/features/gym/template_folders.dart';
-import 'package:lift_flow/features/gym/template_sections.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_icons.dart';
 import 'package:lift_flow/theme/app_theme.dart';
@@ -190,9 +190,9 @@ void main() {
     test('read like the set they ask for', () {
       String fmt(SetPlan p, Exercise e) => fmtPlan(p, e, WeightUnit.kg);
       const range = SetPlan(loadKg: 80, repsMin: 8, repsMax: 12);
-      expect(fmt(range, weights), '80 kg $kTimes 8-12');
+      expect(fmt(range, weights), '80 kg $kTimes 8–12');
       expect(fmt(const SetPlan(loadKg: 80), weights), '80 kg');
-      expect(fmt(const SetPlan(repsMin: 8, repsMax: 12), weights), '8-12 reps');
+      expect(fmt(const SetPlan(repsMin: 8, repsMax: 12), weights), '8–12 reps');
       expect(fmt(const SetPlan(repsMin: 1), weights), '1 rep');
       expect(
         fmt(const SetPlan(type: SetType.amrap, repsMin: 5), weights),
@@ -886,8 +886,8 @@ void main() {
         await tester.ensureVisible(find.byTooltip('Hide sets'));
         await tester.tap(find.byTooltip('Hide sets'));
         await tester.pumpAndSettle();
-        expect(find.text('90 kg $kTimes 6-10'), findsOneWidget);
-        expect(find.text('70 kg $kTimes 6-10'), findsOneWidget);
+        expect(find.text('90 kg $kTimes 6–10'), findsOneWidget);
+        expect(find.text('70 kg $kTimes 6–10'), findsOneWidget);
         expect(find.text('70 kg $kTimes 6+'), findsOneWidget);
         expect(tester.takeException(), isNull);
 

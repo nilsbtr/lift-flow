@@ -1,0 +1,92 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/app_theme.dart';
+import '../theme/tokens.dart';
+
+/// A row with a [control] at its end, such as segments or a stepper. The
+/// control drops below the title when both don't fit on one line.
+class ControlTile extends StatelessWidget {
+  const ControlTile({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.control,
+    this.inset = true,
+  });
+  final String title;
+  final String? subtitle;
+  final Widget control;
+
+  /// Brings its own side padding, like a [ListTile].
+  final bool inset;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: inset ? Space.lg : 0,
+          vertical: Space.xs,
+        ),
+        child: SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.md,
+            runSpacing: Space.xs,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: t.titleMedium),
+                  if (subtitle case final s?)
+                    Text(
+                      s,
+                      style: t.bodyMedium?.copyWith(
+                        color: LiftColors.of(context).muted,
+                      ),
+                    ),
+                ],
+              ),
+              control,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A [ControlTile] with segments: one tap picks one of a few short [values].
+class SegmentTile<T> extends StatelessWidget {
+  const SegmentTile({
+    super.key,
+    required this.title,
+    required this.values,
+    required this.selected,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final String title;
+  final List<T> values;
+  final T selected;
+  final String Function(T) label;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ControlTile(
+    title: title,
+    control: SegmentedButton<T>(
+      showSelectedIcon: false,
+      segments: [
+        for (final v in values) ButtonSegment(value: v, label: Text(label(v))),
+      ],
+      selected: {selected},
+      onSelectionChanged: (s) => onChanged(s.first),
+    ),
+  );
+}

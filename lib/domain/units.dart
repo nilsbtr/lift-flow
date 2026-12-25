@@ -288,10 +288,11 @@ double speedIn(double metresPerSecond, DistanceUnit unit) =>
   return (min: a, max: b);
 }
 
+/// "8–12", or one number where both are the same.
 String fmtRepsRange(int? min, int? max) {
   if (min == null) return '';
   if (max == null || max == min) return '$min';
-  return '$min-$max';
+  return '$min–$max';
 }
 
 /// "set" for one, "sets" for any other number.

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/database.dart';
 import '../../domain/dates.dart';
 import '../../domain/stats.dart';
 import '../../domain/supersets.dart';
@@ -10,14 +11,22 @@ import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../../widgets/exercise_entry_card.dart';
 import '../workout/workout_actions.dart';
 import 'session_card.dart';
 
 class WorkoutDetailScreen extends ConsumerWidget {
-  const WorkoutDetailScreen({super.key, required this.workoutId});
+  const WorkoutDetailScreen({
+    super.key,
+    required this.workoutId,
+    this.besideList = false,
+  });
   final int workoutId;
+
+  /// Whether the list it was opened from is beside it on a wide window.
+  final bool besideList;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -26,16 +35,15 @@ class WorkoutDetailScreen extends ConsumerWidget {
     final insights = ref.watch(workoutInsightsProvider(workoutId)).value;
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final effort = ref.watch(settingsProvider.select((s) => s.effortMode));
-    final t = Theme.of(context).textTheme;
-    final lift = LiftColors.of(context);
+    final back = !(besideList && WindowSize.of(context).twoPane);
     // Shown under History and Progress; links stay in whichever tab it's in.
     final here = GoRouterState.of(context).matchedLocation;
 
     if (loaded == null) {
       return Scaffold(
-        appBar: AppBar(),
+        appBar: AppBar(automaticallyImplyLeading: back),
         body: async.isLoading
-            ? const SizedBox.shrink()
+            ? const LoadingView()
             : const EmptyState(
                 icon: AppIcons.history,
                 title: 'Workout not found',
@@ -52,67 +60,47 @@ class WorkoutDetailScreen extends ConsumerWidget {
       return span != null && span.index < span.count - 1;
     }
 
-    SessionTrend? trend(int exerciseId) => switch (insights?.lifts[exerciseId]) {
-      final l? => (metric: l.metric, value: l.value, delta: l.delta),
-      null => null,
-    };
+    SessionTrend? trend(int exerciseId) =>
+        switch (insights?.lifts[exerciseId]) {
+          final l? => (metric: l.metric, value: l.value, delta: l.delta),
+          null => null,
+        };
 
+    final text = CardText.of(context);
     final end = w.endedAt ?? w.startedAt;
     final records = insights?.prs.values.fold(0, (n, k) => n + k.length) ?? 0;
-    final stats = [
-      (fmtDuration(end.difference(w.startedAt)), 'Duration'),
-      ('${w.totalSets}', plural(w.totalSets, 'Set')),
-      if (w.totalVolumeKg > 0) (fmtVolume(w.totalVolumeKg, unit), 'Volume'),
-    ];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(w.name),
+        automaticallyImplyLeading: back,
+        title: PageTitle(w.name),
         actions: [
           IconButton(
-            tooltip: 'Edit',
+            tooltip: 'Edit workout',
             onPressed: () async {
               final deleted = await context.push<bool>('$here/edit');
               if ((deleted ?? false) && context.mounted) Navigator.pop(context);
             },
             icon: const AppIcon(AppIcons.edit),
           ),
-          PopupMenuButton<String>(
-            icon: const AppIcon(AppIcons.more),
-            onSelected: (v) async {
-              if (v == 'again') {
-                await startWorkout(context, ref, repeat: w);
-              } else if (v == 'template') {
+          OverflowMenu(
+            tooltip: 'Workout options',
+            actions: [
+              MenuAction(
+                'Do again',
+                () => startWorkout(context, ref, repeat: w),
+              ),
+              MenuAction('Save as template', () async {
                 final items = await ref
                     .read(templateRepoProvider)
                     .itemsFromWorkout(workoutId);
                 if (!context.mounted) return;
                 await context.push('/gym/template/new', extra: items);
-              } else if (v == 'delete') {
-                final ok = await confirm(
-                  context,
-                  title: 'Delete workout?',
-                  message: 'This can’t be undone.',
-                  action: 'Delete',
-                  destructive: true,
-                );
-                if (!ok) return;
-                await ref.read(workoutRepoProvider).deleteWorkout(workoutId);
-                if (context.mounted) Navigator.pop(context);
-              }
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: 'again', child: Text('Do again')),
-              const PopupMenuItem(
-                value: 'template',
-                child: Text('Save as template'),
-              ),
-              PopupMenuItem(
-                value: 'delete',
-                child: Text(
-                  'Delete',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+              }),
+              MenuAction(
+                'Delete workout',
+                () => _delete(context, ref, w),
+                danger: true,
               ),
             ],
           ),
@@ -127,13 +115,15 @@ class WorkoutDetailScreen extends ConsumerWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
+                // A line that breaks ends in the dot instead of starting
+                // with it.
                 [
                   fmtDay(w.startedAt),
                   '${fmtTime(context, w.startedAt)}–${fmtTime(context, end)}',
                   if (w.bodyweightKg case final kg?)
                     'BW ${fmtWeight(kg, unit)} ${unit.label}',
-                ].join(' · '),
-                style: t.bodyMedium?.copyWith(color: lift.muted),
+                ].join('\u00A0· '),
+                style: text.support,
               ),
               if (records > 0) RecordsTag(records),
             ],
@@ -141,18 +131,15 @@ class WorkoutDetailScreen extends ConsumerWidget {
           if (w.note case final note?)
             Padding(
               padding: const EdgeInsets.only(top: Space.sm),
-              child: Text(note, style: t.bodyMedium),
+              child: Text(note, style: text.body),
             ),
           const SizedBox(height: Space.lg),
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.sm,
-            children: [
-              for (final (value, label) in stats)
-                // Narrow enough for three in a row on most phones.
-                StatTile(value, label: label, minWidth: 72),
-            ],
-          ),
+          StatTiles([
+            (fmtDuration(end.difference(w.startedAt)), 'Duration'),
+            ('${w.totalSets}', plural(w.totalSets, 'Set')),
+            if (w.totalVolumeKg > 0)
+              (fmtVolume(w.totalVolumeKg, unit), 'Volume'),
+          ]),
           const SizedBox(height: Space.lg),
           SessionCard(workout: loaded),
           const SizedBox(height: Space.sm),
@@ -169,11 +156,7 @@ class WorkoutDetailScreen extends ConsumerWidget {
                 trend: trend(ex.exercise.id),
                 records: insights?.records ?? const {},
                 tag: switch (spans[i]) {
-                  final span? => Tag(
-                    '${supersetLabel(span.count)} · '
-                    '${span.index + 1} of ${span.count}',
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
+                  final span? => SupersetTag(span),
                   null => null,
                 },
                 note: ex.row.note,
@@ -186,4 +169,17 @@ class WorkoutDetailScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+Future<void> _delete(BuildContext context, WidgetRef ref, Workout w) async {
+  final ok = await confirm(
+    context,
+    title: 'Delete workout?',
+    message: 'This can’t be undone.',
+    action: 'Delete',
+    destructive: true,
+  );
+  if (!ok) return;
+  await ref.read(workoutRepoProvider).deleteWorkout(w.id);
+  if (context.mounted) Navigator.pop(context);
 }

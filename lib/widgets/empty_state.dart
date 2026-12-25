@@ -38,7 +38,7 @@ class EmptyState extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: AppIcon(icon, size: 40, color: scheme.primary),
+              child: AppIcon(icon, size: IconSizes.lg, color: scheme.primary),
             ),
             const SizedBox(height: Space.lg),
             Text(title, style: t.titleLarge, textAlign: TextAlign.center),

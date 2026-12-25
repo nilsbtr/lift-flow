@@ -12,8 +12,6 @@ import '../../widgets/set_actions.dart';
 import '../../widgets/set_type.dart';
 import 'plan_row.dart';
 
-
-
 /// Edits the planned sets of one exercise of a template. A value that is typed
 /// carries down to the sets below that had the same, see [linkedBelow].
 class PlanTable extends StatefulWidget {
@@ -140,7 +138,6 @@ class _PlanTableState extends State<PlanTable> {
   @override
   Widget build(BuildContext context) {
     final e = widget.exercise;
-    final scheme = Theme.of(context).colorScheme;
     final labels = setLabels(widget.sets.map((s) => s.type));
     final full = widget.sets.length >= kMaxPlannedSets;
     return Column(
@@ -149,18 +146,10 @@ class _PlanTableState extends State<PlanTable> {
         PlanHeader(exercise: e, unit: widget.unit),
         const SizedBox(height: Space.xs),
         for (final (i, plan) in widget.sets.indexed)
-          Dismissible(
+          SwipeToDelete(
             key: ValueKey(_keys[i]),
-            direction: widget.sets.length > 1
-                ? DismissDirection.endToStart
-                : DismissDirection.none,
-            background: Container(
-              color: scheme.error.withValues(alpha: 0.9),
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.only(right: Space.xl),
-              child: AppIcon(AppIcons.trash, color: scheme.onError),
-            ),
-            onDismissed: (_) => _remove(i),
+            enabled: widget.sets.length > 1,
+            onDelete: () => _remove(i),
             child: PlanRow(
               exercise: e,
               plan: plan,

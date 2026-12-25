@@ -1,4 +1,3 @@
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,13 +7,11 @@ import '../../domain/loading.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../widgets/bar_weight_dialog.dart';
-import '../../widgets/common.dart';
 import 'plates_sheet.dart';
 import 'setting_tile.dart';
+import 'settings_section.dart';
 
-
-
-/// Settings rows for the bar weights and the plates of the plate calculator.
+/// The bar weights and the plates of the plate calculator.
 class BarbellSettings extends ConsumerWidget {
   const BarbellSettings({super.key});
 
@@ -23,7 +20,8 @@ class BarbellSettings extends ConsumerWidget {
     final s = ref.watch(settingsProvider);
     final unit = s.weightUnit;
     final plates = parsePlates(s.plates, unit);
-    return Column(
+    return SettingsSection(
+      'Barbell',
       children: [
         for (final (q, title, stored) in [
           (Equipment.barbell, 'Bar weight', s.barWeightKg),
@@ -41,7 +39,7 @@ class BarbellSettings extends ConsumerWidget {
               ? 'None'
               : '${plates.map((p) => fmtWeight(p, unit)).join(', ')} '
                     '${unit.label}',
-          onTap: () => showAppSheet<void>(context, (_) => const PlatesSheet()),
+          onTap: () => editPlates(context, ref),
         ),
       ],
     );

@@ -13,8 +13,6 @@ import 'exercise_editor_sheet.dart';
 import 'exercise_list.dart';
 import 'template_list.dart';
 
-
-
 enum GymTab { exercises, templates }
 
 /// Search state of the exercise list. It outlives the screen, which is rebuilt

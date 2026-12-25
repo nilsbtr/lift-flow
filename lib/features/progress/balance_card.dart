@@ -43,20 +43,29 @@ class BalanceCard extends ConsumerWidget {
   }
 }
 
-/// An info icon that explains itself in a tooltip on tap.
-class _InfoTip extends StatelessWidget {
+/// An info button that explains the card in a tooltip.
+class _InfoTip extends StatefulWidget {
   const _InfoTip(this.message);
   final String message;
 
   @override
+  State<_InfoTip> createState() => _InfoTipState();
+}
+
+class _InfoTipState extends State<_InfoTip> {
+  final _tip = GlobalKey<TooltipState>();
+
+  @override
   Widget build(BuildContext context) => Tooltip(
-    message: message,
-    triggerMode: TooltipTriggerMode.tap,
+    key: _tip,
+    message: widget.message,
+    triggerMode: TooltipTriggerMode.manual,
     showDuration: const Duration(seconds: 6),
-    child: SizedBox.square(
-      dimension: kCompactTap,
-      child: Center(
-        child: AppIcon(
+    child: Semantics(
+      label: 'About this chart',
+      child: IconButton(
+        onPressed: () => _tip.currentState?.ensureTooltipVisible(),
+        icon: AppIcon(
           AppIcons.info,
           size: IconSizes.sm,
           color: LiftColors.of(context).muted,

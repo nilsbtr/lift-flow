@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
@@ -57,8 +60,7 @@ class StatText extends StatelessWidget {
           : CrossAxisAlignment.start,
       children: [
         Text(value, style: text.stat, textAlign: align),
-        if (label case final l?)
-          Text(l, style: text.caption, textAlign: align),
+        if (label case final l?) Text(l, style: text.caption, textAlign: align),
       ],
     );
   }
@@ -86,6 +88,141 @@ class StatTile extends StatelessWidget {
     ),
     child: StatText(value, label: label),
   );
+}
+
+/// [StatTile]s in rows of equal width that fill the page. As many share a row
+/// as fit without breaking a number.
+class StatTiles extends StatelessWidget {
+  const StatTiles(this.stats, {super.key});
+
+  /// Value and label of each tile.
+  final List<(String, String)> stats;
+
+  /// The width [stats] need to keep their value and label on one line.
+  static double _tileWidth(BuildContext context, List<(String, String)> stats) {
+    final text = CardText.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    var widest = 0.0;
+    for (final (value, label) in stats) {
+      for (final (s, style) in [(value, text.stat), (label, text.caption)]) {
+        final painter = TextPainter(
+          text: TextSpan(text: s, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        widest = math.max(widest, painter.width);
+        painter.dispose();
+      }
+    }
+    return widest.ceilToDouble() + 2 * Space.md;
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final tile = _tileWidth(context, stats);
+      var rows = 1;
+      int perRow() => (stats.length / rows).ceil();
+      while (perRow() > 1 &&
+          perRow() * tile + (perRow() - 1) * Space.sm > box.maxWidth) {
+        rows++;
+      }
+      return Column(
+        spacing: Space.sm,
+        children: [
+          for (final row in stats.slices(perRow()))
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.sm,
+                children: [
+                  for (final (value, label) in row)
+                    Expanded(child: StatTile(value, label: label, minWidth: 0)),
+                ],
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// A row of a card that opens something. Its ink reaches the edges of the
+/// card, so the card must not pad it.
+class CardRow extends StatelessWidget {
+  const CardRow({super.key, required this.onTap, required this.child});
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: kMinTap),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.lg,
+          vertical: Space.sm,
+        ),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// An exercise with one number: its name with a [caption] below, a [chart] if
+/// there is room for one, and the [value] with its own caption at the end.
+class MetricRow extends StatelessWidget {
+  const MetricRow({
+    super.key,
+    this.leading,
+    required this.title,
+    required this.caption,
+    this.chart,
+    this.value,
+    this.valueCaption,
+    required this.onTap,
+  });
+  final Widget? leading;
+  final String title;
+  final String caption;
+  final Widget? chart;
+  final String? value;
+  final String? valueCaption;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = CardText.of(context);
+    return CardRow(
+      onTap: onTap,
+      child: Row(
+        spacing: Space.md,
+        children: [
+          ?leading,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: text.item),
+                Text(caption, style: text.caption),
+              ],
+            ),
+          ),
+          ?chart,
+          if (value != null || valueCaption != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (value case final v?) Text(v, style: text.value),
+                if (valueCaption case final c?) Text(c, style: text.caption),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Joins two exercise cards of a superset. Goes between them, without a gap.

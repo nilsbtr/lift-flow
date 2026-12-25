@@ -4,8 +4,6 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../common.dart';
 
-
-
 /// Card with a title row for a chart or summary.
 class ChartCard extends StatelessWidget {
   const ChartCard({
@@ -15,21 +13,28 @@ class ChartCard extends StatelessWidget {
     this.trailing,
     this.action,
     this.caption,
+    this.flush = false,
     this.onTap,
   });
 
   final String title;
   final Widget child;
+
+  /// Badge beside the title, or below it where the title needs the room.
   final Widget? trailing;
 
   /// Button at the end of the title row. Its own padding counts as the card's.
   final Widget? action;
   final String? caption;
+
+  /// For a [child] of [CardRow]s, which bring their own side padding.
+  final bool flush;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final text = CardText.of(context);
+    const side = EdgeInsets.symmetric(horizontal: Space.lg);
     return FlatCard(
       onTap: onTap,
       padding: EdgeInsets.zero,
@@ -49,31 +54,33 @@ class ChartCard extends StatelessWidget {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: Space.md),
-                      child: Semantics(
-                        header: true,
-                        child: Text(title, style: text.title),
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: Space.sm,
+                        runSpacing: Space.xs,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(title, style: text.title),
+                          ),
+                          ?trailing,
+                        ],
                       ),
                     ),
                   ),
-                  ?trailing,
                   ?action,
                 ],
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                child,
-                if (caption case final c?) ...[
-                  const SizedBox(height: Space.sm),
-                  Text(c, style: text.caption),
-                ],
-              ],
+          Padding(padding: flush ? EdgeInsets.zero : side, child: child),
+          if (caption case final c?)
+            Padding(
+              padding: side.copyWith(top: Space.sm),
+              child: Text(c, style: text.caption),
             ),
-          ),
+          SizedBox(height: flush && caption == null ? Space.xs : Space.md),
         ],
       ),
     );

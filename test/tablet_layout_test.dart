@@ -358,23 +358,14 @@ void main() {
     await tap(tester, tab('History'));
     expect(tester.getSize(find.byType(HistoryScreen)).width, phone.width);
     expect(find.byType(DetailPlaceholder), findsNothing);
-    // Only the selected tab shows its label; the others are faded out.
-    double opacity(String text) => tester
-        .widget<FadeTransition>(
-          find
-              .ancestor(
-                of: find.descendant(
-                  of: find.byType(NavigationBar),
-                  matching: find.text(text),
-                ),
-                matching: find.byType(FadeTransition),
-              )
-              .first,
-        )
-        .opacity
-        .value;
-    expect(opacity('History'), 1);
-    expect(opacity('Home'), 0);
+    // Every tab says what it is, not only the selected one.
+    for (final tab in ['Home', 'History', 'Progress', 'Gym', 'Settings']) {
+      final label = find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text(tab),
+      );
+      expect(label.hitTestable(), findsOneWidget, reason: tab);
+    }
 
     await tap(tester, find.text('Push day'));
     expect(location(), '/history/1');
@@ -557,8 +548,9 @@ void main() {
     await go(tester, '/history/1');
     expect(find.byType(WorkoutDetailScreen), findsOneWidget);
 
-    // The detail's own back button closes it too.
-    await tap(tester, find.byType(BackButton));
+    // The list is still there, so the detail has no arrow back to it.
+    expect(find.byType(BackButton), findsNothing);
+    await back(tester);
     expect(location(), '/history');
     expect(find.text('Select a workout'), findsOneWidget);
 

@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/template_repository.dart';
 import '../../domain/set_plan.dart';
 import '../../domain/supersets.dart';
+import '../../domain/template_sections.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -13,9 +16,6 @@ import 'exercise_picker_sheet.dart';
 import 'folder_dialogs.dart';
 import 'template_exercise_card.dart';
 import 'template_item_sheet.dart';
-import 'template_sections.dart';
-
-
 
 class TemplateEditorScreen extends ConsumerStatefulWidget {
   const TemplateEditorScreen({super.key, this.templateId, this.initialItems});
@@ -31,6 +31,7 @@ class TemplateEditorScreen extends ConsumerStatefulWidget {
 
 class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   final _name = TextEditingController();
+  final _nameFocus = FocusNode();
   List<TemplateItem> _items = [];
   final List<int> _keys = [];
   int _nextKey = 0;
@@ -81,6 +82,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -104,7 +106,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _nameError = 'Give your template a name');
-      return;
+      return _nameFocus.requestFocus();
     }
     final repo = ref.read(templateRepoProvider);
     final id = await repo.save(
@@ -135,16 +137,6 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     if (mounted) Navigator.pop(context);
   }
 
-  Future<bool> _confirmDiscard() async {
-    if (!_dirty) return true;
-    return confirm(
-      context,
-      title: 'Discard changes?',
-      action: 'Discard',
-      destructive: true,
-    );
-  }
-
   Future<void> _pickFolder() async {
     final pick = await pickFolder(context, ref, current: _folderId);
     if (pick == null || pick.id == _folderId) return;
@@ -154,33 +146,53 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     });
   }
 
-  void _removeAt(int i) => setState(() {
-    _dirty = true;
-    _items.removeAt(i);
-    _open.remove(_keys.removeAt(i));
-    _items = normalizedSupersets(_items);
-  });
-
-  void _undoDelete(int key, int index, SetPlan plan) {
-    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text('Set deleted'),
-        duration: const Duration(seconds: 4),
-        persist: false,
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            final i = _keys.indexOf(key);
-            if (!mounted || i < 0) return;
-            final sets = [..._items[i].sets];
-            sets.insert(index.clamp(0, sets.length), plan);
-            setState(() => _items[i] = _items[i].copyWith(sets: sets));
-          },
-        ),
-      ),
+  void _removeAt(int i) {
+    final item = _items[i];
+    final key = _keys[i];
+    // Removing it may have ended a superset, which undo brings back.
+    final groups = {
+      for (final (k, it) in _items.indexed) _keys[k]: it.supersetGroup,
+    };
+    setState(() {
+      _dirty = true;
+      _items.removeAt(i);
+      _keys.removeAt(i);
+      _open.remove(key);
+      _items = normalizedSupersets(_items);
+    });
+    toastUndo(
+      context,
+      '${item.exercise.name} removed',
+      onUndo: () {
+        if (!mounted) return;
+        setState(() {
+          final at = math.min(i, _items.length);
+          _items.insert(at, item);
+          _keys.insert(at, key);
+          _items = normalizedSupersets([
+            for (final (k, it) in _items.indexed)
+              it.copyWith(
+                supersetGroup: () => groups.containsKey(_keys[k])
+                    ? groups[_keys[k]]
+                    : it.supersetGroup,
+              ),
+          ]);
+        });
+      },
     );
   }
+
+  void _offerUndo(int key, int index, SetPlan plan) => toastUndo(
+    context,
+    'Set deleted',
+    onUndo: () {
+      final i = _keys.indexOf(key);
+      if (!mounted || i < 0) return;
+      final sets = [..._items[i].sets];
+      sets.insert(index.clamp(0, sets.length), plan);
+      setState(() => _items[i] = _items[i].copyWith(sets: sets));
+    },
+  );
 
   Future<void> _options(int i) async {
     final linked = isLinkedWithNext([
@@ -241,7 +253,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (await _confirmDiscard() && context.mounted) {
+        if (await confirmDiscard(context) && context.mounted) {
           setState(() => _dirty = false);
           ScaffoldMessenger.of(context).hideCurrentSnackBar();
           Navigator.pop(context);
@@ -264,25 +276,14 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
             if (widget.templateId == null)
               const SizedBox(width: Space.lg)
             else
-              PopupMenuButton<void>(
+              OverflowMenu(
                 tooltip: 'Template options',
-                icon: const AppIcon(AppIcons.more),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    onTap: _delete,
-                    child: Text(
-                      'Delete template',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                ],
+                actions: [MenuAction('Delete template', _delete, danger: true)],
               ),
           ],
         ),
         body: _loading
-            ? const SizedBox.shrink()
+            ? const LoadingView()
             : ReorderableListView.builder(
                 padding: const EdgeInsets.fromLTRB(
                   Space.lg,
@@ -291,10 +292,9 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                   Space.xxl,
                 ),
                 buildDefaultDragHandles: false,
-                // The card has its own ground. The default one would cover
-                // the edges of its neighbors.
-                proxyDecorator: (child, _, _) =>
-                    Material(type: MaterialType.transparency, child: child),
+                proxyDecorator: (child, _, animation) =>
+                    dragProxy(child, animation),
+                onReorderStart: dragStarted,
                 header: Padding(
                   padding: const EdgeInsets.only(bottom: Space.sm),
                   child: Column(
@@ -302,6 +302,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                     children: [
                       TextField(
                         controller: _name,
+                        focusNode: _nameFocus,
                         autofocus: widget.templateId == null,
                         textCapitalization: TextCapitalization.words,
                         maxLength: 60,
@@ -311,6 +312,11 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                           errorText: _nameError,
                           counterText: '',
                         ),
+                        onChanged: (_) {
+                          if (_nameError != null) {
+                            setState(() => _nameError = null);
+                          }
+                        },
                       ),
                       _Info(
                         folder: folders
@@ -356,7 +362,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                             _items[i] = _items[i].copyWith(sets: sets);
                           }),
                           onSetDeleted: (index, plan) =>
-                              _undoDelete(key, index, plan),
+                              _offerUndo(key, index, plan),
                           onOptions: () => _options(i),
                         ),
                         if (linked) const SupersetLink(),

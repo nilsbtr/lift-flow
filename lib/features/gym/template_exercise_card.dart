@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/enums.dart';
 import '../../data/template_repository.dart';
 import '../../domain/set_plan.dart';
-import '../../domain/supersets.dart';
 import '../../domain/units.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -43,8 +42,6 @@ class TemplateExerciseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = CardText.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final muted = LiftColors.of(context).muted;
     final rest = item.restSeconds;
     final header = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -57,11 +54,7 @@ class TemplateExerciseCard extends StatelessWidget {
               spacing: 2,
               children: [
                 Text(item.exercise.name, style: text.title),
-                if (superset case final s?)
-                  Tag(
-                    '${supersetLabel(s.count)} · ${s.index + 1} of ${s.count}',
-                    color: scheme.primary,
-                  ),
+                if (superset case final s?) SupersetTag(s),
                 if (rest != null)
                   Text('Rest ${fmtClock(rest)}', style: text.support),
               ],
@@ -72,28 +65,14 @@ class TemplateExerciseCard extends StatelessWidget {
           IconButton(
             tooltip: 'Exercise options',
             onPressed: onOptions,
-            icon: AppIcon(AppIcons.more, color: muted),
+            icon: AppIcon(AppIcons.more, color: LiftColors.of(context).muted),
           )
         else
-          ReorderableDragStartListener(
-            index: index,
-            child: Padding(
-              padding: const EdgeInsets.all(Space.md),
-              child: AppIcon(AppIcons.drag, color: muted),
-            ),
-          ),
+          DragHandle(index: index),
         IconButton(
           tooltip: open ? 'Hide sets' : 'Edit sets',
           onPressed: onToggle,
-          icon: AnimatedRotation(
-            turns: open ? 0.25 : 0,
-            duration: Motion.of(context, Motion.fast),
-            child: AppIcon(
-              AppIcons.chevronRight,
-              size: IconSizes.sm,
-              color: muted,
-            ),
-          ),
+          icon: ExpandChevron(open: open),
         ),
       ],
     );
@@ -112,10 +91,7 @@ class TemplateExerciseCard extends StatelessWidget {
               child: header,
             ),
           ),
-          AnimatedSize(
-            duration: Motion.of(context, Motion.medium),
-            curve: Motion.curve,
-            alignment: Alignment.topCenter,
+          Reveal(
             child: open
                 ? PlanTable(
                     exercise: item.exercise,

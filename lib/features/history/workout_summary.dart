@@ -9,8 +9,6 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 
-
-
 /// Name, totals, exercises and records of a finished workout.
 class WorkoutSummary extends ConsumerWidget {
   const WorkoutSummary({

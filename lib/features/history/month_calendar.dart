@@ -102,11 +102,12 @@ class _Month extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: Space.sm),
             child: Column(
               children: [
-                Text(fmtMonth(month), style: t.titleMedium),
+                Semantics(
+                  header: true,
+                  child: Text(fmtMonth(month), style: t.titleMedium),
+                ),
                 Text(
-                  total == 0
-                      ? 'No workouts'
-                      : fmtCount(total, 'workout'),
+                  total == 0 ? 'No workouts' : fmtCount(total, 'workout'),
                   style: t.bodySmall?.copyWith(color: lift.muted),
                 ),
               ],
@@ -169,6 +170,7 @@ class _Month extends StatelessWidget {
       excludeSemantics: true,
       label:
           '${fmtSpokenDay(day)}${trained ? ', ${fmtCount(n, 'workout')}' : ''}',
+      onTap: trained ? () => onTapDay(day) : null,
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: trained ? () => onTapDay(day) : null,
@@ -186,11 +188,16 @@ class _Month extends StatelessWidget {
                     ? Border.all(color: scheme.primary, width: 2)
                     : null,
               ),
-              child: Text(
-                '$dayNumber',
-                style: t.labelLarge?.copyWith(
-                  color: trained ? scheme.surface : scheme.onSurface,
-                  fontFeatures: Fonts.tabular,
+              child: Padding(
+                padding: const EdgeInsets.all(Space.xs),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$dayNumber',
+                    style: t.labelLarge?.copyWith(
+                      color: trained ? scheme.onSecondary : scheme.onSurface,
+                    ),
+                  ),
                 ),
               ),
             ),

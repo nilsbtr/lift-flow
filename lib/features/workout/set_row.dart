@@ -22,8 +22,6 @@ import 'set_menu_hint.dart';
 import 'set_menu_sheet.dart';
 import 'workout_controller.dart';
 
-
-
 class SetRow extends ConsumerStatefulWidget {
   const SetRow({
     super.key,

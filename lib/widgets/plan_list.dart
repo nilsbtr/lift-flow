@@ -9,8 +9,8 @@ import 'set_list.dart';
 import 'set_type.dart';
 
 /// The planned sets of one exercise, one line per run of equal sets. It reads
-/// like a [SetList]: the label of the first set, the target, and how many sets
-/// of which type at the end.
+/// like a [SetList]: the labels of the run, e.g. "1–3", the target, and how
+/// many sets of which type at the end.
 class PlanList extends StatelessWidget {
   const PlanList({
     super.key,
@@ -33,6 +33,7 @@ class PlanList extends StatelessWidget {
       final n = run.end - run.start;
       final target = fmtPlan(p, exercise, unit);
       final typed = p.type != SetType.normal;
+      final (first, last) = (labels[run.start], labels[run.end - 1]);
       final side = [
         if (typed && n > 1) '$n $kTimes ${p.type.label}',
         if (typed && n == 1) p.type.label,
@@ -47,7 +48,7 @@ class PlanList extends StatelessWidget {
         excludeSemantics: true,
         child: Row(
           children: [
-            SetPill(labels[run.start], type: p.type),
+            SetPill(first == last ? first : '$first–$last', type: p.type),
             const SizedBox(width: Space.md),
             Expanded(
               child: Wrap(

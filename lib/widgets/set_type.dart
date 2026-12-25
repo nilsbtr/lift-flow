@@ -6,14 +6,16 @@ import '../data/enums.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
+import 'sheets.dart';
 
 /// The label of a set where it is only shown, see [setLabels]. Where it can be
 /// tapped, it is a [SetTypeButton].
 class SetPill extends StatelessWidget {
   const SetPill(this.label, {super.key, required this.type});
 
-  /// Its width at the normal text size. Labels are at most two digits.
-  static const double width = 26;
+  /// Its width at the normal text size. Labels are at most two digits; a run
+  /// of sets, e.g. "10–12", shrinks to fit.
+  static const double width = 28;
 
   final String label;
   final SetType type;
@@ -24,16 +26,19 @@ class SetPill extends StatelessWidget {
     final color = setTypeColor(context, type);
     return Container(
       width: MediaQuery.textScalerOf(context).scale(width),
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.all(2),
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: color?.withValues(alpha: 0.14) ?? lift.raised,
         borderRadius: Radii.pill,
       ),
-      child: Text(
-        label,
-        textAlign: TextAlign.center,
-        maxLines: 1,
-        style: CardText.of(context).tag.copyWith(color: color ?? lift.muted),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          maxLines: 1,
+          style: CardText.of(context).tag.copyWith(color: color ?? lift.muted),
+        ),
       ),
     );
   }
@@ -140,44 +145,19 @@ class SetMenuSheet extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: ListTileTheme.merge(
-      contentPadding: const EdgeInsets.symmetric(horizontal: Space.lg),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: Space.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                0,
-                Space.lg,
-                Space.sm,
-              ),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ),
-            for (final v in choices)
-              SetTypeTile(
-                v,
-                selected: v == type,
-                planned: planned,
-                tracking: tracking,
-                onTap: () => Navigator.pop(context, v),
-              ),
-            if (actions.isNotEmpty) ...[const Divider(), ...actions],
-          ],
+  Widget build(BuildContext context) => AppSheet(
+    title: title,
+    children: [
+      for (final v in choices)
+        SetTypeTile(
+          v,
+          selected: v == type,
+          planned: planned,
+          tracking: tracking,
+          onTap: () => Navigator.pop(context, v),
         ),
-      ),
-    ),
+      if (actions.isNotEmpty) ...[const Divider(), ...actions],
+    ],
   );
 }
 

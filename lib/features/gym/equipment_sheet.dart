@@ -6,9 +6,9 @@ import '../../data/exercise_repository.dart';
 import '../../domain/loading.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
-import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+import 'exercise_form.dart';
 
 /// Adds equipment, or edits or deletes [existing]. Returns what was saved.
 Future<CustomEquipment?> showEquipmentSheet(
@@ -16,6 +16,7 @@ Future<CustomEquipment?> showEquipmentSheet(
   CustomEquipment? existing,
 }) => showAppSheet<CustomEquipment>(
   context,
+  form: true,
   (_) => _EquipmentSheet(existing: existing),
 );
 
@@ -28,25 +29,31 @@ class _EquipmentSheet extends ConsumerStatefulWidget {
 }
 
 class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
-  late final WeightUnit _unit;
-  late final TextEditingController _name;
-  late final TextEditingController _bar;
-  late final TextEditingController _step;
-  late bool _plates;
+  late final _unit = ref.read(settingsProvider).weightUnit;
+  late final _name = TextEditingController(text: widget.existing?.name);
+  late final _bar = TextEditingController(
+    text: _text(widget.existing?.barWeightKg),
+  );
+  late final _step = TextEditingController(
+    text: _text(widget.existing?.stepKg),
+  );
+  final _nameFocus = FocusNode();
+  final _weightFocus = FocusNode();
+  late bool _plates = widget.existing?.barWeightKg != null;
+  late final (String, bool, String) _initial;
   bool _saving = false;
   String? _nameError;
   String? _weightError;
 
+  String _text(double? kg) => kg == null ? '' : fmtWeight(kg, _unit);
+
+  (String, bool, String) get _entered =>
+      (_name.text, _plates, (_plates ? _bar : _step).text);
+
   @override
   void initState() {
     super.initState();
-    final e = widget.existing;
-    _unit = ref.read(settingsProvider).weightUnit;
-    String text(double? kg) => kg == null ? '' : fmtWeight(kg, _unit);
-    _name = TextEditingController(text: e?.name);
-    _bar = TextEditingController(text: text(e?.barWeightKg));
-    _step = TextEditingController(text: text(e?.stepKg));
-    _plates = e?.barWeightKg != null;
+    _initial = _entered;
   }
 
   @override
@@ -54,6 +61,8 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
     _name.dispose();
     _bar.dispose();
     _step.dispose();
+    _nameFocus.dispose();
+    _weightFocus.dispose();
     super.dispose();
   }
 
@@ -78,7 +87,8 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
       _nameError = name.isEmpty ? 'Give it a name' : null;
       _weightError = valid ? null : 'Enter a weight';
     });
-    if (name.isEmpty || !valid) return;
+    if (name.isEmpty) return _nameFocus.requestFocus();
+    if (!valid) return _weightFocus.requestFocus();
     setState(() => _saving = true);
     try {
       final saved = await ref
@@ -96,6 +106,7 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
         _saving = false;
         _nameError = 'You already have equipment with this name';
       });
+      _nameFocus.requestFocus();
     }
   }
 
@@ -119,23 +130,30 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
     final e = widget.existing;
     final usual = fmtWeight(loadStep(Equipment.other, _unit, const []), _unit);
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
+    return DiscardGuard(
+      dirty: () => _entered != _initial,
+      child: AppSheet(
+        title: e == null ? 'New equipment' : 'Edit equipment',
+        closable: true,
+        inset: true,
+        footer: SheetFooter(
+          label: e == null ? 'Add' : 'Save',
+          onPressed: _saving ? null : _save,
+          secondary: e == null
+              ? null
+              : DialogAction(
+                  'Delete equipment',
+                  onPressed: () => _delete(e),
+                  danger: true,
+                ),
+        ),
         children: [
-          Text(
-            e == null ? 'New equipment' : 'Edit equipment',
-            style: t.headlineSmall,
-          ),
-          const SizedBox(height: Space.lg),
+          const SizedBox(height: Space.sm),
           TextField(
             controller: _name,
+            focusNode: _nameFocus,
             autofocus: e == null,
             textCapitalization: TextCapitalization.sentences,
             maxLength: 40,
@@ -144,12 +162,12 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
               errorText: _nameError,
               counterText: '',
             ),
+            onChanged: (_) => setState(() => _nameError = null),
           ),
           const SizedBox(height: Space.sm),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Takes plates'),
-            subtitle: const Text('Shows which plates to load on each side.'),
+          FormSwitch(
+            title: 'Takes plates',
+            subtitle: 'Shows which plates to load on each side.',
             value: _plates,
             onChanged: (v) => setState(() {
               _plates = v;
@@ -157,43 +175,27 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
             }),
           ),
           const SizedBox(height: Space.sm),
-          Text(_plates ? 'Weight without plates' : 'Smallest weight step'),
-          const SizedBox(height: Space.sm),
-          TextField(
-            key: ValueKey(_plates),
-            controller: _plates ? _bar : _step,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              hintText: _plates ? 'E.g. 20' : usual,
-              suffixText: _unit.label,
-              errorText: _weightError,
+          LabeledField(
+            _plates ? 'Weight without plates' : 'Smallest weight step',
+            field: NumberField(
+              key: ValueKey(_plates),
+              controller: _plates ? _bar : _step,
+              focusNode: _weightFocus,
+              unit: _unit.label,
+              hint: _plates ? 'E.g. 20' : usual,
+              error: _weightError,
+              onChanged: (_) => setState(() => _weightError = null),
+              onSubmitted: _save,
             ),
-            onSubmitted: (_) => _save(),
           ),
-          const SizedBox(height: Space.xs),
-          Text(
+          HintText(
             _plates
                 ? 'Part of the weight you log. Enter 0 if you only count the '
                       'plates.'
                 : 'For suggested increases. Leave it empty for '
                       '$usual ${_unit.label}.',
-            style: t.bodySmall?.copyWith(color: LiftColors.of(context).muted),
           ),
-          const SizedBox(height: Space.lg),
-          FilledButton(
-            onPressed: _saving ? null : _save,
-            child: Text(e == null ? 'Add' : 'Save'),
-          ),
-          if (e != null) ...[
-            const SizedBox(height: Space.sm),
-            TextButton(
-              onPressed: () => _delete(e),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
-              ),
-              child: const Text('Delete'),
-            ),
-          ],
+          const SizedBox(height: Space.sm),
         ],
       ),
     );

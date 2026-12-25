@@ -164,6 +164,7 @@ class _TimeTile extends StatelessWidget {
       button: true,
       label: '$label, $value',
       excludeSemantics: true,
+      onTap: onTap,
       child: FlatCard(
         onTap: onTap,
         padding: const EdgeInsets.symmetric(

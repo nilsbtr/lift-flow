@@ -18,8 +18,6 @@ import 'providers.dart';
 import 'theme/app_icons.dart';
 import 'widgets/adaptive.dart';
 
-
-
 final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -76,7 +74,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                           ),
                         ),
                       ),
-                      _workoutRoute(':workoutId'),
+                      _workoutRoute(':workoutId', besideList: true),
                     ],
                   ),
                 ],
@@ -113,7 +111,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                       ),
                     ),
                     routes: [
-                      _exerciseRoute(),
+                      _exerciseRoute(besideList: true),
                       GoRoute(
                         path: 'template/:templateId',
                         parentNavigatorKey: rootNavigatorKey,
@@ -171,7 +169,12 @@ Widget _detail(int id, Widget Function(int id) screen) =>
     ReadableWidth(key: ValueKey(id), child: screen(id));
 
 /// Exercise detail, nested in each tab that links to it so back stays there.
-GoRoute _exerciseRoute({int level = 0, bool fullScreen = false}) => GoRoute(
+/// [besideList] is for the first page of a list tab.
+GoRoute _exerciseRoute({
+  int level = 0,
+  bool fullScreen = false,
+  bool besideList = false,
+}) => GoRoute(
   parentNavigatorKey: fullScreen ? rootNavigatorKey : null,
   path: 'exercise/:${_id('exerciseId', level)}',
   builder: (_, s) => _detail(
@@ -179,6 +182,7 @@ GoRoute _exerciseRoute({int level = 0, bool fullScreen = false}) => GoRoute(
     (id) => ExerciseDetailScreen(
       exerciseId: id,
       canOpenWorkouts: level < _maxLinkLevel,
+      besideList: besideList,
     ),
   ),
   routes: [
@@ -192,22 +196,26 @@ GoRoute _exerciseRoute({int level = 0, bool fullScreen = false}) => GoRoute(
 );
 
 /// Workout detail with its full-screen editor and exercise links.
-GoRoute _workoutRoute(String path, {int level = 0, bool fullScreen = false}) =>
+GoRoute _workoutRoute(
+  String path, {
+  int level = 0,
+  bool fullScreen = false,
+  bool besideList = false,
+}) => GoRoute(
+  parentNavigatorKey: fullScreen ? rootNavigatorKey : null,
+  path: path,
+  builder: (_, s) => _detail(
+    _param(s, _id('workoutId', level)),
+    (id) => WorkoutDetailScreen(workoutId: id, besideList: besideList),
+  ),
+  routes: [
     GoRoute(
-      parentNavigatorKey: fullScreen ? rootNavigatorKey : null,
-      path: path,
-      builder: (_, s) => _detail(
-        _param(s, _id('workoutId', level)),
-        (id) => WorkoutDetailScreen(workoutId: id),
+      path: 'edit',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (_, s) => ReadableWidth(
+        child: WorkoutScreen(workoutId: _param(s, _id('workoutId', level))),
       ),
-      routes: [
-        GoRoute(
-          path: 'edit',
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (_, s) => ReadableWidth(
-            child: WorkoutScreen(workoutId: _param(s, _id('workoutId', level))),
-          ),
-        ),
-        _exerciseRoute(level: level, fullScreen: fullScreen),
-      ],
-    );
+    ),
+    _exerciseRoute(level: level, fullScreen: fullScreen),
+  ],
+);

@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/dates.dart';
 import '../../domain/stats.dart';
+import '../../theme/tokens.dart';
 import 'chart_style.dart';
 
 /// GitHub-style grid of recent days, one column per week with [firstDay] on
@@ -33,6 +35,9 @@ class DotCalendar extends StatelessWidget {
   /// Called for training days only.
   final ValueChanged<DateTime>? onTapDay;
 
+  /// How many of the latest training days a screen reader can open.
+  static const _actions = 8;
+
   static const _gap = 3.0;
   static const _target = 16.0;
 
@@ -52,31 +57,72 @@ class DotCalendar extends StatelessWidget {
           cell: cell,
           top: labelH + _gap * 2,
         );
+        final trained = [
+          for (final d in activity.sets.keys)
+            if (!d.isBefore(layout.first)) d,
+        ]..sort((a, b) => b.compareTo(a));
         return ChartSemantics(
           label: labelBuilder?.call(weeks) ?? semanticLabel,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: onTapDay == null
-                ? null
-                : (d) {
-                    final day = layout.dayAt(d.localPosition);
-                    if (day != null && activity.level(day) > 0) onTapDay!(day);
-                  },
-            child: CustomPaint(
-              size: Size(w, layout.top + 7 * (cell + _gap) - _gap),
-              painter: _CalendarPainter(
-                layout: layout,
-                activity: activity,
-                today: dayOf(now),
-                style: style,
-                scaler: scaler,
+          actions: {
+            if (onTapDay case final open?)
+              for (final d in trained.take(_actions))
+                'Open ${fmtWeekday(d)}': () => open(d),
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: Space.sm,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: onTapDay == null
+                    ? null
+                    : (d) {
+                        final day = layout.nearest(d.localPosition, trained);
+                        if (day != null) onTapDay!(day);
+                      },
+                child: CustomPaint(
+                  size: Size(w, layout.top + 7 * (cell + _gap) - _gap),
+                  painter: _CalendarPainter(
+                    layout: layout,
+                    activity: activity,
+                    today: dayOf(now),
+                    style: style,
+                    scaler: scaler,
+                  ),
+                ),
               ),
-            ),
+              FittedBox(fit: BoxFit.scaleDown, child: _Legend(style)),
+            ],
           ),
         );
       },
     );
   }
+}
+
+/// What the colors mean.
+class _Legend extends StatelessWidget {
+  const _Legend(this.style);
+  final ChartStyle style;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: Space.xs,
+    children: [
+      Text('Fewer sets', style: style.label),
+      for (final color in style.ramp.skip(1))
+        Container(
+          width: Space.md,
+          height: Space.md,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: const BorderRadius.all(Radius.circular(3)),
+          ),
+        ),
+      Text('More', style: style.label),
+    ],
+  );
 }
 
 class _Layout {
@@ -94,18 +140,21 @@ class _Layout {
 
   double get pitch => cell + DotCalendar._gap;
 
-  Rect rect(int week, int weekday) => Rect.fromLTWH(
-    week * pitch,
-    top + weekday * pitch,
-    cell,
-    cell,
-  );
+  Rect rect(int week, int weekday) =>
+      Rect.fromLTWH(week * pitch, top + weekday * pitch, cell, cell);
 
-  DateTime? dayAt(Offset p) {
-    final col = (p.dx / pitch).floor();
-    final row = ((p.dy - top) / pitch).floor();
-    if (col < 0 || col >= weeks || row < 0 || row > 6) return null;
-    return addDays(first, col * 7 + row);
+  /// The one of [days] a tap at [p] means. The cells are smaller than a
+  /// finger, so a near miss counts.
+  DateTime? nearest(Offset p, Iterable<DateTime> days) {
+    DateTime? best;
+    var bestD = kMinTap / 2;
+    for (final day in days) {
+      // Rounded, as a day can have 23 or 25 hours.
+      final i = (day.difference(first).inHours / 24).round();
+      final d = (rect(i ~/ 7, i % 7).center - p).distance;
+      if (d < bestD) (best, bestD) = (day, d);
+    }
+    return best;
   }
 
   @override

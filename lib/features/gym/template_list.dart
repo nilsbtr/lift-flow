@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/template_repository.dart';
+import '../../domain/template_sections.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -11,7 +12,6 @@ import '../../widgets/common.dart';
 import 'template_card.dart';
 import 'template_folders.dart';
 import 'template_menus.dart';
-import 'template_sections.dart';
 
 class TemplateList extends ConsumerStatefulWidget {
   const TemplateList({super.key});
@@ -51,16 +51,12 @@ class _TemplateListState extends ConsumerState<TemplateList> {
   }) => SliverReorderableList(
     itemCount: section.length,
     onReorderItem: (from, to) => _reorder(all, section, from, to),
-    proxyDecorator: (child, _, animation) => AnimatedBuilder(
-      animation: animation,
-      builder: (context, child) => Material(
-        elevation: Curves.easeInOut.transform(animation.value) * 6,
-        // A row has no ground of its own once it leaves its folder.
-        color: inFolder ? LiftColors.of(context).raised : Colors.transparent,
-        borderRadius: inFolder ? Radii.smAll : null,
-        child: child,
-      ),
-      child: child,
+    onReorderStart: dragStarted,
+    proxyDecorator: (child, _, animation) => dragProxy(
+      child,
+      animation,
+      // A row has no ground of its own once it leaves its folder.
+      ground: inFolder ? LiftColors.of(context).raised : null,
     ),
     itemBuilder: (context, i) {
       final d = section[i];
@@ -75,16 +71,7 @@ class _TemplateListState extends ConsumerState<TemplateList> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TemplateMenu(template: d.template),
-              ReorderableDragStartListener(
-                index: i,
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.md),
-                  child: AppIcon(
-                    AppIcons.drag,
-                    color: LiftColors.of(context).muted,
-                  ),
-                ),
-              ),
+              DragHandle(index: i),
             ],
           ),
         ),
@@ -95,7 +82,7 @@ class _TemplateListState extends ConsumerState<TemplateList> {
   @override
   Widget build(BuildContext context) {
     final stream = ref.watch(templatesProvider).value;
-    if (stream == null) return const SizedBox.shrink();
+    if (stream == null) return const LoadingView();
     final templates = _optimistic ?? stream;
     if (templates.isEmpty) {
       return EmptyState(
@@ -134,31 +121,33 @@ class _TemplateListState extends ConsumerState<TemplateList> {
                       trailing: FolderMenu(folder: s.folder, folders: folders),
                     ),
                   ),
-                  if (!s.folder.isCollapsed) ...[
-                    if (s.templates.isEmpty)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            FolderHeader.textInset,
-                            0,
-                            Space.lg,
-                            Space.md,
-                          ),
-                          child: Text(
-                            'Move templates here from their menu.',
-                            style: text.support,
-                          ),
-                        ),
-                      )
-                    else
-                      _section(templates, s.templates, inFolder: true),
-                    const SliverToBoxAdapter(child: SizedBox(height: Space.xs)),
-                  ],
+                  SliverReveal(
+                    open: !s.folder.isCollapsed,
+                    sliver: SliverPadding(
+                      padding: const EdgeInsets.only(bottom: Space.xs),
+                      sliver: s.templates.isEmpty
+                          ? SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  FolderHeader.textInset,
+                                  0,
+                                  Space.lg,
+                                  Space.md,
+                                ),
+                                child: Text(
+                                  'Move templates here from their menu.',
+                                  style: text.support,
+                                ),
+                              ),
+                            )
+                          : _section(templates, s.templates, inFolder: true),
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
-        const SliverToBoxAdapter(child: SizedBox(height: 96)),
+        const SliverToBoxAdapter(child: SizedBox(height: Space.fab)),
       ],
     );
   }

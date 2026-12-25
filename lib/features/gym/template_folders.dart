@@ -4,14 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/template_sections.dart';
+import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
-import 'template_sections.dart';
-
-
 
 /// The ground a folder and its templates share.
 BoxDecoration folderDecoration(BuildContext context) {
@@ -43,12 +42,9 @@ class FolderCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FolderHeader(section: section, onToggle: onToggle),
-        AnimatedSize(
-          duration: Motion.of(context, Motion.medium),
-          curve: Motion.curve,
-          alignment: Alignment.topCenter,
+        Reveal(
           child: section.folder.isCollapsed
-              ? const SizedBox(width: double.infinity)
+              ? null
               : Padding(
                   padding: const EdgeInsets.only(bottom: Space.xs),
                   child: Column(
@@ -62,8 +58,8 @@ class FolderCard extends StatelessWidget {
   );
 }
 
-/// Collapsible head of a folder’s card. The collapsed state is stored, so Home and Gym
-/// agree.
+/// Collapsible head of a folder’s card. The collapsed state is stored, so Home
+/// and Gym agree. Its chevron lines up with the last button of the rows.
 class FolderHeader extends StatelessWidget {
   const FolderHeader({
     super.key,
@@ -89,37 +85,33 @@ class FolderHeader extends StatelessWidget {
     final folder = section.folder;
     final open = !folder.isCollapsed;
     final count = section.templates.length;
-    final counted = switch (count) {
-      0 => 'Empty',
-      1 => '1 template',
-      _ => '$count templates',
-    };
-    final fast = Motion.of(context, Motion.fast);
+    final counted = count == 0 ? 'Empty' : fmtCount(count, 'template');
     return Material(
       type: MaterialType.transparency,
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              button: true,
-              expanded: open,
-              label: '${folder.name}, $counted',
-              excludeSemantics: true,
-              onTap: onToggle,
-              child: InkWell(
-                onTap: onToggle,
-                borderRadius: Radii.mdAll,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    Space.lg,
-                    Space.md,
-                    Space.md,
-                    Space.md,
-                  ),
+      child: InkWell(
+        onTap: onToggle,
+        excludeFromSemantics: true,
+        borderRadius: Radii.mdAll,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.lg,
+            Space.md,
+            Space.sm,
+            Space.md,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  expanded: open,
+                  label: '${folder.name}, $counted',
+                  excludeSemantics: true,
+                  onTap: onToggle,
                   child: Row(
                     children: [
                       AnimatedContainer(
-                        duration: fast,
+                        duration: Motion.of(context, Motion.fast),
                         width: _iconSize,
                         height: _iconSize,
                         alignment: Alignment.center,
@@ -162,28 +154,19 @@ class FolderHeader extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(width: Space.sm),
-                      AnimatedRotation(
-                        turns: open ? 0.25 : 0,
-                        duration: fast,
-                        child: AppIcon(
-                          AppIcons.chevronRight,
-                          size: IconSizes.sm,
-                          color: muted,
-                        ),
-                      ),
                     ],
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: Space.sm),
+              ?trailing,
+              SizedBox(
+                width: kMinTap,
+                child: Center(child: ExpandChevron(open: open)),
+              ),
+            ],
           ),
-          if (trailing case final t?)
-            Padding(
-              padding: const EdgeInsets.only(right: Space.sm),
-              child: t,
-            ),
-        ],
+        ),
       ),
     );
   }

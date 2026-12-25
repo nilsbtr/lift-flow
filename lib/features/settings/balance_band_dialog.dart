@@ -2,8 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/stats.dart';
-import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/common.dart';
 
 /// Asks for the weekly sets band of the muscle balance chart. Returns
 /// (min, max), or null when cancelled.
@@ -11,86 +11,84 @@ Future<(int, int)?> askBalanceBand(
   BuildContext context, {
   required int min,
   required int max,
-}) {
-  final minCtrl = TextEditingController(text: '$min');
-  final maxCtrl = TextEditingController(text: '$max');
-  return showDialog<(int, int)>(
-    context: context,
-    builder: (ctx) {
-      String? error;
-      return StatefulBuilder(
-        builder: (ctx, setLocal) {
-          void submit() {
-            final lo = int.tryParse(minCtrl.text.trim());
-            final hi = int.tryParse(maxCtrl.text.trim());
-            final e = balanceBandError(lo, hi);
-            if (e != null) {
-              setLocal(() => error = e);
-              return;
-            }
-            Navigator.pop(ctx, (lo!, hi!));
-          }
+}) => showDialog<(int, int)>(
+  context: context,
+  builder: (_) => _BalanceBandDialog((min, max)),
+);
 
-          Widget field(String label, TextEditingController c, bool last) =>
-              Expanded(
-                child: TextField(
-                  controller: c,
-                  keyboardType: TextInputType.number,
-                  textInputAction: last
-                      ? TextInputAction.done
-                      : TextInputAction.next,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: InputDecoration(labelText: label),
-                  onSubmitted: last ? (_) => submit() : null,
-                ),
-              );
+class _BalanceBandDialog extends StatefulWidget {
+  const _BalanceBandDialog(this.initial);
+  final (int, int) initial;
 
-          final t = Theme.of(ctx).textTheme;
-          return AlertDialog(
-            title: const Text('Muscle balance band'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Weekly sets per muscle that count as on target.',
-                  style: t.bodyMedium?.copyWith(
-                    color: LiftColors.of(ctx).muted,
-                  ),
-                ),
-                const SizedBox(height: Space.lg),
-                Row(
-                  spacing: Space.md,
-                  children: [
-                    field('Min', minCtrl, false),
-                    field('Max', maxCtrl, true),
-                  ],
-                ),
-                if (error case final e?) ...[
-                  const SizedBox(height: Space.sm),
-                  Text(
-                    e,
-                    style: t.bodySmall?.copyWith(
-                      color: Theme.of(ctx).colorScheme.error,
-                    ),
-                  ),
-                ],
-              ],
+  @override
+  State<_BalanceBandDialog> createState() => _BalanceBandDialogState();
+}
+
+class _BalanceBandDialogState extends State<_BalanceBandDialog> {
+  late final _min = TextEditingController(text: '${widget.initial.$1}');
+  late final _max = TextEditingController(text: '${widget.initial.$2}');
+  String? _error;
+
+  @override
+  void dispose() {
+    _min.dispose();
+    _max.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final lo = int.tryParse(_min.text.trim());
+    final hi = int.tryParse(_max.text.trim());
+    final error = balanceBandError(lo, hi);
+    if (error == null) return Navigator.pop(context, (lo!, hi!));
+    setState(() => _error = error);
+  }
+
+  Widget _field(String label, TextEditingController ctrl) {
+    final last = ctrl == _max;
+    return Expanded(
+      child: LabeledField(
+        label,
+        field: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          textInputAction: last ? TextInputAction.done : TextInputAction.next,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (_) => setState(() => _error = null),
+          onSubmitted: last ? (_) => _submit() : null,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => InputDialog(
+    title: 'Muscle balance band',
+    message: 'Weekly sets per muscle that count as on target.',
+    onSubmit: _submit,
+    reset: widget.initial == kBalanceDefault
+        ? null
+        : DialogAction(
+            'Use default',
+            onPressed: () => Navigator.pop(context, kBalanceDefault),
+          ),
+    children: [
+      Row(
+        spacing: Space.md,
+        children: [_field('Min', _min), _field('Max', _max)],
+      ),
+      if (_error case final e?)
+        Padding(
+          padding: const EdgeInsets.only(top: Space.sm),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              e,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.error),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, kBalanceDefault),
-                child: const Text('Reset'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel'),
-              ),
-              TextButton(onPressed: submit, child: const Text('Save')),
-            ],
-          );
-        },
-      );
-    },
+          ),
+        ),
+    ],
   );
 }

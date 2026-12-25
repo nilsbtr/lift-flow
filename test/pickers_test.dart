@@ -9,6 +9,7 @@ import 'package:lift_flow/features/gym/muscle_picker_sheet.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
 import 'package:lift_flow/widgets/picker.dart';
+import 'package:lift_flow/widgets/sheets.dart';
 import 'package:material_ui/material_ui.dart';
 
 Exercise ex(int id, String name, [MuscleGroup group = MuscleGroup.chest]) =>
@@ -173,7 +174,7 @@ void main() {
     expect(find.text('RECENT'), findsOneWidget);
     expect(tester.testTextInput.isVisible, isFalse);
     // A single choice has no boxes and no footer.
-    expect(find.byType(PickerFooter), findsNothing);
+    expect(find.byType(SheetFooter), findsNothing);
     expect(tester.widget<ListTile>(tile('Barbell row')).trailing, isNull);
   });
 
@@ -205,8 +206,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.widgetWithText(TextField, 'zzz'), findsOneWidget);
-    expect(find.byType(PickerHeader), findsNothing);
-    expect(find.byType(PickerFooter), findsNothing);
+    expect(find.byType(SheetHeader), findsNothing);
+    expect(find.byType(SheetFooter), findsNothing);
     expect(tester.testTextInput.isVisible, isTrue, reason: 'still focused');
   });
 
@@ -257,7 +258,7 @@ void main() {
     expect(find.text('Main muscle'), findsOneWidget);
     expect(tester.widget<ListTile>(tile('Chest')).selected, isTrue);
     expect(tester.widget<ListTile>(tile('Back')).selected, isFalse);
-    expect(find.byType(PickerFooter), findsNothing);
+    expect(find.byType(SheetFooter), findsNothing);
     await tester.tap(tile('Back'));
     await tester.pumpAndSettle();
     expect(picked, MuscleGroup.back);

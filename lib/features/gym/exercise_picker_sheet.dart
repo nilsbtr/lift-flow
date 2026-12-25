@@ -155,6 +155,7 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       title: widget.title,
       controller: _scroll,
       search: SearchField(
+        clearable: true,
         controller: _query,
         focusNode: _focus,
         autofocus: false,
@@ -254,7 +255,7 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       ],
       footer: widget.single
           ? null
-          : PickerFooter(
+          : SheetFooter(
               label: _selected.isEmpty
                   ? 'Select exercises'
                   : 'Add ${_selected.length}',
@@ -280,39 +281,3 @@ class _Unavailable extends StatelessWidget {
     subtitle: Text(detail),
   );
 }
-
-/// The rows of a ranked list: its exercises, with a heading above the recent
-/// ones and above the rest when there are both.
-List<Object> rankedRows(RankedExercises ranked) => [
-  for (final (i, e) in ranked.exercises.indexed) ...[
-    if (ranked.recent > 0 && i == 0) 'Recent',
-    if (ranked.recent > 0 && i == ranked.recent) 'All exercises',
-    e,
-  ],
-];
-
-/// Muscle, equipment and type of an exercise in a picker, e.g.
-/// "Chest · Barbell".
-String exerciseDetail(Exercise e, [CustomEquipmentById custom = const {}]) =>
-    '${e.muscleGroup.label} · ${exerciseSubtitle(e, custom)}';
-
-/// Equipment and type for a list subtitle, e.g. "Barbell", "Bodyweight" or
-/// "Kettlebell · Distance + weight".
-String exerciseSubtitle(Exercise e, [CustomEquipmentById custom = const {}]) =>
-    [
-      if (e.equipment != Equipment.none) equipmentLabel(e, custom),
-      if (e.equipment == Equipment.none ||
-          e.trackingType != TrackingType.weights)
-        exerciseTypeLabel(e),
-    ].join(' · ');
-
-String exerciseTypeLabel(Exercise e) => switch ((e.trackingType, e.loadMode)) {
-  (TrackingType.weights, _) => 'Weights',
-  (TrackingType.duration, LoadMode.none) => 'Time',
-  (TrackingType.duration, _) => 'Time + weight',
-  (TrackingType.distance, LoadMode.none) => 'Distance',
-  (TrackingType.distance, _) => 'Distance + weight',
-  (_, LoadMode.none) => 'Bodyweight',
-  (_, LoadMode.added) => 'Bodyweight + weight',
-  (_, LoadMode.assisted) => 'Assisted bodyweight',
-};

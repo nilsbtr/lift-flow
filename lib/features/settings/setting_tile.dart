@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/common.dart';
 
 /// A setting that opens a dialog, sheet or page: its current [value], if any,
 /// and a chevron on the right. Switches, segments, steppers and direct actions
@@ -35,19 +35,20 @@ class SettingTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final muted = valueMuted || !enabled;
-    return ListTile(
-      title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle!),
-      enabled: enabled,
-      onTap: onTap,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (value case final v?) ...[
-            Flexible(
-              child: ConstrainedBox(
+    return LayoutBuilder(
+      builder: (context, box) => ListTile(
+        title: Text(title),
+        subtitle: subtitle == null ? null : Text(subtitle!),
+        enabled: enabled,
+        onTap: onTap,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: Space.xs,
+          children: [
+            if (value case final v?)
+              ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width * maxValueShare,
+                  maxWidth: box.maxWidth * maxValueShare,
                 ),
                 child: Text(
                   v,
@@ -60,11 +61,9 @@ class SettingTile extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: Space.xs),
+            const RowChevron(),
           ],
-          const AppIcon(AppIcons.chevronRight, size: IconSizes.sm),
-        ],
+        ),
       ),
     );
   }

@@ -1,0 +1,116 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../domain/units.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
+
+/// A value between a minus and a plus button. A null callback is the end of
+/// the range.
+class ValueStepper extends StatelessWidget {
+  const ValueStepper({
+    super.key,
+    required this.value,
+    required this.onLess,
+    required this.onMore,
+    required this.lessTooltip,
+    required this.moreTooltip,
+    this.muted = false,
+    this.large = false,
+  });
+
+  final String value;
+  final VoidCallback? onLess;
+  final VoidCallback? onMore;
+  final String lessTooltip;
+  final String moreTooltip;
+
+  /// Shows [value] as a default or as switched off.
+  final bool muted;
+
+  /// Where the stepper is all there is, as in a dialog.
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final style = large ? t.headlineSmall : t.titleMedium;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        IconButton(
+          tooltip: lessTooltip,
+          onPressed: onLess,
+          icon: const AppIcon(AppIcons.minus),
+        ),
+        // Grows with the text, so the buttons stay put while stepping, but
+        // never pushes them out.
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: MediaQuery.textScalerOf(context)
+                    .scale(large ? 80 : 52),
+              ),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  value,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: style?.copyWith(
+                    color: muted ? LiftColors.of(context).muted : null,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: moreTooltip,
+          onPressed: onMore,
+          icon: const AppIcon(AppIcons.plus),
+        ),
+      ],
+    );
+  }
+}
+
+/// Steps a rest time in 15 seconds, from 15 seconds to 10 minutes.
+class RestStepper extends StatelessWidget {
+  const RestStepper({
+    super.key,
+    required this.seconds,
+    required this.onChanged,
+    this.muted = false,
+    this.large = false,
+  });
+
+  static const _step = 15;
+  static const _min = 15;
+  static const _max = 600;
+
+  final int seconds;
+  final ValueChanged<int> onChanged;
+
+  /// See [ValueStepper.muted] and [ValueStepper.large].
+  final bool muted;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    VoidCallback step(int by) =>
+        () => onChanged((seconds + by).clamp(_min, _max));
+    return ValueStepper(
+      value: fmtClock(seconds),
+      lessTooltip: 'Less rest',
+      moreTooltip: 'More rest',
+      onLess: seconds > _min ? step(-_step) : null,
+      onMore: seconds < _max ? step(_step) : null,
+      muted: muted,
+      large: large,
+    );
+  }
+}

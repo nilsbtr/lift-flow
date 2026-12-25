@@ -13,7 +13,6 @@ import '../../widgets/charts/scatter_chart.dart';
 import '../../widgets/charts/trend_chart.dart';
 import '../../widgets/common.dart';
 
-
 /// Trend and all-sets charts for one exercise, sharing a time range.
 class ExerciseCharts extends StatefulWidget {
   const ExerciseCharts({
@@ -53,8 +52,7 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
 
     final metric = all.containsKey(_metric) ? _metric! : all.keys.first;
     final series = all[metric]!;
-    final range =
-        _range ?? defaultRange(series.map((p) => p.date), now);
+    final range = _range ?? defaultRange(series.map((p) => p.date), now);
     final since = range.since(now);
     final shown = [
       for (final p in series)
@@ -88,7 +86,10 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
               if ((f.reps ?? 0) > 0 &&
                   f.loadKg != null &&
                   (since == null || !f.startedAt.isBefore(since)))
-                (f, ScatterPoint(f.startedAt, kgToUnit(f.loadKg!, unit), f.reps!)),
+                (
+                  f,
+                  ScatterPoint(f.startedAt, kgToUnit(f.loadKg!, unit), f.reps!),
+                ),
           ]
         : null;
 
@@ -140,6 +141,11 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
                       'Latest ${fmt(latest.value)}, best ${fmt(best)}.',
                   onSelect: (i) => setState(() => _selected = i),
                   animateKey: (metric, range),
+                ),
+                const SizedBox(height: Space.sm),
+                Text(
+                  'The stepped line is your best so far.',
+                  style: CardText.of(context).caption,
                 ),
                 const SizedBox(height: Space.md),
                 ChipChoice(

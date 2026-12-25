@@ -225,3 +225,13 @@ RankedExercises rankExercises(
   ]..sort(_byName);
   return (exercises: [...lead, ...rest], recent: lead.length);
 }
+
+/// The rows of a ranked list: its exercises, with a heading above the recent
+/// ones and above the rest when there are both.
+List<Object> rankedRows(RankedExercises ranked) => [
+  for (final (i, e) in ranked.exercises.indexed) ...[
+    if (ranked.recent > 0 && i == 0) 'Recent',
+    if (ranked.recent > 0 && i == ranked.recent) 'All exercises',
+    e,
+  ],
+];

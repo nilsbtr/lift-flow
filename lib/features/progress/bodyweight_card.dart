@@ -21,21 +21,6 @@ class BodyweightCard extends ConsumerWidget {
   /// Oldest first.
   final List<BodyweightEntry> entries;
 
-  Future<void> _log(BuildContext context, WidgetRef ref) async {
-    final settings = ref.read(settingsProvider);
-    final w = await askBodyweight(
-      context,
-      unit: settings.weightUnit,
-      initialKg: settings.bodyweightKg,
-      taken: {for (final e in entries) e.date},
-    );
-    if (w != null) {
-      await ref
-          .read(settingsProvider.notifier)
-          .logBodyweight(w.kg, date: w.date);
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
@@ -47,17 +32,14 @@ class BodyweightCard extends ConsumerWidget {
     return ChartCard(
       title: 'Body weight',
       action: TextButton(
-        onPressed: () => _log(context, ref),
+        onPressed: () => logBodyweight(context, ref),
         child: const Text('Log'),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (last == null)
-            Text(
-              'Log your weight to see how it changes.',
-              style: text.support,
-            )
+            Text('Log your weight to see how it changes.', style: text.support)
           else
             StatText(
               kg(last.kg),

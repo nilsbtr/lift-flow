@@ -7,6 +7,7 @@ import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
+import 'package:lift_flow/features/progress/bodyweight_entries_sheet.dart';
 import 'package:lift_flow/features/progress/progress_screen.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
@@ -116,7 +117,14 @@ void main() {
       // Entries: edit, delete, undo.
       await tester.tap(find.text('All entries (3)'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Edit').first);
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(BodyweightEntriesSheet),
+              matching: find.byType(ListTile),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Edit weigh-in'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '79.5');

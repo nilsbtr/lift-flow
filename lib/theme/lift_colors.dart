@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-
 /// App-specific semantic colors not covered by [ColorScheme].
 @immutable
 class LiftColors extends ThemeExtension<LiftColors> {

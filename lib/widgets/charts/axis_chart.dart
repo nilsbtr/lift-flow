@@ -115,7 +115,8 @@ class AxisChart extends StatefulWidget {
   /// Changing it replays the draw-in.
   final Object? animateKey;
 
-  bool get interactive => xs.isNotEmpty && (tooltip != null || onSelect != null);
+  bool get interactive =>
+      xs.isNotEmpty && (tooltip != null || onSelect != null);
 
   @override
   State<AxisChart> createState() => _AxisChartState();
@@ -141,9 +142,14 @@ class _AxisChartState extends State<AxisChart>
   @override
   void didUpdateWidget(AxisChart old) {
     super.didUpdateWidget(old);
-    if (old.animateKey != widget.animateKey) _play();
-    final i = _selected.value;
-    if (i != null && i >= widget.xs.length) _select(null);
+    final replaced = old.animateKey != widget.animateKey;
+    if (replaced) _play();
+    // The point behind the selection is gone. The owner knows, as it changed
+    // the data.
+    if (replaced || (_selected.value ?? 0) >= widget.xs.length) {
+      _pinned = false;
+      _selected.value = null;
+    }
   }
 
   @override
@@ -201,8 +207,7 @@ class _AxisChartState extends State<AxisChart>
         labelW + Space.sm,
         labelH / 2 + Space.xs,
         size.width - Space.sm,
-        size.height -
-            (widget.xLabels.isEmpty ? labelH / 2 : labelH + Space.xs),
+        size.height - (widget.xLabels.isEmpty ? labelH / 2 : labelH + Space.xs),
       ),
       y: widget.y,
       xMin: widget.xMin ?? (xs.isEmpty ? 0 : xs.reduce(math.min)),

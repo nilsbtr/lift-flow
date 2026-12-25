@@ -9,15 +9,19 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/bodyweight_dialog.dart';
+import '../../widgets/common.dart';
+import '../../widgets/picker.dart';
 
 class BodyweightEntriesSheet extends ConsumerStatefulWidget {
   const BodyweightEntriesSheet({super.key});
 
   @override
-  ConsumerState<BodyweightEntriesSheet> createState() => _BodyweightEntriesSheetState();
+  ConsumerState<BodyweightEntriesSheet> createState() =>
+      _BodyweightEntriesSheetState();
 }
 
-class _BodyweightEntriesSheetState extends ConsumerState<BodyweightEntriesSheet> {
+class _BodyweightEntriesSheetState
+    extends ConsumerState<BodyweightEntriesSheet> {
   /// The last deleted entry, offered for undo.
   BodyweightEntry? _deleted;
 
@@ -51,56 +55,49 @@ class _BodyweightEntriesSheetState extends ConsumerState<BodyweightEntriesSheet>
   Widget build(BuildContext context) {
     final entries = ref.watch(bodyweightEntriesProvider).value ?? const [];
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
-    final t = Theme.of(context).textTheme;
     final deleted = _deleted;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-          child: Text('Body weight', style: t.titleLarge),
+        SheetHeader(
+          'Body weight',
+          message: entries.isEmpty ? null : 'Tap an entry to change it.',
         ),
         Flexible(
-          child: ListView(
+          child: ListView.builder(
             shrinkWrap: true,
-            children: [
-              for (final e in entries.reversed)
-                ListTile(
-                  title: Text(
-                    '${fmtWeight(e.kg, unit)} ${unit.label}',
-                    style: const TextStyle(fontFeatures: Fonts.tabular),
-                  ),
-                  subtitle: Text(fmtDay(e.date)),
-                  onTap: () => _edit(e, entries),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Edit',
-                        icon: const AppIcon(AppIcons.edit),
-                        onPressed: () => _edit(e, entries),
-                      ),
-                      IconButton(
-                        tooltip: 'Delete',
-                        icon: const AppIcon(AppIcons.trash),
-                        onPressed: () => _delete(e),
-                      ),
-                    ],
-                  ),
+            itemCount: entries.length,
+            itemBuilder: (context, i) {
+              final e = entries[entries.length - 1 - i];
+              return ListTile(
+                contentPadding: const EdgeInsets.only(
+                  left: Space.lg,
+                  right: Space.xs,
                 ),
-            ],
+                title: Text(
+                  '${fmtWeight(e.kg, unit)} ${unit.label}',
+                  style: const TextStyle(fontFeatures: Fonts.tabular),
+                ),
+                subtitle: Text(fmtDay(e.date)),
+                onTap: () => _edit(e, entries),
+                trailing: IconButton(
+                  tooltip: 'Delete',
+                  icon: AppIcon(
+                    AppIcons.trash,
+                    color: LiftColors.of(context).muted,
+                  ),
+                  onPressed: () => _delete(e),
+                ),
+              );
+            },
           ),
         ),
+        if (entries.isEmpty) const PickerNote('No entries yet.'),
         if (deleted != null)
-          ListTile(
-            title: Text(
-              'Deleted ${fmtShortDate(deleted.date)}',
-              style: t.bodyMedium?.copyWith(
-                color: LiftColors.of(context).muted,
-              ),
-            ),
-            trailing: TextButton(
+          PickerNote(
+            'Deleted ${fmtShortDate(deleted.date)}',
+            action: TextButton(
               onPressed: () => _undo(deleted),
               child: const Text('Undo'),
             ),

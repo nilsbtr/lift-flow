@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/template_repository.dart';
+import '../../domain/template_sections.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
-import 'template_sections.dart';
 
 class TemplateCard extends StatelessWidget {
   const TemplateCard({

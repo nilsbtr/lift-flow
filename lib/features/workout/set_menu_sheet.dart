@@ -12,8 +12,6 @@ import '../../widgets/common.dart';
 import '../../widgets/set_type.dart';
 import 'workout_controller.dart';
 
-
-
 enum _SetAction { note, delete }
 
 /// Set type, note and delete for one set of [exercise]. With a [bar], it shows
@@ -87,15 +85,7 @@ void removeSetWithUndo(
   final messenger = ScaffoldMessenger.of(context);
   final settled = editor.removeSet(exerciseId, setId);
   var open = true;
-  messenger.hideCurrentSnackBar();
-  final bar = messenger.showSnackBar(
-    SnackBar(
-      content: const Text('Set deleted'),
-      duration: const Duration(seconds: 4),
-      persist: false,
-      action: SnackBarAction(label: 'Undo', onPressed: editor.undoDelete),
-    ),
-  );
+  final bar = toastUndo(context, 'Set deleted', onUndo: editor.undoDelete);
   unawaited(
     bar.closed.then((_) {
       open = false;

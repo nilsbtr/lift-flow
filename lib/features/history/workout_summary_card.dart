@@ -2,7 +2,6 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
-import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
@@ -23,7 +22,6 @@ class WorkoutSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = CardText.of(context);
-    final muted = LiftColors.of(context).muted;
     final w = workout;
     return FlatCard(
       onTap: onTap,
@@ -48,7 +46,7 @@ class WorkoutSummaryCard extends StatelessWidget {
           ),
           const SizedBox(width: Space.md),
           Expanded(child: WorkoutSummary(workout: w)),
-          AppIcon(AppIcons.chevronRight, color: muted),
+          const RowChevron(),
         ],
       ),
     );

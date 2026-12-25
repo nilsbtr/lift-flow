@@ -2,11 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/equipment.dart';
 import '../../domain/exercise_search.dart';
 import '../../providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/picker.dart';
-import '../gym/exercise_picker_sheet.dart';
 
 /// Picks the exercise to filter by, archived ones included. A tap chooses it
 /// and closes the sheet. Ranked and searched like the exercise picker.
@@ -50,6 +50,7 @@ class _ExerciseFilterSheetState extends ConsumerState<ExerciseFilterSheet> {
       title: 'Exercise',
       controller: _scroll,
       search: SearchField(
+        clearable: true,
         controller: _query,
         // The list is right there; the keyboard would cover it.
         autofocus: false,

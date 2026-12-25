@@ -12,60 +12,14 @@ import '../../widgets/picker.dart';
 
 /// Asks for a folder name. Returns null on cancel.
 Future<String?> askFolderName(BuildContext context, {String initial = ''}) =>
-    showDialog<String>(
-      context: context,
-      builder: (_) => _FolderNameDialog(initial),
+    promptText(
+      context,
+      title: initial.isEmpty ? 'New folder' : 'Rename folder',
+      initial: initial,
+      hint: 'E.g. Upper/lower',
+      action: initial.isEmpty ? 'Create' : 'Save',
+      capitalization: TextCapitalization.sentences,
     );
-
-class _FolderNameDialog extends StatefulWidget {
-  const _FolderNameDialog(this.initial);
-  final String initial;
-
-  @override
-  State<_FolderNameDialog> createState() => _FolderNameDialogState();
-}
-
-class _FolderNameDialogState extends State<_FolderNameDialog> {
-  late final _ctrl = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final name = _ctrl.text.trim();
-    if (name.isNotEmpty) Navigator.pop(context, name);
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.initial.isEmpty ? 'New folder' : 'Rename folder'),
-    content: TextField(
-      controller: _ctrl,
-      autofocus: true,
-      maxLength: 60,
-      textCapitalization: TextCapitalization.sentences,
-      textInputAction: TextInputAction.done,
-      onSubmitted: (_) => _submit(),
-      decoration: const InputDecoration(
-        hintText: 'e.g. Upper/lower',
-        counterText: '',
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      TextButton(
-        onPressed: _submit,
-        child: Text(widget.initial.isEmpty ? 'Create' : 'Save'),
-      ),
-    ],
-  );
-}
 
 /// Lets the user pick a folder, none, or a new one. Returns null if dismissed;
 /// otherwise a record whose `id` is null for “no folder”.
@@ -104,7 +58,7 @@ class _FolderSheet extends StatelessWidget {
       selected: selected,
       onTap: () => Navigator.pop(context, value),
     );
-    return PickerSheet(
+    return AppSheet(
       title: 'Move to folder',
       children: [
         tile('No folder', _noFolder, current == null),
