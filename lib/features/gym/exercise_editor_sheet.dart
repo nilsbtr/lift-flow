@@ -9,7 +9,6 @@ import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import 'exercise_draft.dart';
 import 'exercise_fields.dart';
-import 'exercise_form.dart';
 
 /// Opens the create/edit exercise sheet. Returns the saved exercise.
 Future<Exercise?> showExerciseEditor(
@@ -212,8 +211,8 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
               ),
             )
           else
-            FormLinkButton(
-              label: 'Add note',
+            LinkButton(
+              'Add note',
               icon: AppIcons.note,
               onPressed: _addNote,
             ),

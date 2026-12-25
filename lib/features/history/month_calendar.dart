@@ -120,16 +120,7 @@ class _Month extends StatelessWidget {
                 Expanded(
                   child: Center(
                     child: Text(
-                      // By weekday, Monday first.
-                      const [
-                        'M',
-                        'T',
-                        'W',
-                        'T',
-                        'F',
-                        'S',
-                        'S',
-                      ][(firstDay - 1 + i) % 7],
+                      weekdayLetter((firstDay - 1 + i) % 7 + 1),
                       style: t.labelSmall?.copyWith(color: lift.muted),
                     ),
                   ),

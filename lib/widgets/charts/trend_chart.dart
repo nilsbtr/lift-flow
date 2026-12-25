@@ -2,9 +2,9 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/dates.dart';
 import '../../domain/units.dart';
 import 'axis_chart.dart';
 import 'chart_style.dart';
@@ -43,13 +43,13 @@ double chartDay(DateTime d) => d.millisecondsSinceEpoch / Duration.millisecondsP
 List<(double, String)> dateLabels(DateTime first, DateTime last) {
   final a = chartDay(first);
   final b = chartDay(last);
-  final fmt = b - a > 400 ? DateFormat('MMM yy') : DateFormat('d MMM');
-  if (b - a < 1) return [(a, fmt.format(first))];
+  String label(DateTime d) => fmtAxisDate(d, years: b - a > 400);
+  if (b - a < 1) return [(a, label(first))];
   return [
     for (final f in const [0.0, 0.5, 1.0])
       (
         a + (b - a) * f,
-        fmt.format(
+        label(
           DateTime.fromMillisecondsSinceEpoch(
             ((a + (b - a) * f) * Duration.millisecondsPerDay).round(),
           ),

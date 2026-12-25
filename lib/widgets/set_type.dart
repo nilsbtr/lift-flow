@@ -27,17 +27,20 @@ class SetPill extends StatelessWidget {
     return Container(
       width: MediaQuery.textScalerOf(context).scale(width),
       padding: const EdgeInsets.all(2),
-      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: color?.withValues(alpha: 0.14) ?? lift.raised,
         borderRadius: Radii.pill,
       ),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          label,
-          maxLines: 1,
-          style: CardText.of(context).tag.copyWith(color: color ?? lift.muted),
+      child: Center(
+        heightFactor: 1,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: CardText.of(context).tag
+                .copyWith(color: color ?? lift.muted),
+          ),
         ),
       ),
     );

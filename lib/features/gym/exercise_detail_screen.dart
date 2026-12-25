@@ -44,7 +44,7 @@ class ExerciseDetailScreen extends ConsumerWidget {
     final back = !(besideList && WindowSize.of(context).twoPane);
     if (exercise == null || !logged.hasValue) {
       return Scaffold(
-        appBar: AppBar(automaticallyImplyLeading: back),
+        appBar: PageBar('', back: back),
         body: async.isLoading || exercise != null
             ? const LoadingView()
             : const EmptyState(
@@ -102,9 +102,9 @@ class ExerciseDetailScreen extends ConsumerWidget {
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: back,
-        title: PageTitle(exercise.name),
+      appBar: PageBar(
+        exercise.name,
+        back: back,
         actions: [
           IconButton(
             tooltip: 'Edit exercise',

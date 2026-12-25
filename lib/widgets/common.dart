@@ -7,6 +7,7 @@ export 'dialogs.dart';
 export 'empty_state.dart';
 export 'fields.dart';
 export 'format.dart';
+export 'link_button.dart';
 export 'loading.dart';
 export 'motion.dart';
 export 'overflow_menu.dart';

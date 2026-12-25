@@ -52,15 +52,30 @@ class ReadableWidth extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: Theme.of(context).scaffoldBackgroundColor,
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
-        child: child,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ground = theme.scaffoldBackgroundColor;
+    return ColoredBox(
+      color: ground,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
+          // An app bar as wide as the content must not stand out from the
+          // ground beside it once something scrolls below it.
+          child: Theme(
+            data: WindowSize.of(context) == WindowSize.compact
+                ? theme
+                : theme.copyWith(
+                    appBarTheme: theme.appBarTheme.copyWith(
+                      backgroundColor: ground,
+                    ),
+                  ),
+            child: child,
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 bool _twoPane(BuildContext context, bool enabled) =>

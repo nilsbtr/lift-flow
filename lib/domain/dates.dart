@@ -6,6 +6,9 @@ final _date = DateFormat('d MMM y');
 final _short = DateFormat('d MMM');
 final _month = DateFormat('MMMM y');
 final _spoken = DateFormat('EEEE d MMMM');
+final _weekdayName = DateFormat('EEE');
+final _monthName = DateFormat('MMM');
+final _monthYear = DateFormat('MMM yy');
 
 /// "Thu, 24 Dec 2026", for a day that stands on its own.
 String fmtDay(DateTime d) => _day.format(d);
@@ -25,6 +28,19 @@ String fmtRecentDate(DateTime d, [DateTime? now]) =>
 
 /// "December 2026".
 String fmtMonth(DateTime d) => _month.format(d);
+
+/// "Thu".
+String fmtWeekdayName(DateTime d) => _weekdayName.format(d);
+
+/// "Dec".
+String fmtMonthName(DateTime d) => _monthName.format(d);
+
+/// "24 Dec" on the axis of a chart, or "Dec 26" for a range of over a year.
+String fmtAxisDate(DateTime d, {required bool years}) =>
+    (years ? _monthYear : _short).format(d);
+
+/// "T" for [weekday], [DateTime.monday] … [DateTime.sunday].
+String weekdayLetter(int weekday) => 'MTWTFSS'[weekday - 1];
 
 /// "Thursday 24 December", for screen readers.
 String fmtSpokenDay(DateTime d) => _spoken.format(d);

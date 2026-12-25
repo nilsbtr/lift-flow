@@ -260,10 +260,8 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            widget.templateId == null ? 'New template' : 'Edit template',
-          ),
+        appBar: PageBar(
+          widget.templateId == null ? 'New template' : 'Edit template',
           actions: [
             FilledButton(
               onPressed: _save,
@@ -396,17 +394,10 @@ class _Info extends StatelessWidget {
         if (onFolder != null)
           Tooltip(
             message: 'Move to folder',
-            child: TextButton.icon(
-              onPressed: onFolder,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-              ),
-              icon: const AppIcon(AppIcons.folder, size: IconSizes.sm),
-              label: Text(
-                folder ?? 'No folder',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+            child: LinkButton(
+              folder ?? 'No folder',
+              icon: AppIcons.folder,
+              onPressed: onFolder!,
             ),
           ),
         if (counts case final c?)

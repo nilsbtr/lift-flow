@@ -74,7 +74,7 @@ abstract final class Palette {
   static const lightMuted = Color(0xFF5D656D);
   static const lightBlue = Color(0xFF2A64AA);
   static const lightGreen = Color(0xFF256F4C);
-  static const lightYellow = Color(0xFF815D0E);
+  static const lightYellow = Color(0xFF965600);
   static const lightViolet = Color(0xFF6D3FC9);
   static const lightRed = Color(0xFFA54335);
 }

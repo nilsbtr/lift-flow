@@ -1,7 +1,7 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/dates.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
@@ -36,7 +36,7 @@ class WorkoutSummaryCard extends StatelessWidget {
               child: Column(
                 children: [
                   Text(
-                    DateFormat('EEE').format(w.startedAt).toUpperCase(),
+                    fmtWeekdayName(w.startedAt).toUpperCase(),
                     style: text.label,
                   ),
                   Text('${w.startedAt.day}', style: text.stat),

@@ -262,8 +262,9 @@ class EquipmentFields extends ConsumerWidget {
           ],
         ),
         if (own != null)
-          FormLinkButton(
-            label: 'Edit ${own.name}',
+          LinkButton(
+            'Edit ${own.name}',
+            icon: AppIcons.edit,
             onPressed: () => showEquipmentSheet(context, existing: own),
           )
         else if (equipment.isBar && weights)

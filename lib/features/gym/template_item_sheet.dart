@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/template_repository.dart';
 import '../../domain/units.dart';
+import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/control_tile.dart';
 
@@ -100,11 +101,14 @@ class _ItemSheetState extends State<_ItemSheet> {
       Reveal(
         child: _rest == null
             ? null
-            : Align(
-                alignment: Alignment.centerRight,
-                child: DialogAction(
-                  'Use default',
-                  onPressed: () => _change(() => _rest = null),
+            : Padding(
+                padding: const EdgeInsets.only(right: Space.xs),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: DialogAction(
+                    'Use default',
+                    onPressed: () => _change(() => _rest = null),
+                  ),
                 ),
               ),
       ),

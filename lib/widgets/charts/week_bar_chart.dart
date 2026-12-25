@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/dates.dart';
 import '../../domain/units.dart';
 import 'axis_chart.dart';
 import 'chart_style.dart';
@@ -43,7 +43,6 @@ class WeekBarChart extends StatelessWidget {
     final average = active.isEmpty ? null : active.average;
     final top = [...values, ?goal].fold(0.0, math.max);
     // Long ranges get fewer, year-qualified labels.
-    final fmt = DateFormat(n > 56 ? 'MMM yy' : 'd MMM');
     final step = n <= 16 ? 4 : (n / 4).ceil();
     return AxisChart(
       xs: [for (var i = 0; i < n; i++) i.toDouble()],
@@ -55,7 +54,7 @@ class WeekBarChart extends StatelessWidget {
       semanticLabel: semanticLabel,
       xLabels: [
         for (var i = n - 1; i >= 0; i -= step)
-          (i.toDouble(), fmt.format(weeks[i])),
+          (i.toDouble(), fmtAxisDate(weeks[i], years: n > 56)),
       ],
       yLabel: yLabel,
       tooltip: tooltip,

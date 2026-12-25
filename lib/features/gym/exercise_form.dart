@@ -7,7 +7,6 @@ import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/tokens.dart';
 import '../../widgets/bar_weight_dialog.dart';
 import '../../widgets/common.dart';
 
@@ -44,29 +43,6 @@ class FormPickerTile extends StatelessWidget {
   }
 }
 
-/// A quiet button below the field it belongs to.
-class FormLinkButton extends StatelessWidget {
-  const FormLinkButton({
-    super.key,
-    required this.label,
-    this.icon = AppIcons.edit,
-    required this.onPressed,
-  });
-  final String label;
-  final AppIconData icon;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
-    child: TextButton.icon(
-      onPressed: onPressed,
-      icon: AppIcon(icon, size: IconSizes.sm),
-      label: Text(label),
-    ),
-  );
-}
-
 /// The weight of the bar in the settings, with a way to change it.
 class BarWeightButton extends ConsumerWidget {
   const BarWeightButton(this.equipment, {super.key});
@@ -77,8 +53,9 @@ class BarWeightButton extends ConsumerWidget {
     final s = ref.watch(settingsProvider);
     final kg = settingsBarKg(equipment, s);
     if (kg == null) return const SizedBox.shrink();
-    return FormLinkButton(
-      label: 'Bar: ${fmtWeight(kg, s.weightUnit)} ${s.weightUnit.label}',
+    return LinkButton(
+      'Bar: ${fmtWeight(kg, s.weightUnit)} ${s.weightUnit.label}',
+      icon: AppIcons.edit,
       onPressed: () => editBarWeight(context, ref, equipment),
     );
   }

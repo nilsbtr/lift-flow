@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/dates.dart';
 import '../../domain/reminders.dart';
 import '../../providers.dart';
 import '../../theme/tokens.dart';
@@ -66,9 +66,8 @@ class ReminderSettings extends ConsumerWidget {
                   for (var i = 0; i < 7; i++)
                     if ((s.firstDayOfWeek - 1 + i) % 7 + 1 case final day)
                       FilterChip(
-                        label: Text(
-                          DateFormat.E().format(DateTime(2024, 1, day)),
-                        ),
+                        // A Monday was the first of that month.
+                        label: Text(fmtWeekdayName(DateTime(2024, 1, day))),
                         showCheckmark: false,
                         selected: reminderOn(s.reminderDays, day),
                         onSelected: (_) => toggleDay(day),

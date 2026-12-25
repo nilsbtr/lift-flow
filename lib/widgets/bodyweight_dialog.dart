@@ -122,13 +122,10 @@ class _BodyweightDialogState extends State<_BodyweightDialog> {
           onSubmitted: _submit,
         ),
         const SizedBox(height: Space.sm),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _pickDate,
-            icon: const AppIcon(AppIcons.calendar, size: IconSizes.sm),
-            label: Text(_date == _today ? 'Today' : fmtDay(_date)),
-          ),
+        LinkButton(
+          _date == _today ? 'Today' : fmtDay(_date),
+          icon: AppIcons.calendar,
+          onPressed: _pickDate,
         ),
         if (replaces) const HintText('Replaces the entry for this day.'),
       ],

@@ -90,55 +90,52 @@ class StatTile extends StatelessWidget {
   );
 }
 
-/// [StatTile]s in rows of equal width that fill the page. As many share a row
-/// as fit without breaking a number.
+/// [StatTile]s in rows that fill the page. As many share a row as fit without
+/// breaking a number, at the same width where that is possible.
 class StatTiles extends StatelessWidget {
   const StatTiles(this.stats, {super.key});
 
   /// Value and label of each tile.
   final List<(String, String)> stats;
 
-  /// The width [stats] need to keep their value and label on one line.
-  static double _tileWidth(BuildContext context, List<(String, String)> stats) {
-    final text = CardText.of(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    var widest = 0.0;
-    for (final (value, label) in stats) {
-      for (final (s, style) in [(value, text.stat), (label, text.caption)]) {
-        final painter = TextPainter(
-          text: TextSpan(text: s, style: style),
-          textDirection: TextDirection.ltr,
-          textScaler: scaler,
-          maxLines: 1,
-        )..layout();
-        widest = math.max(widest, painter.width);
-        painter.dispose();
-      }
-    }
-    return widest.ceilToDouble() + 2 * Space.md;
-  }
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final tile = _tileWidth(context, stats);
-      var rows = 1;
-      int perRow() => (stats.length / rows).ceil();
-      while (perRow() > 1 &&
-          perRow() * tile + (perRow() - 1) * Space.sm > box.maxWidth) {
-        rows++;
+      final width = [
+        for (final (value, label) in stats) _width(context, value, label),
+      ];
+      bool fits(Iterable<double> row) =>
+          row.sum + (row.length - 1) * Space.sm <= box.maxWidth;
+      var perRow = stats.length;
+      while (perRow > 1 && !width.slices(perRow).every(fits)) {
+        perRow--;
       }
       return Column(
         spacing: Space.sm,
         children: [
-          for (final row in stats.slices(perRow()))
+          for (final row in [
+            for (var i = 0; i < stats.length; i++) i,
+          ].slices(perRow))
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: Space.sm,
                 children: [
-                  for (final (value, label) in row)
-                    Expanded(child: StatTile(value, label: label, minWidth: 0)),
+                  for (final i in row)
+                    Expanded(
+                      flex:
+                          fits([
+                            for (final _ in row)
+                              row.map((i) => width[i]).reduce(math.max),
+                          ])
+                          ? 1
+                          : width[i].ceil(),
+                      child: StatTile(
+                        stats[i].$1,
+                        label: stats[i].$2,
+                        minWidth: 0,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -146,6 +143,23 @@ class StatTiles extends StatelessWidget {
       );
     },
   );
+
+  /// The width a tile needs to keep its value and label on one line.
+  static double _width(BuildContext context, String value, String label) {
+    final text = CardText.of(context);
+    var widest = 0.0;
+    for (final (s, style) in [(value, text.stat), (label, text.caption)]) {
+      final painter = TextPainter(
+        text: TextSpan(text: s, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    return widest.ceilToDouble() + 2 * Space.md;
+  }
 }
 
 /// A row of a card that opens something. Its ink reaches the edges of the

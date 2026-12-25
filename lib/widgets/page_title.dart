@@ -2,6 +2,31 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 
+/// App bar of a page below a tab. Its title sits close to the way back, which
+/// a page beside its list does without.
+class PageBar extends StatelessWidget implements PreferredSizeWidget {
+  const PageBar(
+    this.title, {
+    super.key,
+    this.back = true,
+    this.actions = const [],
+  });
+  final String title;
+  final bool back;
+  final List<Widget> actions;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
+  Widget build(BuildContext context) => AppBar(
+    automaticallyImplyLeading: back,
+    titleSpacing: back ? 0 : null,
+    title: PageTitle(title),
+    actions: actions,
+  );
+}
+
 /// App bar title of a page named by the user. It gets smaller, then takes two
 /// lines, before anything is cut off.
 class PageTitle extends StatelessWidget {

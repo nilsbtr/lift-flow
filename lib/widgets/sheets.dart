@@ -184,6 +184,7 @@ class AppSheet extends StatelessWidget {
           Flexible(
             key: const ValueKey('body'),
             child: ScrollEdge(
+              top: pinHeader,
               bottom: footer != null && !tight,
               child: SingleChildScrollView(
                 padding: EdgeInsets.only(bottom: footer == null ? Space.lg : 0),

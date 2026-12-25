@@ -41,7 +41,7 @@ class WorkoutDetailScreen extends ConsumerWidget {
 
     if (loaded == null) {
       return Scaffold(
-        appBar: AppBar(automaticallyImplyLeading: back),
+        appBar: PageBar('', back: back),
         body: async.isLoading
             ? const LoadingView()
             : const EmptyState(
@@ -71,9 +71,9 @@ class WorkoutDetailScreen extends ConsumerWidget {
     final records = insights?.prs.values.fold(0, (n, k) => n + k.length) ?? 0;
 
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: back,
-        title: PageTitle(w.name),
+      appBar: PageBar(
+        w.name,
+        back: back,
         actions: [
           IconButton(
             tooltip: 'Edit workout',
@@ -115,13 +115,16 @@ class WorkoutDetailScreen extends ConsumerWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                // A line that breaks ends in the dot instead of starting
-                // with it.
+                // Lines break between the parts and keep the dot at their end.
                 [
-                  fmtDay(w.startedAt),
-                  '${fmtTime(context, w.startedAt)}–${fmtTime(context, end)}',
-                  if (w.bodyweightKg case final kg?)
-                    'BW ${fmtWeight(kg, unit)} ${unit.label}',
+                  for (final part in [
+                    fmtDay(w.startedAt),
+                    '${fmtTime(context, w.startedAt)}–'
+                        '${fmtTime(context, end)}',
+                    if (w.bodyweightKg case final kg?)
+                      'BW ${fmtWeight(kg, unit)} ${unit.label}',
+                  ])
+                    part.replaceAll(' ', '\u00A0').replaceAll('–', '–\u2060'),
                 ].join('\u00A0· '),
                 style: text.support,
               ),

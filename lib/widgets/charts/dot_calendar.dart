@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/dates.dart';
@@ -186,14 +185,13 @@ class _CalendarPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final month = DateFormat('MMM');
     var labelRight = double.negativeInfinity;
     for (var w = 0; w < layout.weeks; w++) {
       final start = addDays(layout.first, w * 7);
       // Label the column where a month starts.
       if (w == 0 || start.day <= 7) {
         final tp = TextPainter(
-          text: TextSpan(text: month.format(start), style: style.label),
+          text: TextSpan(text: fmtMonthName(start), style: style.label),
           textDirection: TextDirection.ltr,
           textScaler: scaler,
           maxLines: 1,
