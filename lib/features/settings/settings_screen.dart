@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/backup_service.dart';
 import '../../data/database.dart';
+import '../../domain/dates.dart';
 import '../../domain/reminders.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
@@ -475,7 +476,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 s.lastBackupAt == null
                     ? 'All data as a JSON file · never backed up'
                     : 'All data as a JSON file · last backup '
-                          '${DateFormat('d MMM yyyy').format(s.lastBackupAt!)}',
+                          '${fmtDate(s.lastBackupAt!)}',
               ),
               onTap: _export,
             ),

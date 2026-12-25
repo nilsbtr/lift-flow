@@ -1,4 +1,3 @@
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/workout_repository.dart';
@@ -9,6 +8,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/charts/chart_card.dart';
 import '../../widgets/charts/session_timeline.dart';
 import '../../widgets/charts/split_bar.dart';
+import '../../widgets/common.dart';
 
 /// Muscle split, set timeline and rest times of a finished workout.
 class SessionCard extends StatelessWidget {
@@ -26,7 +26,6 @@ class SessionCard extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final caption = CardText.of(context).caption;
-    final clock = DateFormat('HH:mm');
 
     return ChartCard(
       title: 'Session',
@@ -46,16 +45,16 @@ class SessionCard extends StatelessWidget {
               end: end,
               lanes: workout.exercises.length,
               semanticLabel:
-                  '${marks.length} sets from ${clock.format(w.startedAt)} '
-                  'to ${clock.format(end)}, one row per exercise.',
+                  '${marks.length} sets from ${fmtTime(context, w.startedAt)} '
+                  'to ${fmtTime(context, end)}, one row per exercise.',
             ),
             const SizedBox(height: Space.xs),
             ExcludeSemantics(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(clock.format(w.startedAt), style: caption),
-                  Text(clock.format(end), style: caption),
+                  Text(fmtTime(context, w.startedAt), style: caption),
+                  Text(fmtTime(context, end), style: caption),
                 ],
               ),
             ),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/template_repository.dart';
+import '../../domain/dates.dart';
 import '../../domain/exercise_search.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
@@ -308,7 +309,7 @@ class _ExerciseList extends ConsumerWidget {
             _ when use == null => ['Never logged'],
             ExerciseSort.recent => [relativeDay(use.lastUsed)],
             ExerciseSort.frequent => [
-              use.count == 1 ? '1 workout' : '${use.count} workouts',
+              fmtCount(use.count, 'workout'),
             ],
           },
       ].join(' · ');

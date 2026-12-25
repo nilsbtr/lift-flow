@@ -107,7 +107,7 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
       title: 'Delete ${e.name}?',
       message: n == 0
           ? 'No exercise uses it.'
-          : '${n == 1 ? '1 exercise' : '$n exercises'} will show '
+          : '${fmtCount(n, 'exercise')} will show '
                 '“${Equipment.other.label}” instead. Your logged sets stay.',
       action: 'Delete',
       destructive: true,

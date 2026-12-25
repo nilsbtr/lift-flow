@@ -57,6 +57,10 @@ Future<bool> confirm(
   return result ?? false;
 }
 
+/// The time of day of [t] as the phone shows it: "17:30" or "5:30 PM".
+String fmtTime(BuildContext context, DateTime t) =>
+    TimeOfDay.fromDateTime(t).format(context);
+
 void toast(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()

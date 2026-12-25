@@ -294,13 +294,8 @@ String fmtRepsRange(int? min, int? max) {
   return '$min-$max';
 }
 
-String relativeDay(DateTime d, [DateTime? now]) {
-  final n = now ?? DateTime.now();
-  final today = DateTime(n.year, n.month, n.day);
-  final day = DateTime(d.year, d.month, d.day);
-  final diff = today.difference(day).inDays;
-  if (diff <= 0) return 'Today';
-  if (diff == 1) return 'Yesterday';
-  if (diff < 7) return '$diff days ago';
-  return DateFormat(d.year == n.year ? 'd MMM' : 'd MMM y').format(d);
-}
+/// "set" for one, "sets" for any other number.
+String plural(int n, String noun) => n == 1 ? noun : '${noun}s';
+
+/// "1 set", "3 sets".
+String fmtCount(int n, String noun) => '$n ${plural(n, noun)}';

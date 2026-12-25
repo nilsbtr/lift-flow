@@ -1,8 +1,8 @@
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/dates.dart';
 import '../../domain/stats.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
@@ -53,7 +53,7 @@ class WorkoutDaySheet extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
           child: Text(
-            DateFormat('EEE, d MMM y').format(day),
+            fmtDay(day),
             style: t.titleLarge,
           ),
         ),

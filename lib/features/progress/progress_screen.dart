@@ -1,10 +1,10 @@
 import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/dates.dart';
 import '../../domain/records.dart';
 import '../../domain/stats.dart';
 import '../../domain/units.dart';
@@ -22,10 +22,6 @@ import '../../widgets/charts/week_bar_chart.dart';
 import '../../widgets/common.dart';
 import '../history/workout_day_sheet.dart';
 import 'progress_providers.dart';
-
-final _day = DateFormat('EEE, d MMM y');
-final _short = DateFormat('d MMM');
-final _shortYear = DateFormat('d MMM y');
 
 class ProgressScreen extends ConsumerWidget {
   const ProgressScreen({super.key});
@@ -102,7 +98,7 @@ class _ConsistencyCard extends ConsumerWidget {
         children: [
           StatText(
             goal == null
-                ? '${_count(week.workouts, 'workout')} this week'
+                ? '${fmtCount(week.workouts, 'workout')} this week'
                 : '${week.workouts} of $goal this week',
           ),
           const SizedBox(height: Space.md),
@@ -118,8 +114,8 @@ class _ConsistencyCard extends ConsumerWidget {
                 weeks: weeks,
                 firstDay: firstDay,
               ).map((w) => w.workouts).sum;
-              return '${_count(recent, 'workout')} in the last '
-                  '${_count(weeks, 'week')}';
+              return '${fmtCount(recent, 'workout')} in the last '
+                  '${fmtCount(weeks, 'week')}';
             },
             onTapDay: (day) => showWorkoutDaySheet(
               context,
@@ -133,8 +129,6 @@ class _ConsistencyCard extends ConsumerWidget {
     );
   }
 }
-
-String _count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
 
 // ------------------------------------------------------------ weekly load
 
@@ -188,8 +182,8 @@ class _WeeklyCardState extends ConsumerState<_WeeklyCard> {
     };
     String fmt(WeekStats w) => switch (_load) {
       _Load.volume => fmtVolume(w.volumeKg, unit),
-      _Load.sets => _count(w.sets, 'set'),
-      _Load.workouts => _count(w.workouts, 'workout'),
+      _Load.sets => fmtCount(w.sets, 'set'),
+      _Load.workouts => fmtCount(w.workouts, 'workout'),
       _Load.time => fmtDuration(w.time),
     };
 
@@ -212,7 +206,7 @@ class _WeeklyCardState extends ConsumerState<_WeeklyCard> {
             goal: _load == _Load.workouts ? goal?.toDouble() : null,
             yLabel: _load == _Load.time ? (v) => '${fmtNum(v)} h' : fmtCompact,
             tooltip: (i) =>
-                'Week of ${_short.format(weeks[i].start)}\n${fmt(weeks[i])}',
+                'Week of ${fmtShortDate(weeks[i].start)}\n${fmt(weeks[i])}',
             semanticLabel:
                 '${_load.label} per week, last ${weeks.length} weeks. '
                 'This week ${fmt(current)}.',
@@ -412,7 +406,6 @@ class _RecordsCard extends ConsumerWidget {
     if (latest.isEmpty) return const SizedBox.shrink();
     final text = CardText.of(context);
     final lift = LiftColors.of(context);
-    final year = DateTime.now().year;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.md),
@@ -458,8 +451,7 @@ class _RecordsCard extends ConsumerWidget {
                             ),
                             const SizedBox(width: Space.md),
                             Text(
-                              (ev.date.year == year ? _short : _shortYear)
-                                  .format(ev.date),
+                              fmtRecentDate(ev.date),
                               style: text.caption,
                             ),
                           ],
@@ -637,9 +629,9 @@ class _BodyweightCard extends ConsumerWidget {
             StatText(
               kg(last.kg),
               label: entries.length < 2
-                  ? _day.format(last.date)
+                  ? fmtDay(last.date)
                   : '${fmtDelta(kgToUnit(avgs.last - avgs.first, unit))} '
-                        '${unit.label} since ${_short.format(entries.first.date)}'
+                        '${unit.label} since ${fmtShortDate(entries.first.date)}'
                         ' · 7-day avg',
             ),
           if (entries.length >= 2) ...[
@@ -653,7 +645,7 @@ class _BodyweightCard extends ConsumerWidget {
               average: [for (final a in avgs) kgToUnit(a, unit)],
               tooltip: (i) =>
                   '${kg(entries[i].kg)}\n7-day avg ${kg(avgs[i])}\n'
-                  '${_short.format(entries[i].date)}',
+                  '${fmtShortDate(entries[i].date)}',
               semanticLabel:
                   'Body weight, ${entries.length} entries. Latest ${kg(last!.kg)}, '
                   '7-day average ${kg(avgs.last)}.',
@@ -744,7 +736,7 @@ class _EntriesSheetState extends ConsumerState<_EntriesSheet> {
                     '${fmtWeight(e.kg, unit)} ${unit.label}',
                     style: const TextStyle(fontFeatures: Fonts.tabular),
                   ),
-                  subtitle: Text(_day.format(e.date)),
+                  subtitle: Text(fmtDay(e.date)),
                   onTap: () => _edit(e, entries),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -768,7 +760,7 @@ class _EntriesSheetState extends ConsumerState<_EntriesSheet> {
         if (deleted != null)
           ListTile(
             title: Text(
-              'Deleted ${_short.format(deleted.date)}',
+              'Deleted ${fmtShortDate(deleted.date)}',
               style: t.bodyMedium?.copyWith(
                 color: LiftColors.of(context).muted,
               ),

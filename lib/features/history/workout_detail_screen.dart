@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/dates.dart';
 import '../../domain/stats.dart';
 import '../../domain/supersets.dart';
 import '../../domain/units.dart';
@@ -59,11 +59,10 @@ class WorkoutDetailScreen extends ConsumerWidget {
     };
 
     final end = w.endedAt ?? w.startedAt;
-    final clock = DateFormat('HH:mm');
     final records = insights?.prs.values.fold(0, (n, k) => n + k.length) ?? 0;
     final stats = [
       (fmtDuration(end.difference(w.startedAt)), 'Duration'),
-      ('${w.totalSets}', w.totalSets == 1 ? 'Set' : 'Sets'),
+      ('${w.totalSets}', plural(w.totalSets, 'Set')),
       if (w.totalVolumeKg > 0) (fmtVolume(w.totalVolumeKg, unit), 'Volume'),
     ];
 
@@ -130,8 +129,8 @@ class WorkoutDetailScreen extends ConsumerWidget {
             children: [
               Text(
                 [
-                  DateFormat('EEE, d MMM y').format(w.startedAt),
-                  '${clock.format(w.startedAt)}–${clock.format(end)}',
+                  fmtDay(w.startedAt),
+                  '${fmtTime(context, w.startedAt)}–${fmtTime(context, end)}',
                   if (w.bodyweightKg case final kg?)
                     'BW ${fmtWeight(kg, unit)} ${unit.label}',
                 ].join(' · '),

@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/dates.dart';
 import '../../domain/history.dart';
 import '../../domain/stats.dart';
 import '../../theme/app_theme.dart';
@@ -57,7 +57,6 @@ class WorkoutTimesField extends ConsumerWidget {
     final end = w?.endedAt;
     if (w == null || end == null) return const SizedBox.shrink();
     final start = w.startedAt;
-    final clock = DateFormat('HH:mm');
 
     Future<void> save(DateTime s, DateTime e) async {
       final error = workoutTimesError(s, e, DateTime.now());
@@ -83,7 +82,7 @@ class WorkoutTimesField extends ConsumerWidget {
             flex: 3,
             child: _TimeTile(
               label: 'Date',
-              value: DateFormat('EEE d MMM').format(start),
+              value: fmtWeekday(start),
               onTap: () async {
                 final d = await showDatePicker(
                   context: context,
@@ -110,7 +109,7 @@ class WorkoutTimesField extends ConsumerWidget {
             flex: 2,
             child: _TimeTile(
               label: 'Start',
-              value: clock.format(start),
+              value: fmtTime(context, start),
               onTap: () async {
                 final t = await pickTime(start, 'Start time');
                 if (t == null || !context.mounted) return;
@@ -133,7 +132,7 @@ class WorkoutTimesField extends ConsumerWidget {
             child: _TimeTile(
               label: 'End',
               value:
-                  '${clock.format(end)}'
+                  '${fmtTime(context, end)}'
                   '${dayOf(end) == dayOf(start) ? '' : ' (+1)'}',
               onTap: () async {
                 final t = await pickTime(end, 'End time');

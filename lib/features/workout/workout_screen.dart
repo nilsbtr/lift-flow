@@ -988,7 +988,7 @@ class _DoneSummary extends StatelessWidget {
               const SizedBox(width: Space.sm),
               Expanded(
                 child: Text(
-                  '$n ${n == 1 ? 'set' : 'sets'} done · $sets',
+                  '${fmtCount(n, 'set')} done · $sets',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium

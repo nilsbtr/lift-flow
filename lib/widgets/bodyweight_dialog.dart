@@ -1,7 +1,7 @@
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/enums.dart';
+import '../domain/dates.dart';
 import '../domain/stats.dart';
 import '../domain/units.dart';
 import '../theme/app_icons.dart';
@@ -10,8 +10,6 @@ import '../theme/tokens.dart';
 
 /// A body weight on a local day.
 typedef Weighin = ({double kg, DateTime date});
-
-final _day = DateFormat('EEE, d MMM y');
 
 /// Asks for a weigh-in, today by default and never in the future. Returns null
 /// when cancelled. [taken] holds the days that already have an entry.
@@ -72,7 +70,7 @@ Future<Weighin?> askBodyweight(
                 TextButton.icon(
                   onPressed: pickDate,
                   icon: const AppIcon(AppIcons.calendar, size: IconSizes.sm),
-                  label: Text(date == today ? 'Today' : _day.format(date)),
+                  label: Text(date == today ? 'Today' : fmtDay(date)),
                 ),
                 if (replaces)
                   Text(

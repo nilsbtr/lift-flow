@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/template_repository.dart';
+import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -72,8 +73,7 @@ String templateSummary(List<TemplateItem> items) {
 /// "4 exercises · 13 sets".
 String templateCounts(List<TemplateItem> items) {
   final sets = items.fold(0, (n, i) => n + i.sets.length);
-  return '${items.length} ${items.length == 1 ? 'exercise' : 'exercises'} · '
-      '$sets ${sets == 1 ? 'set' : 'sets'}';
+  return '${fmtCount(items.length, 'exercise')} · ${fmtCount(sets, 'set')}';
 }
 
 /// The ground a folder and its templates share.

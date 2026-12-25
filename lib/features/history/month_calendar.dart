@@ -1,8 +1,9 @@
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/dates.dart';
 import '../../domain/stats.dart';
+import '../../domain/units.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 
@@ -101,11 +102,11 @@ class _Month extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: Space.sm),
             child: Column(
               children: [
-                Text(DateFormat('MMMM y').format(month), style: t.titleMedium),
+                Text(fmtMonth(month), style: t.titleMedium),
                 Text(
                   total == 0
                       ? 'No workouts'
-                      : '$total ${total == 1 ? 'workout' : 'workouts'}',
+                      : fmtCount(total, 'workout'),
                   style: t.bodySmall?.copyWith(color: lift.muted),
                 ),
               ],
@@ -167,8 +168,7 @@ class _Month extends StatelessWidget {
       button: trained,
       excludeSemantics: true,
       label:
-          '${DateFormat('EEEE d MMMM').format(day)}'
-          '${trained ? ', $n ${n == 1 ? 'workout' : 'workouts'}' : ''}',
+          '${fmtSpokenDay(day)}${trained ? ', ${fmtCount(n, 'workout')}' : ''}',
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: trained ? () => onTapDay(day) : null,

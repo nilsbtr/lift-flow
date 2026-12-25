@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/exercise_repository.dart';
+import '../../domain/dates.dart';
 import '../../domain/records.dart';
 import '../../domain/stats.dart';
 import '../../domain/units.dart';
@@ -121,7 +121,6 @@ class ExerciseDetailScreen extends ConsumerWidget {
       ('Sessions', '${sessions.length}'),
     ];
 
-    final dateFmt = DateFormat('EEE, d MMM y');
 
     final header = <Widget>[
       Padding(
@@ -294,7 +293,7 @@ class ExerciseDetailScreen extends ConsumerWidget {
           return Padding(
             padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
             child: ExerciseEntryCard(
-              title: dateFmt.format(s.workout.startedAt),
+              title: fmtDay(s.workout.startedAt),
               support: s.workout.name,
               exercise: exercise,
               sets: s.sets,
@@ -331,7 +330,6 @@ class _RepMaxCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = CardText.of(context);
-    final date = DateFormat('d MMM y');
     final weights = exercise.trackingType == TrackingType.weights;
 
     String load(double kg) {
@@ -379,7 +377,7 @@ class _RepMaxCard extends StatelessWidget {
             row(
               '${r.reps}',
               load(r.loadKg),
-              date.format(r.date),
+              fmtDate(r.date),
               item: text.item,
               value: text.value,
               caption: text.caption,

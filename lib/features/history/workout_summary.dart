@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
@@ -48,9 +47,9 @@ class WorkoutSummary extends ConsumerWidget {
         ),
         Text(
           [
-            if (showTime) DateFormat('HH:mm').format(w.startedAt),
+            if (showTime) fmtTime(context, w.startedAt),
             fmtDuration(workoutTime(w)),
-            '${w.totalSets} ${w.totalSets == 1 ? 'set' : 'sets'}',
+            fmtCount(w.totalSets, 'set'),
             if (w.totalVolumeKg > 0) fmtVolume(w.totalVolumeKg, unit),
           ].join(' · '),
           style: text.support,
@@ -59,7 +58,7 @@ class WorkoutSummary extends ConsumerWidget {
         if (n > 0)
           Text(
             content?.exercises.join(', ') ??
-                '$n ${n == 1 ? 'exercise' : 'exercises'}',
+                fmtCount(n, 'exercise'),
             style: text.caption,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -76,7 +75,7 @@ class RecordsTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: '$count ${count == 1 ? 'record' : 'records'}',
+    label: fmtCount(count, 'record'),
     excludeSemantics: true,
     child: Tag(
       '$count',

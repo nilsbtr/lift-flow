@@ -1,8 +1,8 @@
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/workout_repository.dart';
+import '../../domain/dates.dart';
 import '../../domain/records.dart';
 import '../../domain/stats.dart';
 import '../../domain/units.dart';
@@ -13,8 +13,6 @@ import '../../widgets/charts/scatter_chart.dart';
 import '../../widgets/charts/trend_chart.dart';
 import '../../widgets/common.dart';
 
-final _day = DateFormat('d MMM y');
-final _short = DateFormat('d MMM');
 
 /// Trend and all-sets charts for one exercise, sharing a time range.
 class ExerciseCharts extends StatefulWidget {
@@ -74,14 +72,14 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
     final (headline, sub) = switch (selected) {
       final p? => (
         fmt(p.value),
-        '${_day.format(p.date)}${p.isRecord ? ' · PR' : ''}',
+        '${fmtDate(p.date)}${p.isRecord ? ' · PR' : ''}',
       ),
       null when shown.length >= 2 => (
         fmt(latest.value),
         '${fmtMetricDelta(metric, shown.last.value - shown.first.value, unit, mode: mode)} '
-            'since ${_short.format(shown.first.date)}',
+            'since ${fmtShortDate(shown.first.date)}',
       ),
-      null => (fmt(latest.value), _day.format(latest.date)),
+      null => (fmt(latest.value), fmtDate(latest.date)),
     };
 
     final scatter = hasRepMaxes(e.trackingType, e.loadMode)
@@ -177,7 +175,7 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
                   reps: f.reps,
                   unit: unit,
                 );
-                return '$set · ${_short.format(f.startedAt)}';
+                return '$set · ${fmtShortDate(f.startedAt)}';
               },
             ),
           ),

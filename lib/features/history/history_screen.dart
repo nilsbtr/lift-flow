@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/dates.dart';
 import '../../domain/exercise_search.dart';
 import '../../domain/history.dart';
 import '../../providers.dart';
@@ -181,11 +182,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         ),
       );
     } else {
-      final monthFmt = DateFormat('MMMM y');
       final rows = <Object>[];
       String? month;
       for (final w in list) {
-        final m = monthFmt.format(w.startedAt);
+        final m = fmtMonth(w.startedAt);
         if (m != month) {
           rows.add(m);
           month = m;
