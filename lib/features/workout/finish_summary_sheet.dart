@@ -16,6 +16,8 @@ import '../../widgets/charts/sparkline.dart';
 import '../../widgets/common.dart';
 import 'trophy_burst.dart';
 
+
+
 /// Shown after finishing a workout.
 class FinishSummarySheet extends ConsumerStatefulWidget {
   const FinishSummarySheet({super.key, required this.workoutId});
@@ -302,38 +304,4 @@ class _LiftRow extends StatelessWidget {
       ),
     );
   }
-}
-
-Future<String?> promptText(
-  BuildContext context, {
-  required String title,
-  String initial = '',
-  String? hint,
-  required String action,
-}) {
-  final ctrl = TextEditingController(text: initial);
-  return showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        maxLength: 60,
-        textCapitalization: TextCapitalization.words,
-        decoration: InputDecoration(hintText: hint, counterText: ''),
-        onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-          child: Text(action),
-        ),
-      ],
-    ),
-  );
 }

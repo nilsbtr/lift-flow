@@ -15,6 +15,7 @@ import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/supersets.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/features/gym/gym_screen.dart';
+import 'package:lift_flow/features/gym/template_card.dart';
 import 'package:lift_flow/features/gym/template_editor_screen.dart';
 import 'package:lift_flow/features/gym/template_folders.dart';
 import 'package:lift_flow/providers.dart';

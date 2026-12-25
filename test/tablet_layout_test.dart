@@ -12,6 +12,7 @@ import 'package:lift_flow/features/gym/exercise_detail_screen.dart';
 import 'package:lift_flow/features/gym/gym_screen.dart';
 import 'package:lift_flow/features/history/history_screen.dart';
 import 'package:lift_flow/features/history/workout_detail_screen.dart';
+import 'package:lift_flow/features/history/workout_summary_card.dart';
 import 'package:lift_flow/features/home/home_screen.dart';
 import 'package:lift_flow/features/lock/lock_gate.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';

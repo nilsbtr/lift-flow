@@ -1,24 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../domain/dates.dart';
-import '../../domain/exercise_search.dart';
 import '../../domain/history.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
-import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/picker.dart';
-import '../gym/exercise_picker_sheet.dart';
 import '../gym/template_folders.dart';
 import '../workout/workout_actions.dart';
+import 'exercise_filter_sheet.dart';
 import 'month_calendar.dart';
 import 'workout_day_sheet.dart';
-import 'workout_summary.dart';
+import 'workout_summary_card.dart';
+
+
 
 /// Finished workouts that include an exercise; follows the history.
 final _exerciseWorkoutsProvider = FutureProvider.autoDispose
@@ -108,7 +107,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final current = ref.read(_exerciseFilterProvider)?.id;
     final picked = await showAppSheet<Exercise>(
       context,
-      (_) => _ExerciseFilterSheet(selectedId: current),
+      (_) => ExerciseFilterSheet(selectedId: current),
     );
     if (picked != null) filter.set(picked);
   }
@@ -301,130 +300,4 @@ class _FilterChip extends StatelessWidget {
           onDeleted: onClear,
           deleteButtonTooltipMessage: 'Clear $label',
         );
-}
-
-/// Picks the exercise to filter by, archived ones included. A tap chooses it
-/// and closes the sheet. Ranked and searched like the exercise picker.
-class _ExerciseFilterSheet extends ConsumerStatefulWidget {
-  const _ExerciseFilterSheet({required this.selectedId});
-  final int? selectedId;
-
-  @override
-  ConsumerState<_ExerciseFilterSheet> createState() =>
-      _ExerciseFilterSheetState();
-}
-
-class _ExerciseFilterSheetState extends ConsumerState<_ExerciseFilterSheet> {
-  final _query = TextEditingController();
-  final _scroll = ScrollController();
-
-  @override
-  void dispose() {
-    _query.dispose();
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final active = ref.watch(exercisesProvider).value;
-    final archived = ref.watch(archivedExercisesProvider).value;
-    final usage = ref.watch(exerciseUsageProvider).value;
-    final custom = ref.watch(customEquipmentProvider);
-    final q = _query.text.trim();
-    // Showing the list before its order is known would make it jump.
-    final all = active == null || archived == null || usage == null
-        ? null
-        : [...active, ...archived];
-    final rows = all == null
-        ? const <Object>[]
-        : rankedRows(
-            rankExercises(all, query: q, usage: usage ?? {}, custom: custom),
-          );
-    return SearchPickerSheet(
-      title: 'Exercise',
-      controller: _scroll,
-      search: SearchField(
-        controller: _query,
-        // The list is right there; the keyboard would cover it.
-        autofocus: false,
-        hintText: 'Search exercises',
-        onChanged: (_) {
-          setState(() {});
-          if (_scroll.hasClients) _scroll.jumpTo(0);
-        },
-      ),
-      slivers: [
-        if (all != null && all.isEmpty)
-          const SliverToBoxAdapter(
-            child: PickerNote('Nothing to choose from yet.'),
-          )
-        else if (all != null && rows.isEmpty)
-          SliverToBoxAdapter(child: PickerNote('No exercises match “$q”')),
-        SliverList.builder(
-          itemCount: rows.length,
-          itemBuilder: (context, i) => switch (rows[i]) {
-            final Exercise e => PickerTile(
-              key: ValueKey(e.id),
-              title: e.name,
-              subtitle: [
-                exerciseDetail(e, custom),
-                if (e.isArchived) 'Archived',
-              ].join(' · '),
-              selected: e.id == widget.selectedId,
-              onTap: () => Navigator.pop(context, e),
-            ),
-            final label => SectionLabel(label as String),
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class WorkoutSummaryCard extends StatelessWidget {
-  const WorkoutSummaryCard({
-    super.key,
-    required this.workout,
-    this.selected = false,
-    this.onTap,
-  });
-
-  final Workout workout;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = CardText.of(context);
-    final muted = LiftColors.of(context).muted;
-    final w = workout;
-    return FlatCard(
-      onTap: onTap,
-      color: selected ? Theme.of(context).colorScheme.primaryContainer : null,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 44,
-            // Shrinks rather than break a word or number at large text sizes.
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                children: [
-                  Text(
-                    DateFormat('EEE').format(w.startedAt).toUpperCase(),
-                    style: text.label,
-                  ),
-                  Text('${w.startedAt.day}', style: text.stat),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: Space.md),
-          Expanded(child: WorkoutSummary(workout: w)),
-          AppIcon(AppIcons.chevronRight, color: muted),
-        ],
-      ),
-    );
-  }
 }

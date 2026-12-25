@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/exercise_repository.dart';
-import '../../domain/equipment.dart';
 import '../../domain/muscles.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
@@ -11,9 +10,11 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
-import '../settings/barbell_settings.dart';
 import 'equipment_sheet.dart';
+import 'exercise_form.dart';
 import 'muscle_picker_sheet.dart';
+
+
 
 /// Opens the create/edit exercise sheet. Returns the saved exercise.
 Future<Exercise?> showExerciseEditor(
@@ -283,12 +284,12 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                   onSubmitted: (_) => _save(),
                 ),
                 const SizedBox(height: Space.lg),
-                KeyedSubtree(key: _groupKey, child: const _Label('Muscles')),
+                KeyedSubtree(key: _groupKey, child: const FormLabel('Muscles')),
                 FlatCard(
                   padding: EdgeInsets.zero,
                   child: Column(
                     children: [
-                      _Field(
+                      FormPickerTile(
                         title: 'Main muscle',
                         value: group?.label,
                         placeholder: _groupMissing
@@ -298,7 +299,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                         onTap: _pickMain,
                       ),
                       const Divider(height: 1),
-                      _Field(
+                      FormPickerTile(
                         title: 'Also works',
                         value: _secondary.isEmpty
                             ? null
@@ -333,8 +334,8 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                     ),
                   ),
                 const SizedBox(height: Space.lg),
-                const _Label('Type'),
-                _Chips([
+                const FormLabel('Type'),
+                FormChips([
                   for (final v in TrackingType.values)
                     ChoiceChip(
                       label: Text(v.label),
@@ -365,8 +366,8 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             const SizedBox(height: Space.lg),
-                            const _Label('Load'),
-                            _Chips([
+                            const FormLabel('Load'),
+                            FormChips([
                               for (final m in LoadMode.values)
                                 if (m.forType(_type) == m)
                                   ChoiceChip(
@@ -409,8 +410,8 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                       : const SizedBox(width: double.infinity),
                 ),
                 const SizedBox(height: Space.lg),
-                const _Label('Equipment'),
-                _Chips([
+                const FormLabel('Equipment'),
+                FormChips([
                   for (final q in Equipment.values)
                     if (q != Equipment.other ||
                         (_equipment == Equipment.other && own == null))
@@ -437,12 +438,12 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                   ),
                 ]),
                 if (own != null)
-                  _LinkButton(
+                  FormLinkButton(
                     label: 'Edit ${own.name}',
                     onPressed: () => showEquipmentSheet(context, existing: own),
                   )
                 else if (_equipment.isBar && _type == TrackingType.weights)
-                  _BarWeightButton(_equipment),
+                  BarWeightButton(_equipment),
                 if (_equipment == Equipment.machine &&
                     _type == TrackingType.weights)
                   SwitchListTile(
@@ -456,20 +457,20 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                   ),
                 const SizedBox(height: Space.lg),
                 if (loadsPlates) ...[
-                  const _Label('Weight you enter'),
+                  const FormLabel('Weight you enter'),
                   RadioGroup<PlateEntry>(
                     groupValue: _entry,
                     onChanged: (v) => setState(() => _entry = v!),
                     child: Column(
                       children: [
-                        _Option(
+                        FormOption(
                           value: PlateEntry.total,
                           title: 'Total',
                           subtitle: _equipment == Equipment.machine
                               ? 'The plates of both sides.'
                               : 'The bar and the plates of both sides.',
                         ),
-                        _Option(
+                        FormOption(
                           value: PlateEntry.oneSide,
                           title: 'One side',
                           subtitle: _equipment == Equipment.machine
@@ -477,7 +478,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                               : 'The plates on one side, without the bar. '
                                     'Volume counts both sides.',
                         ),
-                        _Option(
+                        FormOption(
                           value: PlateEntry.oneEnd,
                           title: 'Loaded at one end',
                           subtitle: _equipment == Equipment.machine
@@ -491,7 +492,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                   const SizedBox(height: Space.sm),
                 ],
                 if (_equipment == Equipment.dumbbell && _type.hasReps) ...[
-                  const _Label('How you log it'),
+                  const FormLabel('How you log it'),
                   // (per dumbbell, per side)
                   RadioGroup<(bool, bool)>(
                     groupValue: (_perDumbbell, _perSide),
@@ -501,27 +502,27 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                     }),
                     child: const Column(
                       children: [
-                        _Option(
+                        FormOption(
                           value: (false, false),
                           title: 'One dumbbell',
                           subtitle:
                               'E.g. goblet squat. Or enter the total of two.',
                         ),
-                        _Option(
+                        FormOption(
                           value: (true, false),
                           title: 'Two dumbbells',
                           subtitle:
                               'E.g. bench press. Enter the weight of one, and '
                               'volume counts both.',
                         ),
-                        _Option(
+                        FormOption(
                           value: (false, true),
                           title: 'One dumbbell, one side at a time',
                           subtitle:
                               'E.g. one-arm row. Enter the reps of one side, and '
                               'volume counts both.',
                         ),
-                        _Option(
+                        FormOption(
                           value: (true, true),
                           title: 'Two dumbbells, one side at a time',
                           subtitle:
@@ -595,114 +596,4 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
       ],
     );
   }
-}
-
-/// Chips already pad themselves to the minimum tap height, so the runs need no
-/// gap of their own.
-class _Chips extends StatelessWidget {
-  const _Chips(this.children);
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) =>
-      Wrap(spacing: Space.sm, children: children);
-}
-
-/// Opens a picker and shows what was picked.
-class _Field extends StatelessWidget {
-  const _Field({
-    required this.title,
-    required this.value,
-    required this.placeholder,
-    required this.onTap,
-    this.error = false,
-  });
-  final String title;
-  final String? value;
-  final String placeholder;
-  final bool error;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final color = error
-        ? scheme.error
-        : value == null
-        ? LiftColors.of(context).muted
-        : scheme.primary;
-    return ListTile(
-      title: Text(title),
-      subtitle: Text(value ?? placeholder, style: TextStyle(color: color)),
-      trailing: const AppIcon(AppIcons.chevronRight),
-      onTap: onTap,
-    );
-  }
-}
-
-class _LinkButton extends StatelessWidget {
-  const _LinkButton({required this.label, required this.onPressed});
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
-    child: TextButton.icon(
-      onPressed: onPressed,
-      icon: const AppIcon(AppIcons.edit, size: IconSizes.sm),
-      label: Text(label),
-    ),
-  );
-}
-
-/// The weight of the bar in the settings, with a way to change it.
-class _BarWeightButton extends ConsumerWidget {
-  const _BarWeightButton(this.equipment);
-  final Equipment equipment;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(settingsProvider);
-    final kg = settingsBarKg(equipment, s);
-    if (kg == null) return const SizedBox.shrink();
-    return _LinkButton(
-      label: 'Bar: ${fmtWeight(kg, s.weightUnit)} ${s.weightUnit.label}',
-      onPressed: () => editBarWeight(context, ref, equipment),
-    );
-  }
-}
-
-class _Option<T extends Object> extends StatelessWidget {
-  const _Option({
-    required this.value,
-    required this.title,
-    required this.subtitle,
-  });
-  final T value;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) => RadioListTile<T>(
-    contentPadding: EdgeInsets.zero,
-    value: value,
-    title: Text(title),
-    subtitle: Text(subtitle),
-  );
-}
-
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: Space.sm),
-    child: Text(
-      text.toUpperCase(),
-      style: Theme.of(context).textTheme.labelMedium
-          ?.copyWith(color: LiftColors.of(context).muted, letterSpacing: 0.8),
-    ),
-  );
 }

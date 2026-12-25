@@ -8,7 +8,6 @@ import '../domain/units.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
-import 'common.dart';
 import 'set_type.dart';
 
 /// Logged sets of one exercise, one per line: label, load and reps with the

@@ -10,13 +10,14 @@ import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/domain/records.dart';
 import 'package:lift_flow/domain/units.dart';
+import 'package:lift_flow/features/workout/set_columns.dart';
 import 'package:lift_flow/features/workout/set_row.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
-import 'package:lift_flow/widgets/common.dart';
 import 'package:lift_flow/widgets/set_list.dart';
+import 'package:lift_flow/widgets/set_type.dart';
 import 'package:material_ui/material_ui.dart';
 
 Exercise exercise({

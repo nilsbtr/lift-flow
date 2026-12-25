@@ -5,7 +5,6 @@ import '../domain/set_plan.dart';
 import '../domain/units.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
-import 'common.dart';
 import 'set_list.dart';
 import 'set_type.dart';
 

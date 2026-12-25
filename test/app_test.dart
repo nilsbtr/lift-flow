@@ -12,7 +12,6 @@ import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
-import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/equipment.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
 import 'package:lift_flow/domain/finish.dart';
@@ -20,13 +19,14 @@ import 'package:lift_flow/domain/history.dart';
 import 'package:lift_flow/domain/muscles.dart';
 import 'package:lift_flow/domain/records.dart';
 import 'package:lift_flow/domain/rest.dart';
+import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/stats.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/domain/workout_name.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/services/notifications.dart';
-import 'package:lift_flow/widgets/common.dart';
+import 'package:lift_flow/widgets/set_type.dart';
 
 void main() {
   group('units', () {

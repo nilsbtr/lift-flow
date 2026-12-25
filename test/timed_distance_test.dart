@@ -17,6 +17,7 @@ import 'package:lift_flow/domain/stats.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/features/gym/exercise_editor_sheet.dart';
 import 'package:lift_flow/features/gym/exercise_picker_sheet.dart';
+import 'package:lift_flow/features/workout/set_columns.dart';
 import 'package:lift_flow/features/workout/set_row.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';

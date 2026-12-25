@@ -20,10 +20,10 @@ import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/periodic_builder.dart';
 import '../../widgets/plan_list.dart';
-import '../gym/gym_screen.dart';
+import '../gym/template_card.dart';
 import '../gym/template_folders.dart';
-import '../history/history_screen.dart';
 import '../history/workout_day_sheet.dart';
+import '../history/workout_summary_card.dart';
 import '../settings/backup_actions.dart';
 import '../workout/workout_actions.dart';
 

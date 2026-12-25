@@ -6,7 +6,7 @@ import '../../domain/units.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/bar_view.dart';
-import '../../widgets/common.dart';
+import '../../widgets/set_type.dart';
 import 'workout_controller.dart';
 
 /// Where the plates go, e.g. "Per side".

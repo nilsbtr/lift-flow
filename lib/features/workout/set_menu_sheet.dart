@@ -12,6 +12,8 @@ import '../../widgets/common.dart';
 import '../../widgets/set_type.dart';
 import 'workout_controller.dart';
 
+
+
 enum _SetAction { note, delete }
 
 /// Set type, note and delete for one set of [exercise]. With a [bar], it shows
@@ -105,49 +107,6 @@ void removeSetWithUndo(
     settled.then((_) {
       if (open) messenger.hideCurrentSnackBar();
     }),
-  );
-}
-
-/// Asks for a note. Returns null on cancel and '' to remove the note.
-Future<String?> askNote(
-  BuildContext context, {
-  required String title,
-  required String hint,
-  String initial = '',
-}) {
-  final ctrl = TextEditingController(text: initial);
-  return showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        maxLength: 200,
-        minLines: 1,
-        maxLines: 3,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: InputDecoration(hintText: hint, counterText: ''),
-      ),
-      actions: [
-        if (initial.isNotEmpty)
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, ''),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            child: const Text('Remove'),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-          child: const Text('Save'),
-        ),
-      ],
-    ),
   );
 }
 
