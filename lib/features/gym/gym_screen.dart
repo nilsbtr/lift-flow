@@ -321,6 +321,16 @@ class _ExerciseList extends ConsumerWidget {
       for (final s in sections) ...[?s.title, ...s.exercises],
       if (suggestions.isNotEmpty) ...['Suggestions', ...suggestions],
     ];
+    final noMatch = rows.isEmpty && archived.isEmpty;
+    final name = exerciseKey(query);
+    final canCreate =
+        name.isNotEmpty &&
+        !noMatch &&
+        ![
+          ...list,
+          ...allArchived,
+          ...suggestions,
+        ].any((e) => exerciseKey(e.name) == name);
 
     String subtitle(Exercise e) {
       final use = usage?[e.id];
@@ -350,7 +360,7 @@ class _ExerciseList extends ConsumerWidget {
           SliverFloatingHeader(
             child: Material(color: theme.scaffoldBackgroundColor, child: field),
           ),
-        if (rows.isEmpty && archived.isEmpty)
+        if (noMatch)
           SliverFillRemaining(
             hasScrollBody: false,
             child: EmptyState(
@@ -392,6 +402,10 @@ class _ExerciseList extends ConsumerWidget {
               selectedId: selectedId,
               onOpen: open,
             ),
+          ),
+        if (canCreate)
+          SliverToBoxAdapter(
+            child: PickerAction(label: 'Create “$query”', onTap: create),
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 96)),
       ],

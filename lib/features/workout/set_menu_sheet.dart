@@ -136,7 +136,7 @@ void _offerUndo(
   // Undo must not outlive the delete, e.g. after Finish.
   unawaited(
     settled.then((_) {
-      if (open) messenger.hideCurrentSnackBar();
+      if (open && messenger.mounted) messenger.hideCurrentSnackBar();
     }),
   );
 }

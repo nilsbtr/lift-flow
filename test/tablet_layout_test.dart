@@ -335,10 +335,15 @@ void main() {
       expect(find.text('Bench press'), findsNothing);
     }
 
+    // A new one is on offer below the matches, unless it is there already.
+    await tester.enterText(find.byType(TextField), 'squa');
+    await settle(tester);
+    expect(find.text('Create “squa”'), findsOneWidget);
     // Common exercises can be added from here.
     await tester.enterText(find.byType(TextField), 'pullup');
     await settle(tester);
     expect(find.text('SUGGESTIONS'), findsOneWidget);
+    expect(find.textContaining('Create'), findsNothing);
     await tap(tester, find.widgetWithText(ListTile, 'Pull-up'));
     expect(top('Pull-up'), lessThan(top('SUGGESTIONS')));
     await tap(tester, find.widgetWithText(ListTile, 'Pull-up'));

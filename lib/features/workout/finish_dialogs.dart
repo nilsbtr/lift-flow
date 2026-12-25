@@ -20,11 +20,21 @@ Future<UncheckedChoice?> showFinishDialog(
   WorkoutDraft draft,
 ) {
   final live = draft.isLive;
+  final done = draft.completedSets;
   final entered = draft.enteredSets;
-  final logged = draft.completedSets + entered;
+  final logged = done + entered;
   final open = draft.openSets;
   final fillable = draft.markableSets - entered;
-  final noTick = entered == 0 ? '' : ', $entered without a ✓';
+  final total = _sets(logged + open);
+  // Sets that were only typed are kept, so it says so. The count of the others
+  // is the one in the app bar.
+  final kept = entered == 0
+      ? '$done of $total ${done == 1 ? 'is' : 'are'} logged.'
+      : done == 0
+      ? '$entered of $total ${entered == 1 ? 'has' : 'have'} your numbers but '
+            'no ✓ and will be saved.'
+      : '$done of $total ${done == 1 ? 'is' : 'are'} logged, plus $entered '
+            'with your numbers but no ✓.';
   return showDialog<UncheckedChoice>(
     context: context,
     builder: (ctx) {
@@ -32,9 +42,7 @@ Future<UncheckedChoice?> showFinishDialog(
       if (open == 0) {
         return AlertDialog(
           title: const Text('Finish workout?'),
-          content: entered == 0
-              ? null
-              : Text('${_sets(logged)} logged$noTick.'),
+          content: entered == 0 ? null : Text(kept),
           actions: [
             TextButton(onPressed: pop, child: const Text('Cancel')),
             TextButton(
@@ -66,9 +74,7 @@ Future<UncheckedChoice?> showFinishDialog(
             if (logged == 0)
               'Tick a set to log it.'
             else
-              '$logged of ${_sets(logged + open)} '
-                  '${logged == 1 ? 'is' : 'are'} logged$noTick. '
-                  'The ${open == 1 ? 'other one' : 'other $open'} won’t be '
+              '$kept The ${open == 1 ? 'other one' : 'other $open'} won’t be '
                   'saved.',
             if (fillable > 0)
               'Logging ${some ? 'more' : 'all'} fills in the suggested numbers.',

@@ -71,7 +71,8 @@ class _LiveWorkoutRouteState extends ConsumerState<LiveWorkoutRoute> {
     asked.add(id);
     final draft = await ref.read(workoutEditorProvider(id).future);
     final lastSet = draft.lastSetAt;
-    if (!mounted || (draft.completedSets > 0 && lastSet == null)) return;
+    final logged = draft.completedSets + draft.enteredSets;
+    if (!mounted || (logged > 0 && lastSet == null)) return;
     final choice = await askForgotten(
       context,
       running: DateTime.now().difference(live.startedAt),
@@ -262,16 +263,24 @@ class WorkoutScreen extends ConsumerWidget {
         },
       ),
     );
-    if (live) return screen;
-    // Edits of a past workout are kept as they are made, so going back means
-    // Done: the totals have to follow, and an unchecked set asks first.
+    // A live workout goes on when it is left, except for an empty one, which
+    // was most likely started by mistake. Edits of a past workout are kept as
+    // they are made, so going back means Done: the totals have to follow, and
+    // an unchecked set asks first.
     return PopScope(
-      canPop: false,
+      canPop: live && draft.exercises.isNotEmpty,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_save(context, ref));
+        if (didPop) return;
+        unawaited(live ? _leaveEmpty(context, ref) : _save(context, ref));
       },
       child: screen,
     );
+  }
+
+  Future<void> _leaveEmpty(BuildContext context, WidgetRef ref) async {
+    final editor = ref.read(workoutEditorProvider(workoutId).notifier);
+    if (editor.isBlank) await editor.discard();
+    if (context.mounted) context.go('/');
   }
 
   Future<void> _useTemplate(
@@ -340,10 +349,9 @@ class WorkoutScreen extends ConsumerWidget {
   }
 
   Future<void> _discard(BuildContext context, WidgetRef ref, bool live) async {
-    final draft = ref.read(workoutEditorProvider(workoutId)).requireValue;
-    // Nothing is lost with an empty one.
+    final editor = ref.read(workoutEditorProvider(workoutId).notifier);
     final ok =
-        draft.isBlank ||
+        editor.isBlank ||
         await confirm(
           context,
           title: live ? 'Discard workout?' : 'Delete workout?',
@@ -351,8 +359,9 @@ class WorkoutScreen extends ConsumerWidget {
           action: live ? 'Discard' : 'Delete',
           destructive: true,
         );
-    if (!ok) return;
-    await ref.read(workoutEditorProvider(workoutId).notifier).discard();
+    if (!ok || !context.mounted) return;
+    _hideUndo(context);
+    await editor.discard();
     if (!context.mounted) return;
     // A past workout's detail page pops itself when this returns true.
     if (live) {
@@ -367,13 +376,7 @@ class WorkoutScreen extends ConsumerWidget {
     final editor = ref.read(workoutEditorProvider(workoutId).notifier);
     final draft = ref.read(workoutEditorProvider(workoutId)).requireValue;
     if (draft.completedSets == 0 && draft.markableSets == 0) {
-      if (draft.exercises.isNotEmpty || draft.workout.exerciseCount > 0) {
-        await _discard(context, ref, false);
-        return;
-      }
-      await editor.discard();
-      if (context.mounted) context.pop(true);
-      return;
+      return _discard(context, ref, false);
     }
     if (draft.openSets > 0) {
       final choice = await showFinishDialog(context, draft);
@@ -385,6 +388,7 @@ class WorkoutScreen extends ConsumerWidget {
       }
       if (choice == UncheckedChoice.log) editor.markAllDone();
     }
+    _hideUndo(context);
     await editor.finish();
     if (context.mounted) context.pop();
   }
@@ -394,7 +398,7 @@ class WorkoutScreen extends ConsumerWidget {
     final draft = ref.read(workoutEditorProvider(workoutId)).requireValue;
     if (!draft.isLive) return _save(context, ref);
 
-    if (draft.isBlank) return _discard(context, ref, true);
+    if (editor.isBlank) return _discard(context, ref, true);
     if (draft.completedSets == 0 && draft.markableSets == 0) {
       final ok = await confirm(
         context,
@@ -403,19 +407,22 @@ class WorkoutScreen extends ConsumerWidget {
         action: 'Discard',
         destructive: true,
       );
-      if (!ok) return;
+      if (!ok || !context.mounted) return;
+      _hideUndo(context);
       await editor.discard();
       if (context.mounted) context.go('/');
       return;
     }
 
     // With every planned set done there is nothing to ask.
-    final planDone = draft.workout.templateId != null && draft.openSets == 0;
+    final planDone =
+        draft.workout.templateId != null && draft.uncheckedSets == 0;
     final unchecked = planDone
         ? UncheckedChoice.drop
         : await showFinishDialog(context, draft);
     if (unchecked == null || !context.mounted) return;
     if (unchecked == UncheckedChoice.discard) {
+      _hideUndo(context);
       await editor.discard();
       if (context.mounted) context.go('/');
       return;
@@ -439,6 +446,10 @@ class WorkoutScreen extends ConsumerWidget {
   }
 }
 
+/// For the end of a workout: there is nothing left that Undo could bring back.
+void _hideUndo(BuildContext context) =>
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
 /// Finishes the live workout, goes home and shows its summary.
 Future<void> _finishAndSummarize(
   BuildContext context,
@@ -446,6 +457,7 @@ Future<void> _finishAndSummarize(
   int workoutId, {
   DateTime? endedAt,
 }) async {
+  _hideUndo(context);
   final saved = await ref
       .read(workoutEditorProvider(workoutId).notifier)
       .finish(endedAt: endedAt);
@@ -795,7 +807,10 @@ class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
         ?.byId(ex.id);
     if (now == null) return;
     // A done set is what was lifted, so who changes it has to say so.
-    final done = now.sets.where((s) => s.isCompleted).length;
+    final done = [
+      for (final (i, s) in now.sets.indexed)
+        if (s.isCompleted || (draft?.isEntered(now, i) ?? false)) s,
+    ].length;
     var openOnly = false;
     if ((draft?.isLive ?? false) && done > 0 && done < now.sets.length) {
       final choice = await pickOption(

@@ -132,6 +132,27 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('going back from an empty workout ends it', (tester) async {
+    await pumpApp(tester);
+    await tap(tester, find.text('Start workout'));
+    for (var i = 0; i < 2; i++) {
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+    }
+    expect(find.byType(WorkoutScreen), findsNothing);
+    expect(find.text('Start workout'), findsOneWidget);
+
+    // With an exercise it goes on.
+    await tap(tester, find.text('Start workout'));
+    await tap(tester, find.widgetWithText(ListTile, 'Bench press'));
+    await tap(tester, find.text('Add 1'));
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(WorkoutScreen), findsNothing);
+    expect(find.text('Start workout'), findsNothing);
+    await close(tester);
+  });
+
   testWidgets('a past workout can be logged from a template', (tester) async {
     await pumpApp(tester, template);
     router.go('/history');

@@ -907,11 +907,7 @@ void main() {
 
       final result = await editor.replaceExercise(a.id, curl, openOnly: true);
       expect(result!.cleared, isFalse);
-      expect(cards(), [
-        (bench.id, '$s1'),
-        (curl.id, '$s2 $s3'),
-        before.last,
-      ]);
+      expect(cards(), [(bench.id, '$s1'), (curl.id, '$s2 $s3'), before.last]);
       expect(drafts(id).map((e) => e.supersetGroup), [1, 1, 1]);
       expect(drafts(id)[1].sets.map((s) => (s.loadKg, s.position)), [
         (null, 0),
@@ -937,6 +933,85 @@ void main() {
       ]);
       expect(b.id, drafts(id).last.id);
     });
+
+    test('a partly replaced superset keeps its rounds', () async {
+      final (id, editor) = await open([bench, row], sets: 3);
+      final [a, b] = drafts(id);
+      await editor.linkWithNext(a.id);
+      editor.setExerciseNote(a.id, 'Rack taken');
+      log(editor, a, 0, 60);
+      log(editor, b, 0, 40);
+      container.read(restTimerProvider.notifier).skip();
+      final curl = await exercises.create(
+        name: 'Curl',
+        muscleGroup: MuscleGroup.biceps,
+        trackingType: TrackingType.weights,
+      );
+      await editor.replaceExercise(a.id, curl, openOnly: true);
+      final split = drafts(id)[1];
+      expect(split.note, isNull, reason: 'stays with what was lifted');
+      expect((split.roundOf(0), split.rounds), (1, 3));
+
+      // The second round goes on with the second set of the other exercise.
+      log(editor, split, 0, 20);
+      expect(container.read(restTimerProvider), isNull);
+      final draft = container.read(workoutEditorProvider(id)).requireValue;
+      expect(nextFocus(draft, split.id, 0)!.setId, b.sets[1].id);
+      log(editor, b, 1, 40);
+      expect(container.read(restTimerProvider), isNotNull);
+      container.read(restTimerProvider.notifier).skip();
+    });
+
+    test('a replaced set without its ✓ waits for a new number', () async {
+      // Row has history, so its weight would be suggested.
+      final (first, before) = await open([row], sets: 1);
+      log(before, drafts(first).single, 0, 40);
+      await finish(before, first, 1);
+      final pullUp = await exercises.create(
+        name: 'Pull-up',
+        muscleGroup: MuscleGroup.back,
+        trackingType: TrackingType.bodyweight,
+      );
+      final (id, editor) = await open([pullUp]);
+      final a = drafts(id).single;
+      WorkoutDraft now() =>
+          container.read(workoutEditorProvider(id)).requireValue;
+      editor
+        ..setReps(a.id, a.sets[0].id, 8)
+        ..setReps(a.id, a.sets[1].id, 7);
+      expect(editor.toggleDone(a.id, a.sets[0].id), CompleteResult.ok);
+      expect((now().completedSets, now().enteredSets), (1, 1));
+
+      await editor.replaceExercise(a.id, row);
+      expect(drafts(id).single.hintFor(0).load, 40);
+      expect((now().completedSets, now().enteredSets), (0, 0));
+      expect(drafts(id).single.sets.map((s) => s.reps), [8, 7]);
+
+      // It counts again once someone types in it.
+      editor.setLoad(a.id, a.sets[0].id, 45);
+      expect(now().enteredSets, 1);
+      expect(await editor.finish(), isTrue);
+      final saved = (await stored(id)).single.sets.single;
+      expect((saved.loadKg, saved.reps), (45, 8));
+    });
+
+    test(
+      'a typed set counts as lifted when the exercise is replaced',
+      () async {
+        final (id, editor) = await open([bench], sets: 3);
+        final a = drafts(id).single;
+        log(editor, a, 0, 60);
+        editor
+          ..setLoad(a.id, a.sets[1].id, 60)
+          ..setReps(a.id, a.sets[1].id, 7);
+        await editor.replaceExercise(a.id, row, openOnly: true);
+        expect(drafts(id).map((e) => (e.exercise.id, e.sets.length)), [
+          (bench.id, 2),
+          (row.id, 1),
+        ]);
+        expect(drafts(id).first.sets.map((s) => s.reps), [8, 7]);
+      },
+    );
 
     test('undoing a replacement brings back loads and later sets', () async {
       final (id, editor) = await open([bench]);
@@ -975,7 +1050,8 @@ void main() {
       log(before, drafts(first).single, 0, 50);
       await finish(before, first, 1);
 
-      final (id, editor) = await open([bench], sets: 4);
+      final (id, opened) = await open([bench], sets: 4);
+      var editor = opened;
       final a = drafts(id).single;
       WorkoutDraft now() =>
           container.read(workoutEditorProvider(id)).requireValue;
@@ -987,10 +1063,17 @@ void main() {
       await editor.addWarmups(a.id);
       expect((now().completedSets, now().enteredSets), (2, 1));
 
-      // Taking the ✓ away is a choice; typing in it again is one too.
+      // Taking the ✓ away is a choice, also after a restart; new numbers are
+      // one too, a note isn’t.
       editor.toggleDone(a.id, a.sets[1].id);
       expect((now().completedSets, now().enteredSets), (1, 1));
       expect(now().openSets, now().totalSets - 2);
+      editor.setNote(a.id, a.sets[1].id, 'Too heavy');
+      await pumpEventQueue();
+      container.invalidate(workoutEditorProvider(id));
+      await container.read(workoutEditorProvider(id).future);
+      expect((now().completedSets, now().enteredSets), (1, 1));
+      editor = container.read(workoutEditorProvider(id).notifier);
       editor.setReps(a.id, a.sets[1].id, 6);
       expect(now().enteredSets, 2);
       editor.toggleDone(a.id, a.sets[1].id);

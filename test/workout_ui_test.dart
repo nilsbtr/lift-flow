@@ -404,7 +404,10 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('1 of 3 sets is logged, 1 without a ✓.'),
+        find.textContaining(
+          '1 of 3 sets has your numbers but no ✓ and will be saved. '
+          'The other 2 won’t be saved.',
+        ),
         findsOneWidget,
       );
       await tester.tap(find.text('Finish with 1 set'));
@@ -811,7 +814,7 @@ void main() {
       await back(tester);
       expect(find.text('Save workout?'), findsOneWidget);
       expect(
-        find.textContaining('2 of 3 sets are logged, 2 without a ✓.'),
+        find.textContaining('2 of 3 sets have your numbers but no ✓'),
         findsOneWidget,
       );
       await tester.tap(find.text('Keep editing'));
@@ -834,6 +837,24 @@ void main() {
       expect(find.text('home'), findsOneWidget);
       final w = (await tester.runAsync(() => repo.load(id)))!;
       expect(w.workout.totalSets, 2);
+      await close(tester);
+    });
+
+    testWidgets('losing its last exercise is no reason to drop it silently', (
+      tester,
+    ) async {
+      final id = await pump(tester, reps: [5], done: 1, saved: true);
+      await tester.tap(find.byTooltip('Exercise options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.pump();
+      expect(find.text('Undo'), findsOneWidget);
+      await back(tester);
+      expect(find.text('Delete workout?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Add your first exercise'), findsOneWidget);
+      expect(await tester.runAsync(() => repo.load(id)), isNotNull);
       await close(tester);
     });
 
