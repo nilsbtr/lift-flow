@@ -9,6 +9,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 import 'set_type.dart';
+import 'text_metrics.dart';
 
 /// Logged sets of one exercise, one per line: label, load and reps with the
 /// loads lined up, and the type and effort at the end. Sets in [records] get a
@@ -48,33 +49,40 @@ class SetList extends StatelessWidget {
         ),
     ];
 
-    // Unscaled, as the spacers in the text scale with it.
     final painter = TextPainter(textDirection: TextDirection.ltr);
-    double width(List<InlineSpan> spans) {
+    double width(
+      List<InlineSpan> spans, [
+      TextScaler scaler = TextScaler.noScaling,
+    ]) {
       painter
         ..text = TextSpan(children: spans, style: text.item)
+        ..textScaler = scaler
         ..layout();
       return painter.width;
     }
 
-    final loads = [for (final p in parts) width([TextSpan(text: p.load)])];
+    final scaler = MediaQuery.textScalerOf(context);
+    final scale = textScaleOf(context);
+    // Unscaled, as the spacers in the text scale with it.
+    final loads = [
+      for (final p in parts) width([TextSpan(text: p.load)]),
+    ];
     final column = loads.fold(0.0, math.max);
     final widest = [
       for (final (i, p) in parts.indexed)
-        if (p.load != null) column - loads[i] + width(_valueSpans(p, text)),
+        if (p.load != null)
+          (column - loads[i]) * scale + width(_valueSpans(p, text), scaler),
     ].fold(0.0, math.max);
     painter.dispose();
 
-    final scaler = MediaQuery.textScalerOf(context);
     final taken =
-        scaler.scale(SetPill.width) +
-        Space.md +
-        scaler.scale(records.isEmpty ? 0 : _trophyWidth);
+        (SetPill.width + (records.isEmpty ? 0 : _trophyWidth)) * scale +
+        Space.md;
 
     return LayoutBuilder(
       builder: (context, box) {
         // Where a lined up set would break, they all start at the left.
-        final aligned = scaler.scale(widest) <= box.maxWidth - taken;
+        final aligned = widest <= box.maxWidth - taken;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: Space.xs,
@@ -140,10 +148,7 @@ class _SetLine extends StatelessWidget {
     final value = text.item.copyWith(
       color: type.isWarmup ? lift.muted : scheme.onSurface,
     );
-    final side = [
-      if (type != SetType.normal) type.label,
-      ?effort,
-    ].join(' · ');
+    final side = [if (type != SetType.normal) type.label, ?effort].join(' · ');
     final load = [?parts.load, ?parts.loadUnit].join(' ');
 
     return Semantics(

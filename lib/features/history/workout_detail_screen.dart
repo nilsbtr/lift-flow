@@ -42,12 +42,12 @@ class WorkoutDetailScreen extends ConsumerWidget {
     if (loaded == null) {
       return Scaffold(
         appBar: PageBar('', back: back),
-        body: async.isLoading
-            ? const LoadingView()
-            : const EmptyState(
+        body: async.hasValue
+            ? const EmptyState(
                 icon: AppIcons.history,
                 title: 'Workout not found',
-              ),
+              )
+            : PendingView([workoutDetailProvider(workoutId)]),
       );
     }
 
@@ -115,17 +115,12 @@ class WorkoutDetailScreen extends ConsumerWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                // Lines break between the parts and keep the dot at their end.
-                [
-                  for (final part in [
-                    fmtDay(w.startedAt),
-                    '${fmtTime(context, w.startedAt)}–'
-                        '${fmtTime(context, end)}',
-                    if (w.bodyweightKg case final kg?)
-                      'BW ${fmtWeight(kg, unit)} ${unit.label}',
-                  ])
-                    part.replaceAll(' ', '\u00A0').replaceAll('–', '–\u2060'),
-                ].join('\u00A0· '),
+                metaLine([
+                  fmtDay(w.startedAt),
+                  '${fmtTime(context, w.startedAt)}–${fmtTime(context, end)}',
+                  if (w.bodyweightKg case final kg?)
+                    'BW ${fmtWeight(kg, unit)} ${unit.label}',
+                ]),
                 style: text.support,
               ),
               if (records > 0) RecordsTag(records),

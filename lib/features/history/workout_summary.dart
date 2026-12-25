@@ -45,19 +45,18 @@ class WorkoutSummary extends ConsumerWidget {
           ],
         ),
         Text(
-          [
+          metaLine([
             if (showTime) fmtTime(context, w.startedAt),
             fmtDuration(workoutTime(w)),
             fmtCount(w.totalSets, 'set'),
             if (w.totalVolumeKg > 0) fmtVolume(w.totalVolumeKg, unit),
-          ].join(' · '),
+          ]),
           style: text.support,
         ),
         // The count holds the line until the names are loaded.
         if (n > 0)
           Text(
-            content?.exercises.join(', ') ??
-                fmtCount(n, 'exercise'),
+            content?.exercises.join(', ') ?? fmtCount(n, 'exercise'),
             style: text.caption,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,

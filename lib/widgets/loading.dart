@@ -1,7 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderBase;
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
+import 'empty_state.dart';
 
 /// Stands in for a page while its data loads. The data is on the device and
 /// usually there at once, so the outline only fades in when it takes longer.
@@ -33,4 +37,29 @@ class LoadingView extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Stands in for what [providers] load: a [LoadingView], or a way to try again
+/// when one of them failed.
+class PendingView extends ConsumerWidget {
+  const PendingView(this.providers, {super.key});
+  final List<ProviderBase<AsyncValue<Object?>>> providers;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final failed = [
+      for (final p in providers)
+        if (ref.watch(p) case AsyncValue(hasError: true, hasValue: false)) p,
+    ];
+    if (failed.isEmpty) return const LoadingView();
+    return EmptyState(
+      icon: AppIcons.info,
+      title: 'Couldn’t load this',
+      message: 'Your data is still on this phone.',
+      action: OutlinedButton(
+        onPressed: () => failed.forEach(ref.invalidate),
+        child: const Text('Try again'),
+      ),
+    );
+  }
 }

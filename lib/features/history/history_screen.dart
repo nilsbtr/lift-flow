@@ -146,7 +146,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
     Widget body;
     if (list == null) {
-      body = const LoadingView();
+      body = PendingView([
+        historyProvider,
+        if (exercise != null) _exerciseWorkoutsProvider(exercise.id),
+      ]);
     } else if (all!.isEmpty) {
       body = EmptyState(
         icon: AppIcons.history,
@@ -239,41 +242,59 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: CustomMultiChildLayout(
+        delegate: _HeadedLayout(),
         children: [
-          Reveal(
-            child: _searching && hasHistory
-                ? SearchField(
-                    controller: _query,
-                    hintText: 'Search by name',
-                    onChanged: (_) => setState(() {}),
-                  )
-                : null,
-          ),
-          if (hasHistory)
-            Container(
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-              child: ChipWrap(
+          LayoutId(
+            id: _Part.head,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _FilterChip(
-                    label: 'Template',
-                    value: templateName,
-                    onTap: _pickTemplate,
-                    onClear: () =>
-                        ref.read(_templateFilterProvider.notifier).set(null),
+                  Reveal(
+                    child: _searching && hasHistory
+                        ? SearchField(
+                            controller: _query,
+                            hintText: 'Search by name',
+                            onChanged: (_) => setState(() {}),
+                          )
+                        : null,
                   ),
-                  _FilterChip(
-                    label: 'Exercise',
-                    value: exerciseName,
-                    onTap: _pickExercise,
-                    onClear: () =>
-                        ref.read(_exerciseFilterProvider.notifier).set(null),
-                  ),
+                  if (hasHistory)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Space.lg,
+                        0,
+                        Space.lg,
+                        Space.xs,
+                      ),
+                      child: ChipWrap(
+                        children: [
+                          _FilterChip(
+                            label: 'Template',
+                            value: templateName,
+                            onTap: _pickTemplate,
+                            onClear: () => ref
+                                .read(_templateFilterProvider.notifier)
+                                .set(null),
+                          ),
+                          _FilterChip(
+                            label: 'Exercise',
+                            value: exerciseName,
+                            onTap: _pickExercise,
+                            onClear: () => ref
+                                .read(_exerciseFilterProvider.notifier)
+                                .set(null),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
-          Expanded(
+          ),
+          LayoutId(
+            id: _Part.results,
             child: ScrollEdge(
               top: true,
               bottom: false,
@@ -289,6 +310,30 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       ),
     );
   }
+}
+
+enum _Part { head, results }
+
+/// The search and filters above the results. They scroll by themselves rather
+/// than take more than half of a short window.
+class _HeadedLayout extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final head = layoutChild(
+      _Part.head,
+      BoxConstraints.tightFor(width: size.width)
+          .copyWith(maxHeight: size.height / 2),
+    );
+    positionChild(_Part.head, Offset.zero);
+    layoutChild(
+      _Part.results,
+      BoxConstraints.tight(Size(size.width, size.height - head.height)),
+    );
+    positionChild(_Part.results, Offset(0, head.height));
+  }
+
+  @override
+  bool shouldRelayout(_HeadedLayout old) => false;
 }
 
 class _FilterChip extends StatelessWidget {

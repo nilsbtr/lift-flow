@@ -399,6 +399,10 @@ abstract final class AppTheme {
           borderRadius: Radii.smAll,
           borderSide: BorderSide(color: red, width: 1.5),
         ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: Radii.smAll,
+          borderSide: BorderSide(color: red, width: 1.5),
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: surface,

@@ -19,6 +19,7 @@ Future<void> editPlates(BuildContext context, WidgetRef ref) async {
       unit: s.weightUnit,
       initial: parsePlates(s.plates, s.weightUnit),
     ),
+    form: true,
   );
   if (picked == null) return;
   final usual = parsePlates(null, s.weightUnit);
@@ -87,11 +88,25 @@ class _PlatesSheetState extends State<_PlatesSheet> {
       );
       return false;
     }
+    if (_has(_plates, kg)) {
+      setState(
+        () => _error =
+            '${fmtWeight(kg, widget.unit)} ${widget.unit.label} is already '
+            'there',
+      );
+      return false;
+    }
     _other.clear();
     _sizes = _sorted([..._sizes, kg]);
     _tick(kg, true);
     return true;
   }
+
+  void _reset(List<double> usual) => setState(() {
+    _plates = usual;
+    _other.clear();
+    _error = null;
+  });
 
   /// A size still in the field counts as added.
   void _done() {
@@ -103,50 +118,56 @@ class _PlatesSheetState extends State<_PlatesSheet> {
   Widget build(BuildContext context) {
     final unit = widget.unit;
     final usual = parsePlates(null, unit);
-    return AppSheet(
-      title: 'Plates',
-      message: 'Sizes you can load on each side, in ${unit.label}.',
-      inset: true,
-      footer: SheetFooter(label: 'Done', onPressed: _done),
-      children: [
-        ChipWrap(
-          children: [
-            for (final p in _sizes)
-              FilterChip(
-                label: Text(fmtWeight(p, unit)),
-                selected: _has(_plates, p),
-                onSelected: (on) => _tick(p, on),
-              ),
-          ],
-        ),
-        const SizedBox(height: Space.md),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: Space.sm,
-          children: [
-            Expanded(
-              child: NumberField(
-                controller: _other,
-                unit: unit.label,
-                hint: 'Other size',
-                error: _error,
-                onChanged: (_) => setState(() => _error = null),
-                onSubmitted: _addOther,
-              ),
-            ),
-            TextButton(onPressed: _addOther, child: const Text('Add')),
-          ],
-        ),
-        if (!_same(_plates, usual))
-          Align(
-            alignment: Alignment.centerLeft,
-            child: DialogAction(
-              'Use default',
-              onPressed: () => setState(() => _plates = usual),
-            ),
+    return DiscardGuard(
+      dirty: () =>
+          _other.text.trim().isNotEmpty || !_same(_plates, widget.initial),
+      child: AppSheet(
+        title: 'Plates',
+        message: 'Sizes you can load on each side, in ${unit.label}.',
+        closable: true,
+        inset: true,
+        footer: SheetFooter(label: 'Done', onPressed: _done),
+        children: [
+          ChipWrap(
+            children: [
+              for (final p in _sizes)
+                FilterChip(
+                  // Wide enough for the whole target, so the runs line up.
+                label: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: Space.xl),
+                  child: Text(fmtWeight(p, unit), textAlign: TextAlign.center),
+                ),
+                  selected: _has(_plates, p),
+                  onSelected: (on) => _tick(p, on),
+                ),
+            ],
           ),
-        const SizedBox(height: Space.sm),
-      ],
+          const SizedBox(height: Space.md),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.sm,
+            children: [
+              Expanded(
+                child: NumberField(
+                  controller: _other,
+                  unit: unit.label,
+                  hint: 'Other size',
+                  error: _error,
+                  onChanged: (_) => setState(() => _error = null),
+                  onSubmitted: _addOther,
+                ),
+              ),
+              TextButton(onPressed: _addOther, child: const Text('Add')),
+            ],
+          ),
+          Reveal(
+            child: _same(_plates, usual)
+                ? null
+                : LinkButton('Use default', onPressed: () => _reset(usual)),
+          ),
+          const SizedBox(height: Space.sm),
+        ],
+      ),
     );
   }
 }

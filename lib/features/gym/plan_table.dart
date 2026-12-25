@@ -37,21 +37,37 @@ class PlanTable extends StatefulWidget {
 }
 
 class _PlanTableState extends State<PlanTable> {
-  late final List<int> _keys = [for (var i = 0; i < widget.sets.length; i++) i];
-  late int _nextKey = _keys.length;
+  final _keys = <int>[];
+  int _nextKey = 0;
 
   /// Keys of the sets that follow the field being typed in. They are fixed
   /// when it gets the focus, so passing another set's value adds none.
   Set<int> _linked = const {};
 
   @override
+  void initState() {
+    super.initState();
+    _matchKeys();
+  }
+
+  @override
   void didUpdateWidget(PlanTable old) {
     super.didUpdateWidget(old);
-    while (_keys.length > widget.sets.length) {
+    _matchKeys(old.sets);
+  }
+
+  /// Gives a set that undo brought back a key at its place in [before].
+  void _matchKeys([List<SetPlan> before = const []]) {
+    final sets = widget.sets;
+    while (_keys.length > sets.length) {
       _keys.removeLast();
     }
-    while (_keys.length < widget.sets.length) {
-      _keys.add(_nextKey++);
+    while (_keys.length < sets.length) {
+      var at = 0;
+      while (at < _keys.length && before.elementAtOrNull(at) == sets[at]) {
+        at++;
+      }
+      _keys.insert(at, _nextKey++);
     }
   }
 
@@ -153,6 +169,7 @@ class _PlanTableState extends State<PlanTable> {
             child: PlanRow(
               exercise: e,
               plan: plan,
+              index: i,
               label: labels[i],
               unit: widget.unit,
               onFocus: (f) => _onFocus(i, f),

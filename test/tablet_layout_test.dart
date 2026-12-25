@@ -123,7 +123,8 @@ void main() {
         child: MaterialApp.router(
           theme: AppTheme.light(),
           routerConfig: router,
-          builder: (_, child) => AppLockGate(child: child!),
+          builder: (_, child) =>
+              AdaptiveTheme(child: AppLockGate(child: child!)),
         ),
       ),
     );

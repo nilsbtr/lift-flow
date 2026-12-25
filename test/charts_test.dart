@@ -1,11 +1,11 @@
-import 'package:flutter/rendering.dart'
-    show CustomSemanticsAction, RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/domain/stats.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/widgets/charts/axis_chart.dart';
 import 'package:lift_flow/widgets/charts/balance_bars.dart';
 import 'package:lift_flow/widgets/charts/dot_calendar.dart';
 import 'package:lift_flow/widgets/charts/scale.dart';
@@ -154,7 +154,7 @@ void main() {
       for (final label in ['Sets', 'Weeks', 'Calendar', 'Timeline']) {
         expect(find.bySemanticsLabel(label), findsOneWidget);
       }
-      expect(find.bySemanticsLabel('Chest: 12 sets a week'), findsOneWidget);
+      expect(find.bySemanticsLabel('Chest: 12 sets a week, on target'), findsOneWidget);
     });
 
     testWidgets('long weekly ranges, averages and bands at 320 dp ($theme)', (
@@ -213,7 +213,7 @@ void main() {
       expect(find.bySemanticsLabel('Average 2'), findsOneWidget);
       // 288 dp of width fit 15 week columns.
       expect(find.bySemanticsLabel('15 weeks shown'), findsOneWidget);
-      expect(find.bySemanticsLabel('Chest: 5 sets a week'), findsOneWidget);
+      expect(find.bySemanticsLabel('Chest: 5 sets a week, on target'), findsOneWidget);
     });
   }
 
@@ -318,17 +318,22 @@ void main() {
           )
           .first,
     );
-    // Below Monday, where the untrained Tuesday is.
-    await tester.tapAt(Offset(grid.right - 8, grid.top + 50));
+    // Below Monday: a near miss counts, the middle of Tuesday is Tuesday.
+    final cell = (grid.bottom - grid.top - 6 * 3 - 20) / 7;
+    expect(cell, greaterThan(14));
+    await tester.tapAt(Offset(grid.right - 8, grid.top + 42));
     expect(opened, [DateTime(2025, 3, 10)]);
     // Far from any training day.
     await tester.tapAt(Offset(grid.right - 8, grid.bottom - 8));
     expect(opened, hasLength(1));
 
-    tester.semantics.customAction(
-      find.semantics.byLabel('Calendar'),
-      const CustomSemanticsAction(label: 'Open Mon 6 Jan'),
-    );
+    // A screen reader starts at the latest day and steps through them all.
+    final node = find.semantics.byLabel('Calendar');
+    expect(node.evaluate().single.value, 'Monday 10 March, 12 sets');
+    tester.semantics.decrease(node);
+    await tester.pump();
+    expect(node.evaluate().single.value, 'Monday 6 January, 9 sets');
+    tester.semantics.tap(node);
     expect(opened.last, DateTime(2025, 1, 6));
     handle.dispose();
   });
@@ -411,5 +416,39 @@ void main() {
     await tester.tapAt(right);
     await tester.pump();
     expect(find.text('Point 2'), findsNothing);
+  });
+
+  testWidgets('a trend shows the best from before its range', (tester) async {
+    int? selected = -1;
+    Widget chart(List<TrendPoint> points) => host(
+      TrendChart(
+        points: points,
+        semanticLabel: 'Trend',
+        describe: (i) => 'Point $i',
+        onSelect: (i) => selected = i,
+      ),
+    );
+    final points = [
+      TrendPoint(DateTime(2026, 5), 80, best: 120),
+      TrendPoint(DateTime(2026, 5, 8), 85, best: 120),
+    ];
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(chart(points));
+    await tester.pumpAndSettle();
+    final axis = tester.widget<AxisChart>(find.byType(AxisChart));
+    expect(axis.y.max, greaterThanOrEqualTo(120));
+
+    // A screen reader goes from the latest point to the one before.
+    final node = find.semantics.byLabel('Trend');
+    expect(node.evaluate().single.value, 'Point 1');
+    tester.semantics.decrease(node);
+    await tester.pump();
+    expect((node.evaluate().single.value, selected), ('Point 0', 0));
+
+    // Other data drops the selection, and the owner hears of it.
+    await tester.pumpWidget(chart([...points, TrendPoint(DateTime(2026, 6), 90)]));
+    await tester.pumpAndSettle();
+    expect((node.evaluate().single.value, selected), ('Point 2', null));
+    handle.dispose();
   });
 }

@@ -1,10 +1,12 @@
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/common.dart';
+import '../../widgets/control_tile.dart';
+import '../../widgets/text_metrics.dart';
 import 'workout_controller.dart';
 
 class BodyweightField extends ConsumerStatefulWidget {
@@ -40,35 +42,28 @@ class _BodyweightFieldState extends ConsumerState<BodyweightField> {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     return Padding(
       padding: const EdgeInsets.fromLTRB(Space.xs, 0, Space.xs, Space.md),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Body weight for this workout',
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-          ),
-          SizedBox(
-            width: 110,
-            child: TextField(
+      child: ControlTile(
+        title: 'Body weight',
+        subtitle: 'For this workout',
+        inset: false,
+        control: SizedBox(
+          width: 110 * textScaleOf(context),
+          child: Semantics(
+            label: 'Body weight for this workout',
+            child: NumberField(
               controller: _ctrl,
-              textAlign: TextAlign.center,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                hintText: '–',
-                suffixText: unit.label,
-              ),
+              unit: unit.label,
+              hint: '–',
               onChanged: (v) {
                 final n = parseNumber(v);
                 ref
                     .read(workoutEditorProvider(widget.workoutId).notifier)
                     .setBodyweight(n == null ? null : unitToKg(n, unit));
               },
+              onSubmitted: FocusScope.of(context).unfocus,
             ),
           ),
-        ],
+        ),
       ),
     );
   }

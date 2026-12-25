@@ -28,14 +28,19 @@ class ProgressScreen extends ConsumerWidget {
         history.isNotEmpty &&
             (ref.watch(muscleBalanceProvider) == null ||
                 ref.watch(topLiftsProvider) == null ||
-                ref.watch(prHistoryProvider).isLoading &&
-                    !ref.watch(prHistoryProvider).hasValue);
+                !ref.watch(prHistoryProvider).hasValue);
 
     if (loading || history.isEmpty && weights.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('Progress')),
         body: loading
-            ? const LoadingView()
+            ? PendingView([
+                historyProvider,
+                bodyweightEntriesProvider,
+                exercisesProvider,
+                statFactsProvider,
+                prHistoryProvider,
+              ])
             : const EmptyState(
                 icon: AppIcons.progress,
                 title: 'No progress yet',

@@ -45,6 +45,7 @@ class RepMaxCard extends StatelessWidget {
     }) => ConstrainedBox(
       constraints: const BoxConstraints(minHeight: kCompactTap),
       child: Row(
+        spacing: Space.sm,
         children: [
           Expanded(flex: 2, child: Text(reps, style: item ?? text.label)),
           Expanded(flex: 3, child: Text(best, style: value ?? text.label)),
@@ -69,8 +70,8 @@ class RepMaxCard extends StatelessWidget {
           for (final r in rows)
             row(
               '${r.reps}',
-              load(r.loadKg),
-              fmtDate(r.date).replaceAll(' ', '\u00A0'),
+              noBreak(load(r.loadKg)),
+              noBreak(fmtRecentDate(r.date)),
               item: text.item,
               value: text.value,
               caption: text.caption,

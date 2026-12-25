@@ -45,12 +45,17 @@ String weekdayLetter(int weekday) => 'MTWTFSS'[weekday - 1];
 /// "Thursday 24 December", for screen readers.
 String fmtSpokenDay(DateTime d) => _spoken.format(d);
 
+/// Whole calendar days from [a] to [b], safe across DST changes.
+int daysBetween(DateTime a, DateTime b) => DateTime.utc(
+  b.year,
+  b.month,
+  b.day,
+).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+
 /// "Today", "Yesterday", "3 days ago", then the date.
 String relativeDay(DateTime d, [DateTime? now]) {
   final n = now ?? DateTime.now();
-  final today = DateTime(n.year, n.month, n.day);
-  final day = DateTime(d.year, d.month, d.day);
-  final diff = today.difference(day).inDays;
+  final diff = daysBetween(d, n);
   if (diff <= 0) return 'Today';
   if (diff == 1) return 'Yesterday';
   if (diff < 7) return '$diff days ago';

@@ -36,6 +36,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   final List<int> _keys = [];
   int _nextKey = 0;
   bool _loading = true;
+  bool _saving = false;
   bool _dirty = false;
   String _savedName = '';
   String? _nameError;
@@ -103,20 +104,36 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _nameError = 'Give your template a name');
-      return _nameFocus.requestFocus();
+      _nameFocus.requestFocus();
+      // It may already have the focus and be scrolled away.
+      if (_nameFocus.context case final field?) {
+        await Scrollable.ensureVisible(
+          field,
+          duration: Motion.of(context, Motion.medium),
+          curve: Motion.curve,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        );
+      }
+      return;
     }
-    final repo = ref.read(templateRepoProvider);
-    final id = await repo.save(
-      id: widget.templateId,
-      name: name,
-      items: normalizedSupersets(_items),
-      folderId: _folderId,
-    );
-    if (widget.templateId != null && _folderId != _savedFolderId) {
-      await repo.moveToFolder(id, _folderId);
+    setState(() => _saving = true);
+    try {
+      final repo = ref.read(templateRepoProvider);
+      final id = await repo.save(
+        id: widget.templateId,
+        name: name,
+        items: normalizedSupersets(_items),
+        folderId: _folderId,
+      );
+      if (widget.templateId != null && _folderId != _savedFolderId) {
+        await repo.moveToFolder(id, _folderId);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
     if (!mounted) return;
     // Nothing to undo in here any more.
@@ -149,9 +166,12 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   void _removeAt(int i) {
     final item = _items[i];
     final key = _keys[i];
-    // Removing it may have ended a superset, which undo brings back.
-    final groups = {
-      for (final (k, it) in _items.indexed) _keys[k]: it.supersetGroup,
+    // Undo links it with these again and leaves the other supersets alone.
+    final run = supersetRun([for (final it in _items) it.supersetGroup], i);
+    final partners = {
+      if (run != null)
+        for (var k = run.start; k < run.end; k++)
+          if (k != i) _keys[k],
     };
     setState(() {
       _dirty = true;
@@ -167,15 +187,17 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
         if (!mounted) return;
         setState(() {
           final at = math.min(i, _items.length);
+          final groups = insertLinked(
+            [for (final it in _items) it.supersetGroup],
+            at,
+            before: at > 0 && partners.contains(_keys[at - 1]),
+            after: at < _keys.length && partners.contains(_keys[at]),
+          );
           _items.insert(at, item);
           _keys.insert(at, key);
           _items = normalizedSupersets([
             for (final (k, it) in _items.indexed)
-              it.copyWith(
-                supersetGroup: () => groups.containsKey(_keys[k])
-                    ? groups[_keys[k]]
-                    : it.supersetGroup,
-              ),
+              it.copyWith(supersetGroup: () => groups[k]),
           ]);
         });
       },
@@ -189,6 +211,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
       final i = _keys.indexOf(key);
       if (!mounted || i < 0) return;
       final sets = [..._items[i].sets];
+      if (sets.length >= kMaxPlannedSets) return;
       sets.insert(index.clamp(0, sets.length), plan);
       setState(() => _items[i] = _items[i].copyWith(sets: sets));
     },
@@ -249,22 +272,16 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final groups = [for (final it in _items) it.supersetGroup];
     final spans = supersetSpans(groups);
-    return PopScope(
+    return DiscardGuard(
       canPop: !_dirty,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        if (await confirmDiscard(context) && context.mounted) {
-          setState(() => _dirty = false);
-          ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          Navigator.pop(context);
-        }
-      },
+      dirty: () => _dirty,
+      onDiscard: ScaffoldMessenger.of(context).hideCurrentSnackBar,
       child: Scaffold(
         appBar: PageBar(
           widget.templateId == null ? 'New template' : 'Edit template',
           actions: [
             FilledButton(
-              onPressed: _save,
+              onPressed: _loading || _saving ? null : _save,
               style: FilledButton.styleFrom(
                 minimumSize: const Size(0, kCompactTap),
                 padding: const EdgeInsets.symmetric(horizontal: Space.lg),
@@ -355,10 +372,17 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                           onToggle: () => setState(
                             () => _open.remove(key) || _open.add(key),
                           ),
-                          onSets: (sets) => setState(() {
-                            _dirty = true;
-                            _items[i] = _items[i].copyWith(sets: sets);
-                          }),
+                          onSets: (sets) {
+                            // No room to bring a deleted set back.
+                            if (sets.length >= kMaxPlannedSets) {
+                              ScaffoldMessenger.of(context)
+                                  .hideCurrentSnackBar();
+                            }
+                            setState(() {
+                              _dirty = true;
+                              _items[i] = _items[i].copyWith(sets: sets);
+                            });
+                          },
                           onSetDeleted: (index, plan) =>
                               _offerUndo(key, index, plan),
                           onOptions: () => _options(i),

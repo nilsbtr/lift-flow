@@ -37,18 +37,32 @@ Future<T?> showAppSheet<T>(
 /// Asks before back, the close button or a tap outside throws away changes.
 /// Needs a sheet opened as a form, or a page.
 class DiscardGuard extends StatelessWidget {
-  const DiscardGuard({super.key, required this.dirty, required this.child});
+  const DiscardGuard({
+    super.key,
+    required this.dirty,
+    this.canPop = false,
+    this.onDiscard,
+    required this.child,
+  });
 
   /// Whether there is something to lose, asked on the way out.
   final ValueGetter<bool> dirty;
+
+  /// True while there is nothing to lose, on a page that rebuilds when that
+  /// changes. It keeps the preview of Android’s back gesture.
+  final bool canPop;
+  final VoidCallback? onDiscard;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: false,
+    canPop: canPop,
     onPopInvokedWithResult: (didPop, _) async {
       if (didPop) return;
-      if (dirty() && !await confirmDiscard(context)) return;
+      if (dirty()) {
+        if (!await confirmDiscard(context)) return;
+        onDiscard?.call();
+      }
       if (context.mounted) Navigator.pop(context);
     },
     child: child,
@@ -72,39 +86,43 @@ class SheetHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final text = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: Space.xs,
-      children: [
-        Semantics(
-          container: true,
-          header: true,
-          child: Text(
-            title,
-            style: t.titleLarge,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (message case final m?)
-          Text(
-            m,
-            style: t.bodyMedium?.copyWith(color: LiftColors.of(context).muted),
-          ),
-      ],
+    final heading = Semantics(
+      container: true,
+      header: true,
+      child: Text(
+        title,
+        style: t.titleLarge,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
-    if (!closable) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-        child: text,
-      );
-    }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.xs, 0),
-      child: Row(
+      padding: EdgeInsets.fromLTRB(
+        Space.lg,
+        closable ? Space.sm : 0,
+        closable ? Space.xs : Space.lg,
+        closable && message == null ? 0 : Space.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: closable ? 0 : Space.xs,
         children: [
-          Expanded(child: text),
-          const CloseButton(),
+          if (closable)
+            Row(
+              children: [
+                Expanded(child: heading),
+                const CloseButton(),
+              ],
+            )
+          else
+            heading,
+          if (message case final m?)
+            Text(
+              m,
+              style: t.bodyMedium?.copyWith(
+                color: LiftColors.of(context).muted,
+              ),
+            ),
         ],
       ),
     );

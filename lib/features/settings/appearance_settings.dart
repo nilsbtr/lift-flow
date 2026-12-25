@@ -15,10 +15,7 @@ class AppearanceSettings extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
     final settings = ref.read(settingsProvider.notifier);
-    final dark =
-        s.themeMode == ThemePref.dark ||
-        (s.themeMode == ThemePref.system &&
-            MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return SettingsSection(
       'Appearance',
       children: [

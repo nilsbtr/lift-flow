@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/database.dart';
 import '../../providers.dart';
 import '../../widgets/common.dart';
-import '../history/workout_times_field.dart';
 import 'workout_controller.dart';
+import 'workout_times_field.dart';
 
 /// Starts a workout (optionally from a template, or repeating [repeat]),
 /// guarding against a live one.

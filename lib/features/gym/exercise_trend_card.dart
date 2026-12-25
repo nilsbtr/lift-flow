@@ -61,7 +61,6 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
     final selected = _selected != null && _selected! < shown.length
         ? shown[_selected!]
         : null;
-    final latest = shown.isEmpty ? series.last : shown.last;
     final best = series.map((p) => p.value).reduce((a, b) => a > b ? a : b);
 
     final mode = e.loadMode;
@@ -70,14 +69,15 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
     final (headline, sub) = switch (selected) {
       final p? => (
         fmt(p.value),
-        '${fmtDate(p.date)}${p.isRecord ? ' · PR' : ''}',
+        '${fmtRecentDate(p.date)}${p.isRecord ? ' · PR' : ''}',
       ),
-      null when shown.length >= 2 => (
-        fmt(latest.value),
+      _ when shown.isEmpty => ('–', 'No sessions in this range'),
+      _ when shown.length >= 2 => (
+        fmt(shown.last.value),
         '${fmtMetricDelta(metric, shown.last.value - shown.first.value, unit, mode: mode)} '
             'since ${fmtShortDate(shown.first.date)}',
       ),
-      null => (fmt(latest.value), fmtDate(latest.date)),
+      _ => (fmt(shown.last.value), fmtRecentDate(shown.last.date)),
     };
 
     final scatter = hasRepMaxes(e.trackingType, e.loadMode)
@@ -137,8 +137,11 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
                   ],
                   yLabel: (v) => fmtMetricAxis(metric, v, unit, mode: mode),
                   semanticLabel:
-                      '${metric.label}, ${shown.length} sessions. '
-                      'Latest ${fmt(latest.value)}, best ${fmt(best)}.',
+                      '${metric.label}, ${fmtCount(shown.length, 'session')}. '
+                      'Best ${fmt(best)}.',
+                  describe: (i) =>
+                      '${fmtSpokenDay(shown[i].date)}, ${fmt(shown[i].value)}'
+                      '${shown[i].isRecord ? ', record' : ''}',
                   onSelect: (i) => setState(() => _selected = i),
                   animateKey: (metric, range),
                 ),
@@ -171,6 +174,7 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
               semanticLabel:
                   '${scatter.length} working sets, '
                   '${range == TrendRange.all ? 'all time' : 'last ${range.label}'}.',
+              animateKey: range,
               yLabel: fmtCompact,
               tooltip: (i) {
                 final (f, _) = scatter[i];

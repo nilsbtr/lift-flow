@@ -6,6 +6,7 @@ import '../../domain/units.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/bar_view.dart';
+import '../../widgets/common.dart';
 import '../../widgets/set_type.dart';
 import 'workout_controller.dart';
 
@@ -30,7 +31,12 @@ class NextLoad extends StatelessWidget {
   Widget build(BuildContext context) {
     final i = exercise.nextOpen;
     final kg = i == null ? null : exercise.loadAt(i);
-    if (i == null || kg == null) return const SizedBox.shrink();
+    return Reveal(
+      child: i == null || kg == null ? null : _picture(context, i, kg),
+    );
+  }
+
+  Widget _picture(BuildContext context, int i, double kg) {
     final text = CardText.of(context);
     final labels = setLabels(exercise.sets.map((s) => s.setType));
     final set = setSemantics(exercise.sets[i].setType, labels[i]);

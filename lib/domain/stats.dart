@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 
 import '../data/database.dart';
 import '../data/workout_repository.dart';
+import 'dates.dart';
 import 'equipment.dart';
 import 'records.dart';
 import 'units.dart';
@@ -89,19 +90,12 @@ int weeksInRange(
 }) {
   final from = range.since(now) ?? earliest;
   if (from == null) return minWeeks;
-  final days = _daysBetween(
+  final days = daysBetween(
     weekStart(from, firstDay),
     weekStart(now, firstDay),
   );
   return math.max(minWeeks, days ~/ 7 + 1);
 }
-
-/// Whole calendar days from [a] to [b], safe across DST changes.
-int _daysBetween(DateTime a, DateTime b) => DateTime.utc(
-  b.year,
-  b.month,
-  b.day,
-).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
 
 /// Consecutive weeks with at least [goal] workouts (1 when off). The current
 /// week counts once it meets the goal and never breaks the streak.
@@ -505,7 +499,7 @@ Map<MuscleGroup, double> muscleSets(
 /// workout ([first]) is more recent than the 28-day window.
 int balanceWeeks(DateTime? first, DateTime now) {
   if (first == null) return 4;
-  final days = _daysBetween(first, now) + 1;
+  final days = daysBetween(first, now) + 1;
   return ((days + 6) ~/ 7).clamp(1, 4);
 }
 

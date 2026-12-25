@@ -41,4 +41,23 @@ void main() {
     expect(plural(1, 'Session'), 'Session');
     expect(plural(3, 'Session'), 'Sessions');
   });
+
+  test('days are counted by the calendar, not in hours', () {
+    // A day is 23 or 25 hours long where the clock changes.
+    for (final (a, b, days) in [
+      (DateTime(2026, 3, 28, 23, 59), DateTime(2026, 3, 29, 0, 1), 1),
+      (DateTime(2026, 3, 29), DateTime(2026, 3, 30), 1),
+      (DateTime(2026, 10, 25), DateTime(2026, 10, 26), 1),
+      (DateTime(2026, 10, 24, 1), DateTime(2026, 10, 24, 23), 0),
+      (DateTime(2026, 1, 2), DateTime(2026, 1, 1), -1),
+    ]) {
+      expect(daysBetween(a, b), days, reason: '$a – $b');
+    }
+    expect(relativeDay(DateTime(2026, 3, 29), DateTime(2026, 3, 30)), 'Yesterday');
+  });
+
+  test('a line of facts breaks between them only', () {
+    expect(noBreak('8:00–9:30 PM'), '8:00–\u20609:30\u00A0PM');
+    expect(metaLine(['1 h 5 min', '80 kg']), '1\u00A0h\u00A05\u00A0min\u00A0· 80\u00A0kg');
+  });
 }

@@ -73,7 +73,11 @@ void expectRoundInk(WidgetTester tester) {
 /// The text field of a set in the editor, e.g. `field('Min reps', '2')`.
 Finder field(String what, String set) => find.descendant(
   of: find.byWidgetPredicate(
-    (w) => w is Semantics && w.properties.label == '$what, set $set',
+    (w) =>
+        w is Semantics &&
+        (w.properties.label ?? '').startsWith(
+          RegExp('$what( in [^,]+)?, ${set == 'A' ? 'AMRAP' : 'Set $set'}, '),
+        ),
   ),
   matching: find.byType(TextField),
 );
@@ -968,6 +972,76 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
     });
 
+    testWidgets('a set keeps its fields when others come and go', (
+      tester,
+    ) async {
+      narrow(tester, height: 2400);
+      const plans = [
+        SetPlan(repsMin: 1),
+        SetPlan(repsMin: 2),
+        SetPlan(repsMin: 3),
+      ];
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem(exercise: await exercise(db, 'Squat'), sets: plans),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Squat'));
+      await tester.pumpAndSettle();
+
+      List<String> reps() => [
+        for (var i = 1; field('Min reps', '$i').evaluate().isNotEmpty; i++)
+          textOf(tester, field('Min reps', '$i')),
+      ];
+      Future<void> delete() async {
+        await tester.tap(find.byType(SetTypeButton).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete set'));
+        await tester.pumpAndSettle();
+      }
+
+      // A new set must not take the key of one that is still there.
+      await delete();
+      await tester.tap(find.text('Add set'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(reps(), ['2', '3', '3']);
+
+      // Undo brings the set back to its place.
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(reps(), ['1', '2', '3', '3']);
+
+      // Unless its place has been taken: a template holds only so many.
+      await delete();
+      while (reps().length < kMaxPlannedSets) {
+        await tester.tap(find.text('Add set'));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+    });
+
+    testWidgets('a double tap saves once', (tester) async {
+      narrow(tester, height: 1200);
+      settings = (await tester.runAsync(() => SettingsRepository(db).get()))!;
+      repo = TemplateRepository(db);
+      await tester.pumpWidget(app(const TemplateEditorScreen()));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Push');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      final saved = (await tester.runAsync(() => repo.watchAll().first))!;
+      expect(saved, hasLength(1));
+    });
+
     testWidgets('a single value has the whole reps box', (tester) async {
       narrow(tester, height: 900);
       final items = (await tester.runAsync(() async {
@@ -1045,13 +1119,13 @@ void main() {
       await tester.pump();
       for (final label in [
         'Set 2',
-        'Weight, set 2',
-        'Min reps, set 2',
-        'Max reps, set 2',
+        'Weight in kg, Set 2',
+        'Min reps, Set 2',
+        'Max reps, Set 2',
       ]) {
         // A field’s hint is part of its label.
         expect(
-          find.bySemanticsLabel(RegExp('^$label' r'(\n|$)')),
+          find.bySemanticsLabel(RegExp('^$label' r'(,|$)')),
           findsOneWidget,
           reason: label,
         );
@@ -1157,13 +1231,13 @@ void main() {
     }
 
     for (final (type, mode, heads, values) in [
-      (TrackingType.duration, LoadMode.added, ['KG', 'TIME'], {'Weight': '15', 'Time': '15'}),
+      (TrackingType.duration, LoadMode.added, ['KG', 'TIME'], {'Added weight': '15', 'Time': '15'}),
       (TrackingType.distance, LoadMode.none, ['KM'], {'Distance': '15'}),
       (
         TrackingType.bodyweight,
         LoadMode.assisted,
         ['${kMinus}KG', 'REPS'],
-        {'Weight': '15', 'Min reps': '15', 'Max reps': '20'},
+        {'Assistance': '15', 'Min reps': '15', 'Max reps': '20'},
       ),
     ]) {
       testWidgets('${type.name} sets have their own fields', (tester) async {

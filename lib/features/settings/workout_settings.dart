@@ -24,6 +24,7 @@ class WorkoutSettings extends ConsumerWidget {
           title: 'Weekly goal',
           subtitle: 'Workouts per week',
           control: ValueStepper(
+            label: 'Weekly goal',
             value: goal?.toString() ?? 'Off',
             muted: goal == null,
             lessTooltip: 'Lower goal',

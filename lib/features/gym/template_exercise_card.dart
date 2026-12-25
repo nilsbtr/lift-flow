@@ -92,14 +92,19 @@ class TemplateExerciseCard extends StatelessWidget {
             ),
           ),
           Reveal(
-            child: open
-                ? PlanTable(
+            child: !open
+                ? null
+                : PlanTable(
                     exercise: item.exercise,
                     sets: item.sets,
                     unit: unit,
                     onChanged: onSets,
                     onDeleted: onSetDeleted,
-                  )
+                  ),
+          ),
+          Reveal(
+            child: open
+                ? null
                 : InkWell(
                     excludeFromSemantics: true,
                     onTap: onToggle,

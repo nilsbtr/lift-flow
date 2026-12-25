@@ -496,6 +496,27 @@ void main() {
       expect(linkGroups([null, null], 1), [null, null], reason: 'last');
     });
 
+    test('an exercise is put back into its superset', () {
+      List<int?> put(
+        List<int?> groups,
+        int at, {
+        bool before = false,
+        bool after = false,
+      }) => normalizeGroups(
+        insertLinked(groups, at, before: before, after: after),
+      );
+      // The other of a pair, on either side.
+      expect(put([null, null], 1, before: true), [1, 1, null]);
+      expect(put([null, null], 0, after: true), [1, 1, null]);
+      // The middle of three.
+      expect(put([1, 1], 1, before: true, after: true), [1, 1, 1]);
+      // The other supersets stay as they are by now.
+      expect(put([1, 1, null], 3, before: true), [1, 1, 2, 2]);
+      expect(put([1, 1, null], 3), [1, 1, null, null]);
+      // It can’t split a pair that was linked since.
+      expect(put([1, 1], 1), [1, 1, 1]);
+    });
+
     test('stay together when reordering', () {
       const a = ('A', 1), b = ('B', 1), c = ('C', null), d = ('D', null);
       String move(List<(String, int?)> list, int from, int to) =>

@@ -38,6 +38,7 @@ class ScatterChart extends StatelessWidget {
     this.yLabel = fmtCompact,
     this.tooltip,
     this.height = 176,
+    this.animateKey,
   });
 
   final List<ScatterPoint> points;
@@ -45,6 +46,7 @@ class ScatterChart extends StatelessWidget {
   final String Function(double) yLabel;
   final String Function(int)? tooltip;
   final double height;
+  final Object? animateKey;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +71,7 @@ class ScatterChart extends StatelessWidget {
       tooltip: tooltip,
       scrub: ScrubMode.nearest,
       height: height,
+      animateKey: animateKey,
     );
   }
 }

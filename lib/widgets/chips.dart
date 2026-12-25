@@ -48,7 +48,9 @@ class ChipChoice<T> extends StatelessWidget {
         ChoiceChip(
           label: Text(label(v)),
           selected: v == selected,
-          onSelected: (_) => onSelected(v),
+          onSelected: (_) {
+            if (v != selected) onSelected(v);
+          },
         ),
     ],
   );

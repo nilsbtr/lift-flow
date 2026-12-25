@@ -56,6 +56,7 @@ class _RestSettingsState extends ConsumerState<RestSettings>
         ControlTile(
           title: 'Default rest',
           control: RestStepper(
+            label: 'Default rest',
             seconds: s.defaultRestSeconds,
             onChanged: (v) => settings.update(
               AppSettingsCompanion(defaultRestSeconds: Value(v)),

@@ -1,4 +1,3 @@
-import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
@@ -16,6 +15,7 @@ class ChartStyle {
     required this.goal,
     required this.muted,
     required this.empty,
+    required this.band,
     required this.label,
     required this.tooltip,
     required this.tooltipColor,
@@ -39,6 +39,7 @@ class ChartStyle {
       goal: lift.done,
       muted: lift.muted,
       empty: lift.raised,
+      band: Color.alphaBlend(lift.muted.withValues(alpha: 0.18), lift.raised),
       label: t.labelSmall!.copyWith(
         color: lift.muted,
         letterSpacing: 0,
@@ -74,6 +75,9 @@ class ChartStyle {
 
   /// Placeholder fill for empty bars and rest days.
   final Color empty;
+
+  /// The part of [empty] to aim for.
+  final Color band;
   final TextStyle label;
   final TextStyle tooltip;
   final Color tooltipColor;
@@ -103,26 +107,42 @@ class ChartSemantics extends StatelessWidget {
   const ChartSemantics({
     super.key,
     required this.label,
-    this.actions = const {},
+    this.points = 0,
+    this.at = 0,
+    this.describe,
+    this.onStep,
+    this.onOpen,
     required this.child,
   });
 
   final String label;
 
-  /// What a tap on parts of the chart does, by name.
-  final Map<String, VoidCallback> actions;
+  /// How many points there are to go through, oldest first, and the one it is
+  /// [at]. [describe] says what a point is and [onStep] goes to it.
+  final int points;
+  final int at;
+  final String Function(int)? describe;
+  final ValueChanged<int>? onStep;
+
+  /// Opens the point it is [at].
+  final VoidCallback? onOpen;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    label: label,
-    customSemanticsActions: actions.isEmpty
-        ? null
-        : {
-            for (final MapEntry(:key, :value) in actions.entries)
-              CustomSemanticsAction(label: key): value,
-          },
-    child: ExcludeSemantics(child: RepaintBoundary(child: child)),
-  );
+  Widget build(BuildContext context) {
+    final step = points == 0 || describe == null ? null : onStep;
+    String? say(int i) =>
+        step == null || i < 0 || i >= points ? null : describe!(i);
+    return Semantics(
+      container: true,
+      label: label,
+      value: say(at),
+      increasedValue: say(at + 1),
+      decreasedValue: say(at - 1),
+      onIncrease: say(at + 1) == null ? null : () => step!(at + 1),
+      onDecrease: say(at - 1) == null ? null : () => step!(at - 1),
+      onTap: onOpen,
+      child: ExcludeSemantics(child: RepaintBoundary(child: child)),
+    );
+  }
 }

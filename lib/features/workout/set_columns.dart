@@ -7,6 +7,7 @@ import '../../domain/units.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/set_type.dart';
+import '../../widgets/text_metrics.dart';
 import 'workout_controller.dart';
 
 /// Column widths shared by the header and rows, at text scale 1.
@@ -82,7 +83,7 @@ abstract final class SetCols {
     required bool effort,
   }) => fit(
     width,
-    textScale: MediaQuery.textScalerOf(context).scale(100) / 100,
+    textScale: textScaleOf(context),
     load: exercise.hasLoad,
     effort: effort,
     distance: exercise.type == TrackingType.distance,

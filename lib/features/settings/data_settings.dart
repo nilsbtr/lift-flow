@@ -43,7 +43,7 @@ class DataSettings extends ConsumerWidget {
             lastBackup == null
                 ? 'All data as a JSON file · never backed up'
                 : 'All data as a JSON file · last backup '
-                      '${fmtDate(lastBackup)}',
+                      '${fmtRecentDate(lastBackup)}',
           ),
           onTap: () => run(() => exportBackup(context, ref)),
         ),

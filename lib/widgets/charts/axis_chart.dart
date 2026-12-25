@@ -88,6 +88,7 @@ class AxisChart extends StatefulWidget {
     this.yLabel = fmtCompact,
     this.height = 176,
     this.tooltip,
+    this.describe,
     this.onSelect,
     this.scrub = ScrubMode.nearestX,
     this.animateKey,
@@ -109,6 +110,9 @@ class AxisChart extends StatefulWidget {
 
   /// Tooltip text for a point.
   final String Function(int)? tooltip;
+
+  /// A point in words, for screen readers. Defaults to the [tooltip].
+  final String Function(int)? describe;
   final ValueChanged<int?>? onSelect;
   final ScrubMode scrub;
 
@@ -144,11 +148,18 @@ class _AxisChartState extends State<AxisChart>
     super.didUpdateWidget(old);
     final replaced = old.animateKey != widget.animateKey;
     if (replaced) _play();
-    // The point behind the selection is gone. The owner knows, as it changed
-    // the data.
-    if (replaced || (_selected.value ?? 0) >= widget.xs.length) {
+    // The selection is an index, which now stands for another point.
+    if (_selected.value != null &&
+        (replaced ||
+            !listEquals(old.xs, widget.xs) ||
+            !listEquals(old.ys, widget.ys))) {
       _pinned = false;
       _selected.value = null;
+      if (widget.onSelect case final tell?) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _selected.value == null) tell(null);
+        });
+      }
     }
   }
 
@@ -219,8 +230,27 @@ class _AxisChartState extends State<AxisChart>
   Widget build(BuildContext context) {
     final style = ChartStyle.of(context);
     final scaler = MediaQuery.textScalerOf(context);
-    return ChartSemantics(
-      label: widget.semanticLabel,
+    final describe =
+        widget.describe ??
+        switch (widget.tooltip) {
+          final tooltip? => (int i) => tooltip(i).replaceAll('\n', ', '),
+          null => null,
+        };
+    return ValueListenableBuilder(
+      valueListenable: _selected,
+      builder: (_, selected, child) => ChartSemantics(
+        label: widget.semanticLabel,
+        points: widget.xs.length,
+        at: math.min(selected ?? widget.xs.length, widget.xs.length - 1),
+        describe: describe,
+        onStep: !widget.interactive
+            ? null
+            : (i) {
+                _pinned = true;
+                _select(i);
+              },
+        child: child!,
+      ),
       child: SizedBox(
         height: widget.height,
         child: LayoutBuilder(

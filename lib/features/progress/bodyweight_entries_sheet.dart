@@ -53,9 +53,14 @@ class _BodyweightEntriesSheetState
 
   @override
   Widget build(BuildContext context) {
-    final entries = ref.watch(bodyweightEntriesProvider).value ?? const [];
+    final loaded = ref.watch(bodyweightEntriesProvider).value;
+    final entries = loaded ?? const [];
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
-    final deleted = _deleted;
+    final deleted = switch (_deleted) {
+      // Its day has been taken since, and undo would overwrite that entry.
+      final d? when entries.any((e) => e.date == d.date) => null,
+      final d => d,
+    };
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -65,35 +70,39 @@ class _BodyweightEntriesSheetState
           message: entries.isEmpty ? null : 'Tap an entry to change it.',
         ),
         Flexible(
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: entries.length,
-            itemBuilder: (context, i) {
-              final e = entries[entries.length - 1 - i];
-              return ListTile(
-                contentPadding: const EdgeInsets.only(
-                  left: Space.lg,
-                  right: Space.xs,
-                ),
-                title: Text(
-                  '${fmtWeight(e.kg, unit)} ${unit.label}',
-                  style: const TextStyle(fontFeatures: Fonts.tabular),
-                ),
-                subtitle: Text(fmtDay(e.date)),
-                onTap: () => _edit(e, entries),
-                trailing: IconButton(
-                  tooltip: 'Delete',
-                  icon: AppIcon(
-                    AppIcons.trash,
-                    color: LiftColors.of(context).muted,
+          child: ScrollEdge(
+            top: true,
+            bottom: deleted != null,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: entries.length,
+              itemBuilder: (context, i) {
+                final e = entries[entries.length - 1 - i];
+                return ListTile(
+                  contentPadding: const EdgeInsets.only(
+                    left: Space.lg,
+                    right: Space.xs,
                   ),
-                  onPressed: () => _delete(e),
-                ),
-              );
-            },
+                  title: Text(
+                    '${fmtWeight(e.kg, unit)} ${unit.label}',
+                    style: const TextStyle(fontFeatures: Fonts.tabular),
+                  ),
+                  subtitle: Text(fmtDay(e.date)),
+                  onTap: () => _edit(e, entries),
+                  trailing: IconButton(
+                    tooltip: 'Delete ${fmtShortDate(e.date)}',
+                    icon: AppIcon(
+                      AppIcons.trash,
+                      color: LiftColors.of(context).muted,
+                    ),
+                    onPressed: () => _delete(e),
+                  ),
+                );
+              },
+            ),
           ),
         ),
-        if (entries.isEmpty) const PickerNote('No entries yet.'),
+        if (loaded?.isEmpty ?? false) const PickerNote('No entries yet.'),
         if (deleted != null)
           PickerNote(
             'Deleted ${fmtShortDate(deleted.date)}',

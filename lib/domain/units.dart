@@ -295,6 +295,13 @@ String fmtRepsRange(int? min, int? max) {
   return '$min–$max';
 }
 
+/// [s] with spaces that don't break, so a number keeps its unit.
+String noBreak(String s) =>
+    s.replaceAll(' ', '\u00A0').replaceAll('–', '–\u2060');
+
+/// Facts in one line of text. It breaks between them, with the dot at the end.
+String metaLine(Iterable<String> parts) => parts.map(noBreak).join('\u00A0· ');
+
 /// "set" for one, "sets" for any other number.
 String plural(int n, String noun) => n == 1 ? noun : '${noun}s';
 

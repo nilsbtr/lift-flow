@@ -4,12 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/dates.dart';
 import '../../domain/stats.dart';
+import '../../domain/units.dart';
 import '../../theme/tokens.dart';
 import 'chart_style.dart';
 
 /// GitHub-style grid of recent days, one column per week with [firstDay] on
 /// top.
-class DotCalendar extends StatelessWidget {
+class DotCalendar extends StatefulWidget {
   const DotCalendar({
     super.key,
     required this.activity,
@@ -34,21 +35,32 @@ class DotCalendar extends StatelessWidget {
   /// Called for training days only.
   final ValueChanged<DateTime>? onTapDay;
 
-  /// How many of the latest training days a screen reader can open.
-  static const _actions = 8;
-
   static const _gap = 3.0;
   static const _target = 16.0;
 
   @override
+  State<DotCalendar> createState() => _DotCalendarState();
+}
+
+class _DotCalendarState extends State<DotCalendar> {
+  static const _gap = DotCalendar._gap;
+
+  /// The training day a screen reader is at. Null is the latest.
+  DateTime? _day;
+
+  @override
   Widget build(BuildContext context) {
+    final DotCalendar(:activity, :now, :firstDay, :onTapDay) = widget;
     final style = ChartStyle.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final labelH = scaler.scale(style.label.fontSize!) * style.label.height!;
     return LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth;
-        final weeks = ((w + _gap) / (_target + _gap)).floor().clamp(4, 26);
+        final weeks = ((w + _gap) / (DotCalendar._target + _gap)).floor().clamp(
+          4,
+          26,
+        );
         final cell = (w + _gap) / weeks - _gap;
         final layout = _Layout(
           first: addDays(weekStart(now, firstDay), -7 * (weeks - 1)),
@@ -59,14 +71,17 @@ class DotCalendar extends StatelessWidget {
         final trained = [
           for (final d in activity.sets.keys)
             if (!d.isBefore(layout.first)) d,
-        ]..sort((a, b) => b.compareTo(a));
+        ]..sort();
+        final day = trained.contains(_day) ? _day : trained.lastOrNull;
         return ChartSemantics(
-          label: labelBuilder?.call(weeks) ?? semanticLabel,
-          actions: {
-            if (onTapDay case final open?)
-              for (final d in trained.take(_actions))
-                'Open ${fmtWeekday(d)}': () => open(d),
-          },
+          label: widget.labelBuilder?.call(weeks) ?? widget.semanticLabel,
+          points: trained.length,
+          at: day == null ? 0 : trained.indexOf(day),
+          describe: (i) =>
+              '${fmtSpokenDay(trained[i])}, '
+              '${fmtCount(activity.sets[trained[i]]!, 'set')}',
+          onStep: (i) => setState(() => _day = trained[i]),
+          onOpen: day == null || onTapDay == null ? null : () => onTapDay(day),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             spacing: Space.sm,
@@ -77,7 +92,7 @@ class DotCalendar extends StatelessWidget {
                     ? null
                     : (d) {
                         final day = layout.nearest(d.localPosition, trained);
-                        if (day != null) onTapDay!(day);
+                        if (day != null) onTapDay(day);
                       },
                 child: CustomPaint(
                   size: Size(w, layout.top + 7 * (cell + _gap) - _gap),
@@ -143,13 +158,12 @@ class _Layout {
       Rect.fromLTWH(week * pitch, top + weekday * pitch, cell, cell);
 
   /// The one of [days] a tap at [p] means. The cells are smaller than a
-  /// finger, so a near miss counts.
+  /// finger, so a near miss counts, but not a tap in the middle of another.
   DateTime? nearest(Offset p, Iterable<DateTime> days) {
     DateTime? best;
-    var bestD = kMinTap / 2;
+    var bestD = pitch * 0.9;
     for (final day in days) {
-      // Rounded, as a day can have 23 or 25 hours.
-      final i = (day.difference(first).inHours / 24).round();
+      final i = daysBetween(first, day);
       final d = (rect(i ~/ 7, i % 7).center - p).distance;
       if (d < bestD) (best, bestD) = (day, d);
     }

@@ -50,15 +50,17 @@ class AppShell extends StatelessWidget {
                 builder: (context) => MediaQuery.removePadding(
                   context: context,
                   removeLeft: rail,
+                  removeBottom: rail,
                   child: SafeArea(
                     top: false,
                     left: false,
                     right: rail,
-                    bottom: rail,
+                    bottom: false,
                     child: Column(
                       children: [
                         Expanded(child: shell),
-                        if (rail) const _LiveBar(),
+                        if (rail)
+                          _LiveBar(inset: MediaQuery.paddingOf(context).bottom),
                       ],
                     ),
                   ),
@@ -125,7 +127,10 @@ class _Rail extends StatelessWidget {
 /// Compact bar above the bottom bar, or under the content beside the rail,
 /// showing the running workout.
 class _LiveBar extends ConsumerWidget {
-  const _LiveBar();
+  const _LiveBar({this.inset = 0});
+
+  /// Room for the gesture bar below, which is there without a workout too.
+  final double inset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -135,7 +140,7 @@ class _LiveBar extends ConsumerWidget {
     final t = Theme.of(context).textTheme;
     final onLive = Theme.of(context).colorScheme.onSecondary;
 
-    return AnimatedSize(
+    final bar = AnimatedSize(
       duration: Motion.of(context, Motion.medium),
       curve: Motion.curve,
       alignment: Alignment.bottomCenter,
@@ -153,6 +158,7 @@ class _LiveBar extends ConsumerWidget {
                     child: Container(
                       // As wide as the content above it.
                       constraints: const BoxConstraints(
+                        minHeight: kMinTap,
                         maxWidth: kMaxContentWidth,
                       ),
                       padding: const EdgeInsets.symmetric(
@@ -209,6 +215,16 @@ class _LiveBar extends ConsumerWidget {
                 ),
               ),
             ),
+    );
+    return Column(
+      children: [
+        bar,
+        AnimatedContainer(
+          duration: Motion.of(context, Motion.medium),
+          height: inset,
+          color: live == null ? Colors.transparent : colors.done,
+        ),
+      ],
     );
   }
 }

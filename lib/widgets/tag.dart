@@ -19,7 +19,11 @@ class Tag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
+        // Opaque, so the text is as legible on a selected card.
+        color: Color.alphaBlend(
+          color.withValues(alpha: 0.14),
+          Theme.of(context).colorScheme.surface,
+        ),
         borderRadius: Radii.pill,
       ),
       child: Row(

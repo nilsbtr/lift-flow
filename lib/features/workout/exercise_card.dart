@@ -116,13 +116,18 @@ class _ExerciseCardState extends ConsumerState<ExerciseCard> {
             ],
           ),
           Reveal(
-            child: _collapsed
-                ? _DoneSummary(
+            child: !_collapsed
+                ? null
+                : _DoneSummary(
                     exercise: ex,
                     unit: unit,
                     record: records.isNotEmpty,
                     onTap: () => setState(() => _collapsed = false),
-                  )
+                  ),
+          ),
+          Reveal(
+            child: _collapsed
+                ? null
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

@@ -6,6 +6,7 @@ import '../../data/database.dart';
 import '../../domain/dates.dart';
 import '../../domain/records.dart';
 import '../../domain/stats.dart';
+import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -71,7 +72,8 @@ class RecordsCard extends ConsumerWidget {
           color: LiftColors.of(context).record,
         ),
         title: e.name,
-        caption: '${kind.label} $value${more > 0 ? ' · +$more more' : ''}',
+        caption:
+            '${kind.label} ${metaLine([value, if (more > 0) '+$more more'])}',
         valueCaption: fmtRecentDate(ev.date),
         onTap: () => context.go('/progress/exercise/${ev.exerciseId}'),
       );

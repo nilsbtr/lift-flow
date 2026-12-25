@@ -7,7 +7,9 @@ import '../../data/database.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
+import '../../widgets/control_tile.dart';
 import '../../widgets/picker.dart';
 import 'exercise_editor_sheet.dart';
 import 'exercise_list.dart';
@@ -42,6 +44,9 @@ class _GymScreenState extends ConsumerState<GymScreen> {
   late final TextEditingController _query;
   final _scroll = ScrollController();
 
+  /// The lists with content under the app bar they share.
+  final _scrolled = <GymTab>{};
+
   @override
   void initState() {
     super.initState();
@@ -66,6 +71,29 @@ class _GymScreenState extends ConsumerState<GymScreen> {
     _search.searching = !_search.searching;
     _query.clear();
     _setQuery('');
+  }
+
+  Widget _tab(GymTab tab, Widget list) => TickerMode(
+    enabled: tab == widget.tab,
+    // Closes the keyboard when the templates cover the search field.
+    child: ExcludeFocus(
+      excluding: tab != widget.tab,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (n) => n.depth == 0 && _onScroll(tab, n.metrics),
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (n) => n.depth == 0 && _onScroll(tab, n.metrics),
+          child: list,
+        ),
+      ),
+    ),
+  );
+
+  bool _onScroll(GymTab tab, ScrollMetrics metrics) {
+    final scrolled = metrics.extentBefore > 0;
+    if (scrolled != _scrolled.contains(tab)) {
+      setState(() => scrolled ? _scrolled.add(tab) : _scrolled.remove(tab));
+    }
+    return false;
   }
 
   Future<void> _pickGrouping() async {
@@ -112,6 +140,12 @@ class _GymScreenState extends ConsumerState<GymScreen> {
         true;
     return Scaffold(
       appBar: AppBar(
+        // By itself it would keep the state of the list that scrolled last.
+        notificationPredicate: (_) => false,
+        backgroundColor: appBarColor(
+          context,
+          scrolled: _scrolled.contains(tab),
+        ),
         title: const Text('Gym'),
         actions: [
           if (tab == GymTab.exercises && !isEmpty) ...[
@@ -138,23 +172,30 @@ class _GymScreenState extends ConsumerState<GymScreen> {
           preferredSize: const Size.fromHeight(kMinTap + Space.md),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.md),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<GymTab>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(
-                    value: GymTab.exercises,
-                    label: _SegmentLabel('Exercises'),
+            // The same place and width beside the exercise and over the
+            // templates, so it doesn't jump away when tapped.
+            child: Container(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(
+                width: WindowSize.of(context).twoPane
+                    ? listPaneWidth(context) - 2 * Space.lg
+                    : double.infinity,
+                child: SegmentedButton<GymTab>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: GymTab.exercises,
+                      label: SegmentLabel('Exercises'),
+                    ),
+                    ButtonSegment(
+                      value: GymTab.templates,
+                      label: SegmentLabel('Templates'),
+                    ),
+                  ],
+                  selected: {tab},
+                  onSelectionChanged: (s) => context.go(
+                    s.first == GymTab.templates ? '/gym?tab=templates' : '/gym',
                   ),
-                  ButtonSegment(
-                    value: GymTab.templates,
-                    label: _SegmentLabel('Templates'),
-                  ),
-                ],
-                selected: {tab},
-                onSelectionChanged: (s) => context.go(
-                  s.first == GymTab.templates ? '/gym?tab=templates' : '/gym',
                 ),
               ),
             ),
@@ -164,30 +205,23 @@ class _GymScreenState extends ConsumerState<GymScreen> {
       body: IndexedStack(
         index: tab.index,
         children: [
-          TickerMode(
-            enabled: tab == GymTab.exercises,
-            // Closes the keyboard when the templates cover the search field.
-            child: ExcludeFocus(
-              excluding: tab != GymTab.exercises,
-              child: ExerciseList(
-                selectedId: widget.selectedId,
-                scroll: _scroll,
-                query: _search.query.trim(),
-                searchField: _search.searching
-                    ? SearchField(
-                        controller: _query,
-                        hintText: 'Search exercises',
-                        onChanged: _setQuery,
-                      )
-                    : null,
-                onCloseSearch: _toggleSearch,
-              ),
+          _tab(
+            GymTab.exercises,
+            ExerciseList(
+              selectedId: widget.selectedId,
+              scroll: _scroll,
+              query: _search.query.trim(),
+              searchField: _search.searching
+                  ? SearchField(
+                      controller: _query,
+                      hintText: 'Search exercises',
+                      onChanged: _setQuery,
+                    )
+                  : null,
+              onCloseSearch: _toggleSearch,
             ),
           ),
-          TickerMode(
-            enabled: tab == GymTab.templates,
-            child: const TemplateList(),
-          ),
+          _tab(GymTab.templates, const TemplateList()),
         ],
       ),
       floatingActionButton: isEmpty
@@ -202,14 +236,4 @@ class _GymScreenState extends ConsumerState<GymScreen> {
             ),
     );
   }
-}
-
-/// Shrinks instead of wrapping: the app bar has no room for a second line.
-class _SegmentLabel extends StatelessWidget {
-  const _SegmentLabel(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) =>
-      FittedBox(fit: BoxFit.scaleDown, child: Text(text, softWrap: false));
 }

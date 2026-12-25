@@ -155,7 +155,6 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       title: widget.title,
       controller: _scroll,
       search: SearchField(
-        clearable: true,
         controller: _query,
         focusNode: _focus,
         autofocus: false,

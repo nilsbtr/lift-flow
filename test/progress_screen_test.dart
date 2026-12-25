@@ -91,7 +91,7 @@ void main() {
       }
       expect(find.text('Bench press'), findsWidgets);
       expect(find.textContaining('Heaviest'), findsNothing);
-      expect(find.text('Best e1RM 116.7 kg · +1 more'), findsOneWidget);
+      expect(find.text('Best e1RM 116.7\u00A0kg\u00A0· +1\u00A0more'), findsOneWidget);
       expect(find.textContaining('7-day avg'), findsWidgets);
 
       // The explanation is one tap away.
@@ -137,14 +137,14 @@ void main() {
         79.5,
       );
 
-      await tester.tap(find.byTooltip('Delete').first);
+      await tester.tap(find.byTooltip(RegExp('^Delete ')).first);
       await settle();
       expect(find.textContaining('Deleted'), findsOneWidget);
       expect(find.text('All entries (2)'), findsOneWidget);
       await tester.tap(find.text('Undo'));
       await settle();
       expect(find.textContaining('Deleted'), findsNothing);
-      expect(find.byTooltip('Delete'), findsNWidgets(3));
+      expect(find.byTooltip(RegExp('^Delete ')), findsNWidgets(3));
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox());

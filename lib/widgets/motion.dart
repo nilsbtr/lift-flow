@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
@@ -9,18 +10,124 @@ import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 
 /// Opens, closes and resizes its [child] from the top, the one way content
-/// comes and goes inside a page. A null child takes no room.
-class Reveal extends StatelessWidget {
+/// comes and goes inside a page. A null child takes no room; the last one stays
+/// to be seen, but not to be used, until it has closed.
+class Reveal extends StatefulWidget {
   const Reveal({super.key, required this.child});
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) => AnimatedSize(
-    duration: Motion.of(context, Motion.medium),
-    curve: Motion.curve,
-    alignment: Alignment.topCenter,
-    child: child ?? const SizedBox(width: double.infinity),
-  );
+  State<Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
+  late Widget? _shown = widget.child;
+  late final _share =
+      AnimationController(vsync: this, value: _shown == null ? 0 : 1)
+        ..addStatusListener((status) {
+          if (status.isDismissed) setState(() => _shown = null);
+        });
+
+  @override
+  void didUpdateWidget(Reveal old) {
+    super.didUpdateWidget(old);
+    final child = widget.child;
+    if (child != null) _shown = child;
+    if ((child == null) == (old.child == null)) return;
+    _share.duration = Motion.of(context, Motion.medium);
+    unawaited(child == null ? _share.reverse() : _share.forward());
+  }
+
+  @override
+  void dispose() {
+    _share.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final closing = widget.child == null;
+    return AnimatedBuilder(
+      animation: _share,
+      builder: (_, child) =>
+          _BoxShare(share: Motion.curve.transform(_share.value), child: child),
+      child: IgnorePointer(
+        ignoring: closing,
+        child: ExcludeFocus(
+          excluding: closing,
+          child: ExcludeSemantics(
+            excluding: closing,
+            child: _shown == null
+                ? const SizedBox(width: double.infinity)
+                : AnimatedSize(
+                    duration: Motion.of(context, Motion.medium),
+                    curve: Motion.curve,
+                    alignment: Alignment.topCenter,
+                    child: _shown,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BoxShare extends SingleChildRenderObjectWidget {
+  const _BoxShare({required this.share, super.child});
+  final double share;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBoxShare(share);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderBoxShare object) =>
+      object.share = share;
+}
+
+/// Takes only the first [share] of its child's height and clips the rest.
+class _RenderBoxShare extends RenderProxyBox {
+  _RenderBoxShare(this._share);
+
+  double _share;
+  set share(double value) {
+    if (value == _share) return;
+    _share = value;
+    markNeedsLayout();
+  }
+
+  Size _part(BoxConstraints constraints, Size full) =>
+      constraints.constrain(Size(full.width, full.height * _share));
+
+  @override
+  void performLayout() {
+    child!.layout(constraints, parentUsesSize: true);
+    size = _part(constraints, child!.size);
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _part(constraints, child!.getDryLayout(constraints));
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      super.computeMinIntrinsicHeight(width) * _share;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      super.computeMaxIntrinsicHeight(width) * _share;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_share == 0) return;
+    if (_share == 1) return super.paint(context, offset);
+    context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+    );
+  }
 }
 
 /// [Reveal] for the rows of a scroll view.

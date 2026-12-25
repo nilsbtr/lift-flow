@@ -4,8 +4,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lift_flow/theme/app_icons.dart';
 import 'package:lift_flow/theme/app_theme.dart';
 import 'package:lift_flow/theme/tokens.dart';
+import 'package:lift_flow/widgets/adaptive.dart';
 import 'package:lift_flow/widgets/common.dart';
+import 'package:lift_flow/widgets/text_metrics.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Doubles small text and leaves big text alone, like Android 14 and later.
+class _Android14Scaler extends TextScaler {
+  const _Android14Scaler();
+
+  @override
+  double scale(double fontSize) =>
+      fontSize >= 100 ? fontSize : fontSize * (fontSize <= 14 ? 2 : 1.5);
+
+  @override
+  double get textScaleFactor => 2;
+}
 
 void main() {
   Future<void> pump(
@@ -396,5 +410,94 @@ void main() {
       isTrue,
     );
     handle.dispose();
+  });
+
+  testWidgets('what closes stays to be seen, but not to be used', (
+    tester,
+  ) async {
+    var open = true;
+    late StateSetter set;
+    var taps = 0;
+    await pump(
+      tester,
+      StatefulBuilder(
+        builder: (_, s) {
+          set = s;
+          return Column(
+            children: [
+              Reveal(
+                child: !open
+                    ? null
+                    : TextButton(
+                        onPressed: () => taps++,
+                        child: const Text('Inside'),
+                      ),
+              ),
+              const Text('Below'),
+            ],
+          );
+        },
+      ),
+    );
+    double below() => tester.getTopLeft(find.text('Below')).dy;
+    final full = below();
+    set(() => open = false);
+    await tester.pump();
+    await tester.pump(Motion.medium ~/ 4);
+    expect(find.text('Inside'), findsOneWidget);
+    expect(below(), inExclusiveRange(0, full));
+    await tester.tap(find.text('Inside'), warnIfMissed: false);
+    expect(taps, 0);
+
+    // Turning back halfway goes on from there.
+    set(() => open = true);
+    await tester.pumpAndSettle();
+    expect(below(), full);
+
+    set(() => open = false);
+    await tester.pumpAndSettle();
+    expect(find.text('Inside'), findsNothing);
+    expect(below(), 0);
+  });
+
+  testWidgets('an open sheet follows the theme', (tester) async {
+    Widget app(ThemeMode mode) => MaterialApp(
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: mode,
+      builder: (_, child) => AdaptiveTheme(child: child!),
+      home: ReadableWidth(
+        child: Scaffold(
+          body: opener(
+            (c) => showAppSheet<void>(c, (_) => const Text('In the sheet')),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(app(ThemeMode.light));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(app(ThemeMode.dark));
+    await tester.pumpAndSettle();
+    final sheet = tester.element(find.text('In the sheet'));
+    expect(Theme.of(sheet).brightness, Brightness.dark);
+  });
+
+  testWidgets('widths grow with the text as Android 14 scales it', (
+    tester,
+  ) async {
+    late double scale;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(textScaler: _Android14Scaler()),
+        child: Builder(
+          builder: (context) {
+            scale = textScaleOf(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(scale, 2);
   });
 }

@@ -31,10 +31,7 @@ class BodyweightCard extends ConsumerWidget {
 
     return ChartCard(
       title: 'Body weight',
-      action: TextButton(
-        onPressed: () => logBodyweight(context, ref),
-        child: const Text('Log'),
-      ),
+      action: CardLink('Log', onPressed: () => logBodyweight(context, ref)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -74,14 +71,11 @@ class BodyweightCard extends ConsumerWidget {
             ),
           ],
           if (entries.isNotEmpty)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () => showAppSheet<void>(
-                  context,
-                  (_) => const BodyweightEntriesSheet(),
-                ),
-                child: Text('All entries (${entries.length})'),
+            LinkButton(
+              'All entries (${entries.length})',
+              onPressed: () => showAppSheet<void>(
+                context,
+                (_) => const BodyweightEntriesSheet(),
               ),
             ),
         ],

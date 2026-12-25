@@ -9,7 +9,6 @@ import '../../providers.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/charts/chart_card.dart';
 import '../../widgets/common.dart';
-import 'progress_providers.dart';
 
 String _hours(Duration d) => d.inHours >= 1 ? '${d.inHours} h' : fmtDuration(d);
 
@@ -25,10 +24,10 @@ class LifetimeCard extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: Space.md),
       child: ChartCard(
         title: 'Lifetime',
-        action: TextButton(
+        action: CardLink(
+          'Year in review',
           onPressed: () =>
               showAppSheet<void>(context, (_) => _YearSheet(history)),
-          child: const Text('Year in review'),
         ),
         child: _StatGrid(_periodRows(stats, unit)),
       ),
@@ -86,7 +85,8 @@ class _YearSheetState extends ConsumerState<_YearSheet> {
     final years = workoutYears(widget.history);
     final year = _year ?? years.firstOrNull ?? DateTime.now().year;
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
-    final records = ref.watch(prHistoryProvider).value;
+    // Counted like in the history.
+    final content = ref.watch(workoutContentProvider).value;
     final stats = periodStats(widget.history, year: year);
     return AppSheet(
       title: 'Year in review',
@@ -105,9 +105,10 @@ class _YearSheetState extends ConsumerState<_YearSheet> {
           ..._periodRows(stats, unit),
           ('${stats.days}', 'Training days'),
           (
-            records == null
+            content == null
                 ? '–'
-                : '${records.where((r) => r.date.year == year).length}',
+                : '${[for (final w in widget.history)
+                    if (w.startedAt.year == year) content[w.id]?.records ?? 0].sum}',
             'Records',
           ),
         ]),

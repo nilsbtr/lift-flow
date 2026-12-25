@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
+import 'text_metrics.dart';
 
 /// A row with a [control] at its end, such as segments or a stepper. The
 /// control drops below the title when both don't fit on one line.
@@ -28,7 +29,8 @@ class ControlTile extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: inset ? Space.lg : 0,
-          vertical: Space.xs,
+          // The control may have dropped below the title.
+          vertical: textScaleOf(context) > 1.2 ? Space.sm : Space.xs,
         ),
         child: SizedBox(
           width: double.infinity,
@@ -83,10 +85,21 @@ class SegmentTile<T> extends StatelessWidget {
     control: SegmentedButton<T>(
       showSelectedIcon: false,
       segments: [
-        for (final v in values) ButtonSegment(value: v, label: Text(label(v))),
+        for (final v in values)
+          ButtonSegment(value: v, label: SegmentLabel(label(v))),
       ],
       selected: {selected},
       onSelectionChanged: (s) => onChanged(s.first),
     ),
   );
+}
+
+/// The label of a segment. It shrinks, as a segment has no second line.
+class SegmentLabel extends StatelessWidget {
+  const SegmentLabel(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: Text(text, softWrap: false));
 }

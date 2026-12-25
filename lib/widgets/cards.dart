@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/units.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
+import 'text_metrics.dart';
 
 /// Title of a card with the lines below it.
 class CardHeading extends StatelessWidget {
@@ -147,18 +149,11 @@ class StatTiles extends StatelessWidget {
   /// The width a tile needs to keep its value and label on one line.
   static double _width(BuildContext context, String value, String label) {
     final text = CardText.of(context);
-    var widest = 0.0;
-    for (final (s, style) in [(value, text.stat), (label, text.caption)]) {
-      final painter = TextPainter(
-        text: TextSpan(text: s, style: style),
-        textDirection: TextDirection.ltr,
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: 1,
-      )..layout();
-      widest = math.max(widest, painter.width);
-      painter.dispose();
-    }
-    return widest.ceilToDouble() + 2 * Space.md;
+    return math.max(
+          textWidth(context, [value], text.stat),
+          textWidth(context, [label], text.caption),
+        ) +
+        2 * Space.md;
   }
 }
 
@@ -209,6 +204,12 @@ class MetricRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = CardText.of(context);
+    final end = [
+      if (value case final v?) Text(noBreak(v), style: text.value),
+      if (valueCaption case final c?) Text(noBreak(c), style: text.caption),
+    ];
+    // Large text needs the width for the name.
+    final below = textScaleOf(context) > 1.3;
     return CardRow(
       onTap: onTap,
       child: Row(
@@ -221,18 +222,20 @@ class MetricRow extends StatelessWidget {
               children: [
                 Text(title, style: text.item),
                 Text(caption, style: text.caption),
+                if (below && end.isNotEmpty)
+                  Wrap(
+                    spacing: Space.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [...end, ?chart],
+                  ),
               ],
             ),
           ),
-          ?chart,
-          if (value != null || valueCaption != null)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (value case final v?) Text(v, style: text.value),
-                if (valueCaption case final c?) Text(c, style: text.caption),
-              ],
-            ),
+          if (!below) ...[
+            ?chart,
+            if (end.isNotEmpty)
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: end),
+          ],
         ],
       ),
     );

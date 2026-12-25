@@ -7,8 +7,8 @@ import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/features/history/history_screen.dart';
 import 'package:lift_flow/features/history/month_calendar.dart';
-import 'package:lift_flow/features/history/workout_times_field.dart';
 import 'package:lift_flow/features/history/workout_day_sheet.dart';
+import 'package:lift_flow/features/workout/workout_times_field.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -227,7 +227,8 @@ void main() {
     await tester.pump();
     expect(find.text(label), findsOneWidget);
     expect(find.text('23:30'), findsOneWidget);
-    expect(find.text('00:30 (+1)'), findsOneWidget);
+    expect(find.text('00:30'), findsOneWidget);
+    expect(find.text('End, next day'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Also with a screen reader.
@@ -277,10 +278,10 @@ void main() {
     expect(find.text('Bench press, Dips'), findsOneWidget);
     expect(find.text('4 exercises'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('2 records')), findsOneWidget);
-    expect(find.textContaining('8:00 AM · 1 h'), findsOneWidget);
+    expect(find.textContaining('8:00\u00A0AM\u00A0· 1\u00A0h'), findsOneWidget);
     expect(find.text('Tue, 13 Oct 2026'), findsOneWidget);
     expect(find.text('Push'), findsOneWidget);
-    expect(find.textContaining('12 sets'), findsNWidgets(2));
+    expect(find.textContaining('12\u00A0sets'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 }

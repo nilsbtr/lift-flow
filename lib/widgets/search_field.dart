@@ -12,7 +12,6 @@ class SearchField extends StatelessWidget {
     required this.hintText,
     required this.onChanged,
     this.autofocus = true,
-    this.clearable = false,
     this.focusNode,
     this.textCapitalization = TextCapitalization.none,
   });
@@ -21,9 +20,6 @@ class SearchField extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final bool autofocus;
 
-  /// Shows a button that empties the field. A tab closes the whole field
-  /// instead.
-  final bool clearable;
   final FocusNode? focusNode;
   final TextCapitalization textCapitalization;
 
@@ -42,7 +38,7 @@ class SearchField extends StatelessWidget {
         decoration: InputDecoration(
           hintText: hintText,
           prefixIcon: const AppIcon(AppIcons.search),
-          suffixIcon: clearable && value.text.isNotEmpty
+          suffixIcon: value.text.isNotEmpty
               ? IconButton(
                   tooltip: 'Clear search',
                   onPressed: () {

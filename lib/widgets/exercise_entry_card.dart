@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/database.dart';
 import '../domain/records.dart';
 import '../domain/stats.dart';
+import '../domain/units.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 import 'common.dart';
@@ -106,18 +107,17 @@ class ExerciseEntryCard extends StatelessWidget {
 
   /// "Best e1RM 102.5 kg  +2.5 kg". An unchanged value gets no change.
   List<InlineSpan> _trend(SessionTrend t, CardText text, LiftColors lift) {
-    String whole(String s) => s.replaceAll(' ', '\u00A0');
     final delta = t.delta ?? 0;
     final mode = exercise.loadMode;
     return [
       TextSpan(
         text:
             '${t.metric.label} '
-            '${whole(fmtMetric(t.metric, t.value, unit, mode: mode))}',
+            '${noBreak(fmtMetric(t.metric, t.value, unit, mode: mode))}',
       ),
       if (delta.abs() > 1e-6)
         TextSpan(
-          text: '  ${whole(fmtMetricDelta(t.metric, delta, unit, mode: mode))}',
+          text: '  ${noBreak(fmtMetricDelta(t.metric, delta, unit, mode: mode))}',
           style: text.support.copyWith(
             color: delta > 0 ? lift.done : null,
             fontWeight: FontWeight.w700,

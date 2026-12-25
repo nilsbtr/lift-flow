@@ -70,6 +70,7 @@ class TrendChart extends StatelessWidget {
     this.average,
     this.yLabel = fmtCompact,
     this.tooltip,
+    this.describe,
     this.onSelect,
     this.height = 176,
     this.animateKey,
@@ -81,6 +82,7 @@ class TrendChart extends StatelessWidget {
   final List<double>? average;
   final String Function(double) yLabel;
   final String Function(int)? tooltip;
+  final String Function(int)? describe;
   final ValueChanged<int?>? onSelect;
   final double height;
   final Object? animateKey;
@@ -93,7 +95,9 @@ class TrendChart extends StatelessWidget {
     final xs = [for (final p in points) chartDay(p.date)];
     final ys = [for (final p in points) p.value];
     final lo = ys.isEmpty ? 0.0 : ys.reduce(math.min);
-    final hi = ys.isEmpty ? 1.0 : ys.reduce(math.max);
+    // The best may be from before the first point.
+    final tops = showRecords ? [for (final p in points) p.best] : ys;
+    final hi = ys.isEmpty ? 1.0 : [...ys, ...tops].reduce(math.max);
     return AxisChart(
       xs: xs,
       ys: ys,
@@ -110,6 +114,7 @@ class TrendChart extends StatelessWidget {
           : dateLabels(points.first.date, points.last.date),
       yLabel: yLabel,
       tooltip: tooltip,
+      describe: describe,
       onSelect: onSelect,
       height: height,
       animateKey: animateKey,

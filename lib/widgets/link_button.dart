@@ -3,17 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_icons.dart';
 import '../theme/tokens.dart';
 
-/// A quiet button in a column of text or fields. Its icon is in line with
-/// them, so the shape of a press reaches into the margin.
+/// A quiet button in a column of text or fields. It is in line with them, so
+/// the shape of a press reaches into the margin.
 class LinkButton extends StatelessWidget {
-  const LinkButton(
-    this.label, {
-    super.key,
-    required this.icon,
-    required this.onPressed,
-  });
+  const LinkButton(this.label, {super.key, this.icon, required this.onPressed});
   final String label;
-  final AppIconData icon;
+  final AppIconData? icon;
   final VoidCallback onPressed;
 
   @override
@@ -26,8 +21,13 @@ class LinkButton extends StatelessWidget {
         onPressed: onPressed,
         style: TextButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: Space.md),
+          // A label shorter than the target starts at its edge.
+          alignment: Alignment.centerLeft,
         ),
-        icon: AppIcon(icon, size: IconSizes.sm),
+        icon: switch (icon) {
+          final i? => AppIcon(i, size: IconSizes.sm),
+          null => null,
+        },
         label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     ),

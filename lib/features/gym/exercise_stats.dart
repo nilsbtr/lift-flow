@@ -29,7 +29,7 @@ List<(String, String)> exerciseStats(
       ?heaviest
     else ...[
       if (bests.bestLoad case final kg? when mode != LoadMode.none)
-        (fmtLoad(type: type, mode: mode, loadKg: kg, unit: unit), 'Best load'),
+        (fmtMetric(TrendMetric.bestLoad, kg, unit, mode: mode), 'Best load'),
       if (bests.mostReps case final reps?) ('$reps', 'Most reps'),
     ],
     if (bests.e1rm case final kg?)

@@ -16,6 +16,7 @@ import '../../widgets/common.dart';
 import '../../widgets/hms_formatter.dart';
 import '../../widgets/periodic_builder.dart';
 import '../../widgets/set_type.dart';
+import '../../widgets/text_metrics.dart';
 import 'next_load.dart';
 import 'set_columns.dart';
 import 'set_menu_hint.dart';
@@ -310,9 +311,7 @@ class _SetRowState extends ConsumerState<SetRow> {
     // Lines below the row start under Previous.
     final indent =
         SetTypeButton.slop +
-        SetTypeButton.widthFor(
-          MediaQuery.textScalerOf(context).scale(100) / 100,
-        ) +
+        SetTypeButton.widthFor(textScaleOf(context)) +
         SetCols.gap;
     final numStyle = t.titleMedium?.copyWith(fontFeatures: Fonts.tabular);
 

@@ -13,6 +13,7 @@ import 'router.dart';
 import 'services/app_lock.dart';
 import 'services/notifications.dart';
 import 'theme/app_theme.dart';
+import 'widgets/adaptive.dart';
 
 class LiftFlowApp extends ConsumerStatefulWidget {
   const LiftFlowApp({super.key});
@@ -168,7 +169,8 @@ class _LiftFlowAppState extends ConsumerState<LiftFlowApp> {
         ThemePref.dark => ThemeMode.dark,
       },
       routerConfig: router,
-      builder: (_, child) => AppLockGate(child: child!),
+      builder: (_, child) =>
+          AdaptiveTheme(child: AppLockGate(child: child!)),
     );
   }
 }

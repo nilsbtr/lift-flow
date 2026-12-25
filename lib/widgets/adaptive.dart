@@ -48,35 +48,64 @@ const kMaxContentWidth = 640.0;
 
 /// Centers a screen and caps its width. Does nothing on a phone.
 class ReadableWidth extends StatelessWidget {
-  const ReadableWidth({super.key, required this.child});
+  const ReadableWidth({
+    super.key,
+    this.alignment = Alignment.center,
+    required this.child,
+  });
+  final Alignment alignment;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: Align(
+      alignment: alignment,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// Keeps app bars in the color of the page on a wide window, where they are no
+/// wider than their pane and would stand out from the ground beside it once
+/// something scrolls below. Goes above the navigator, because sheets, dialogs
+/// and menus hold on to any theme they find below it.
+class AdaptiveTheme extends StatelessWidget {
+  const AdaptiveTheme({super.key, required this.child});
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ground = theme.scaffoldBackgroundColor;
-    return ColoredBox(
-      color: ground,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
-          // An app bar as wide as the content must not stand out from the
-          // ground beside it once something scrolls below it.
-          child: Theme(
-            data: WindowSize.of(context) == WindowSize.compact
-                ? theme
-                : theme.copyWith(
-                    appBarTheme: theme.appBarTheme.copyWith(
-                      backgroundColor: ground,
-                    ),
-                  ),
-            child: child,
-          ),
-        ),
-      ),
+    return Theme(
+      data: WindowSize.of(context) == WindowSize.compact
+          ? theme
+          : theme.copyWith(
+              appBarTheme: theme.appBarTheme.copyWith(
+                backgroundColor: theme.scaffoldBackgroundColor,
+              ),
+            ),
+      child: child,
     );
   }
 }
+
+/// The color of an app bar with or without content scrolled below it, for what
+/// belongs to it.
+Color appBarColor(BuildContext context, {required bool scrolled}) {
+  final theme = Theme.of(context);
+  return WidgetStateProperty.resolveAs(
+    theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor,
+    {if (scrolled) WidgetState.scrolledUnder},
+  );
+}
+
+/// How wide the list of a [ListDetail] is.
+double listPaneWidth(BuildContext context) =>
+    (MediaQuery.sizeOf(context).width * 0.36).clamp(320, 400);
 
 bool _twoPane(BuildContext context, bool enabled) =>
     enabled && WindowSize.of(context).twoPane;
@@ -96,22 +125,21 @@ class ListDetail extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    return Row(
-      children: [
-        if (_twoPane(context, enabled)) ...[
-          SizedBox(width: (width * 0.36).clamp(320, 400), child: list),
-          const VerticalDivider(),
-        ],
-        Expanded(child: detail),
+  Widget build(BuildContext context) => Row(
+    children: [
+      if (_twoPane(context, enabled)) ...[
+        SizedBox(width: listPaneWidth(context), child: list),
+        const VerticalDivider(),
       ],
-    );
-  }
+      Expanded(child: detail),
+    ],
+  );
 }
 
 /// Root page of a list tab: the [list], or [placeholder] while a [ListDetail]
-/// with the same [enabled] shows the list beside it.
+/// with the same [enabled] shows the list beside it. Without a detail the list
+/// still starts where the pane would, so switching between the two moves
+/// nothing.
 class ListRoot extends StatelessWidget {
   const ListRoot({
     super.key,
@@ -124,8 +152,14 @@ class ListRoot extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) =>
-      _twoPane(context, enabled) ? placeholder : ReadableWidth(child: list);
+  Widget build(BuildContext context) => _twoPane(context, enabled)
+      ? placeholder
+      : ReadableWidth(
+          alignment: WindowSize.of(context).twoPane
+              ? Alignment.centerLeft
+              : Alignment.center,
+          child: list,
+        );
 }
 
 /// Fills the detail pane while nothing is selected.

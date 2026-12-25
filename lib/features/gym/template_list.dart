@@ -82,7 +82,7 @@ class _TemplateListState extends ConsumerState<TemplateList> {
   @override
   Widget build(BuildContext context) {
     final stream = ref.watch(templatesProvider).value;
-    if (stream == null) return const LoadingView();
+    if (stream == null) return PendingView([templatesProvider]);
     final templates = _optimistic ?? stream;
     if (templates.isEmpty) {
       return EmptyState(

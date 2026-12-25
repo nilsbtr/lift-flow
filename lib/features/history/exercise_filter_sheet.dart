@@ -50,7 +50,6 @@ class _ExerciseFilterSheetState extends ConsumerState<ExerciseFilterSheet> {
       title: 'Exercise',
       controller: _scroll,
       search: SearchField(
-        clearable: true,
         controller: _query,
         // The list is right there; the keyboard would cover it.
         autofocus: false,

@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/units.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import 'text_metrics.dart';
 
 /// A value between a minus and a plus button. A null callback is the end of
 /// the range.
 class ValueStepper extends StatelessWidget {
   const ValueStepper({
     super.key,
+    required this.label,
     required this.value,
     required this.onLess,
     required this.onMore,
@@ -18,6 +20,8 @@ class ValueStepper extends StatelessWidget {
     this.large = false,
   });
 
+  /// What [value] is, for screen readers.
+  final String label;
   final String value;
   final VoidCallback? onLess;
   final VoidCallback? onMore;
@@ -50,11 +54,14 @@ class ValueStepper extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                minWidth: MediaQuery.textScalerOf(context)
-                    .scale(large ? 80 : 52),
+                minWidth: (large ? 80 : 52) * textScaleOf(context),
               ),
               child: Semantics(
+                container: true,
                 liveRegion: true,
+                label: label,
+                value: value,
+                excludeSemantics: true,
                 child: Text(
                   value,
                   textAlign: TextAlign.center,
@@ -82,6 +89,7 @@ class ValueStepper extends StatelessWidget {
 class RestStepper extends StatelessWidget {
   const RestStepper({
     super.key,
+    this.label = 'Rest',
     required this.seconds,
     required this.onChanged,
     this.muted = false,
@@ -92,6 +100,7 @@ class RestStepper extends StatelessWidget {
   static const _min = 15;
   static const _max = 600;
 
+  final String label;
   final int seconds;
   final ValueChanged<int> onChanged;
 
@@ -104,6 +113,7 @@ class RestStepper extends StatelessWidget {
     VoidCallback step(int by) =>
         () => onChanged((seconds + by).clamp(_min, _max));
     return ValueStepper(
+      label: label,
       value: fmtClock(seconds),
       lessTooltip: 'Less rest',
       moreTooltip: 'More rest',

@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/hms_formatter.dart';
 import '../../widgets/set_type.dart';
+import '../../widgets/text_metrics.dart';
 
 /// The columns of a [PlanTable]. Header and rows lay them out the same way.
 abstract final class _Cols {
@@ -50,9 +51,7 @@ class _Line extends StatelessWidget {
   /// The set column with the target of its button around it, see
   /// [SetTypeButton.slop]. Its center is the center of the column.
   static double setWidth(BuildContext context) =>
-      SetTypeButton.widthFor(
-        MediaQuery.textScalerOf(context).scale(100) / 100,
-      ) +
+      SetTypeButton.widthFor(textScaleOf(context)) +
       2 * SetTypeButton.slop;
 
   @override
@@ -144,6 +143,7 @@ class PlanRow extends StatefulWidget {
     super.key,
     required this.exercise,
     required this.plan,
+    required this.index,
     required this.label,
     required this.unit,
     required this.onFocus,
@@ -153,6 +153,7 @@ class PlanRow extends StatefulWidget {
 
   final Exercise exercise;
   final SetPlan plan;
+  final int index;
   final String label;
   final WeightUnit unit;
   final ValueChanged<PlanField> onFocus;
@@ -185,6 +186,19 @@ class _PlanRowState extends State<PlanRow> {
   bool get _assisted =>
       _type == TrackingType.bodyweight &&
       widget.exercise.loadMode == LoadMode.assisted;
+
+  /// As the header has it, in words.
+  String get _loadLabel {
+    final what = switch (widget.exercise.loadMode) {
+      _ when _type == TrackingType.weights => 'Weight',
+      LoadMode.assisted => 'Assistance',
+      _ => 'Added weight',
+    };
+    final side = widget.exercise.plateEntry == PlateEntry.oneSide
+        ? ' per side'
+        : '';
+    return '$what in ${widget.unit.label}$side';
+  }
 
   DistanceUnit get _du =>
       DistanceUnit.of(widget.unit, widget.exercise.loadMode);
@@ -313,7 +327,13 @@ class _PlanRowState extends State<PlanRow> {
     key: key,
     // A node of its own, or it would become part of the row.
     container: true,
-    label: '$label, set ${widget.label}',
+    label: [
+      label,
+      setSemantics(widget.plan.type, widget.label),
+      // Only normal sets are numbered.
+      if (widget.plan.type != SetType.normal) 'row ${widget.index + 1}',
+      widget.exercise.name,
+    ].join(', '),
     child: TextField(
       controller: c,
       focusNode: focus,
@@ -438,7 +458,7 @@ class _PlanRowState extends State<PlanRow> {
         ),
         hasLoad: takesLoad(widget.exercise),
         load: _field(
-          'Weight',
+          _loadLabel,
           _load,
           _loadFocus,
           _onLoad,
@@ -448,7 +468,7 @@ class _PlanRowState extends State<PlanRow> {
         value: _type.hasReps
             ? _reps()
             : _field(
-                distance ? 'Distance' : 'Time',
+                distance ? 'Distance in ${_du.label}' : 'Time',
                 _value,
                 _valueFocus,
                 _onValue,

@@ -11,6 +11,7 @@ import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import 'exercise_editor_sheet.dart';
 
@@ -34,7 +35,7 @@ class ExerciseList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final list = ref.watch(exercisesProvider).value;
-    if (list == null) return const LoadingView();
+    if (list == null) return PendingView([exercisesProvider]);
     if (list.isEmpty) {
       return EmptyState(
         icon: AppIcons.dumbbell,
@@ -55,7 +56,9 @@ class ExerciseList extends ConsumerWidget {
     );
     final usage = ref.watch(exerciseUsageProvider).value;
     // Showing the list before its order is known would make it jump.
-    if (usage == null && sort != ExerciseSort.name) return const LoadingView();
+    if (usage == null && sort != ExerciseSort.name) {
+      return PendingView([exerciseUsageProvider]);
+    }
     final custom = ref.watch(customEquipmentProvider);
     final searching = query.isNotEmpty;
 
@@ -107,8 +110,6 @@ class ExerciseList extends ConsumerWidget {
       ].join(' · ');
     }
 
-    final scheme = Theme.of(context).colorScheme;
-    final ground = Theme.of(context).scaffoldBackgroundColor;
     return CustomScrollView(
       controller: scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -118,11 +119,11 @@ class ExerciseList extends ConsumerWidget {
           SliverFloatingHeader(
             child: ListenableBuilder(
               listenable: scroll,
-              // The ground of the app bar above it.
-              builder: (_, child) => Material(
-                color: scroll.hasClients && scroll.offset > 0
-                    ? scheme.surface
-                    : ground,
+              builder: (context, child) => Material(
+                color: appBarColor(
+                  context,
+                  scrolled: scroll.hasClients && scroll.offset > 0,
+                ),
                 child: child,
               ),
               child: field,
@@ -267,7 +268,7 @@ class _ArchivedState extends ConsumerState<_Archived> {
               trailing: TextButton(
                 onPressed: () =>
                     ref.read(exerciseRepoProvider).setArchived(e.id, false),
-                child: const Text('Restore'),
+                child: Text('Restore', semanticsLabel: 'Restore ${e.name}'),
               ),
               selected: e.id == widget.selectedId,
               onTap: () => widget.onOpen(e),

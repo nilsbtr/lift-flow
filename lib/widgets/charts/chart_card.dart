@@ -4,6 +4,24 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../common.dart';
 
+/// The text button at the end of a [ChartCard]'s title row.
+class CardLink extends StatelessWidget {
+  const CardLink(this.label, {super.key, required this.onPressed});
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: Space.md),
+      // A label shorter than the target still ends at the edge of the card.
+      alignment: Alignment.centerRight,
+    ),
+    child: Text(label),
+  );
+}
+
 /// Card with a title row for a chart or summary.
 class ChartCard extends StatelessWidget {
   const ChartCard({
@@ -23,7 +41,8 @@ class ChartCard extends StatelessWidget {
   /// Badge beside the title, or below it where the title needs the room.
   final Widget? trailing;
 
-  /// Button at the end of the title row. Its own padding counts as the card's.
+  /// Button at the end of the title row, like a [CardLink]. Its own padding
+  /// counts as the card's.
   final Widget? action;
   final String? caption;
 

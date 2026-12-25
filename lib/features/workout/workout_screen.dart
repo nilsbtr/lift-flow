@@ -15,7 +15,6 @@ import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/periodic_builder.dart';
 import '../gym/exercise_picker_sheet.dart';
-import '../history/workout_times_field.dart';
 import 'bodyweight_field.dart';
 import 'exercise_card.dart';
 import 'finish_dialogs.dart';
@@ -23,6 +22,7 @@ import 'finish_summary_sheet.dart';
 import 'note_line.dart';
 import 'rest_bar.dart';
 import 'workout_controller.dart';
+import 'workout_times_field.dart';
 
 /// `/workout`: resolves the live workout once and keeps its id.
 class LiveWorkoutRoute extends ConsumerStatefulWidget {

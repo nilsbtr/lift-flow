@@ -7,6 +7,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 import 'sheets.dart';
+import 'text_metrics.dart';
 
 /// The label of a set where it is only shown, see [setLabels]. Where it can be
 /// tapped, it is a [SetTypeButton].
@@ -25,7 +26,7 @@ class SetPill extends StatelessWidget {
     final lift = LiftColors.of(context);
     final color = setTypeColor(context, type);
     return Container(
-      width: MediaQuery.textScalerOf(context).scale(width),
+      width: width * textScaleOf(context),
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: color?.withValues(alpha: 0.14) ?? lift.raised,
@@ -82,8 +83,7 @@ class SetTypeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lift = LiftColors.of(context);
-    final scale = MediaQuery.textScalerOf(context).scale(100) / 100;
-    final w = widthFor(scale);
+    final w = widthFor(textScaleOf(context));
     return Semantics(
       container: true,
       button: true,
@@ -172,10 +172,7 @@ class _Lead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: math.max(
-      MediaQuery.textScalerOf(context).scale(SetPill.width),
-      IconSizes.md,
-    ),
+    width: math.max(SetPill.width * textScaleOf(context), IconSizes.md),
     child: Center(child: child),
   );
 }

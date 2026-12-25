@@ -45,12 +45,15 @@ class ExerciseDetailScreen extends ConsumerWidget {
     if (exercise == null || !logged.hasValue) {
       return Scaffold(
         appBar: PageBar('', back: back),
-        body: async.isLoading || exercise != null
-            ? const LoadingView()
-            : const EmptyState(
+        body: async.hasValue && exercise == null
+            ? const EmptyState(
                 icon: AppIcons.dumbbell,
                 title: 'Exercise not found',
-              ),
+              )
+            : PendingView([
+                exerciseProvider(exerciseId),
+                exerciseSessionsProvider(exerciseId),
+              ]),
       );
     }
 
@@ -202,7 +205,7 @@ class _About extends ConsumerWidget {
                 ),
               ),
               TextButton(
-                onPressed: () => showExerciseEditor(context, existing: e),
+                onPressed: () => _edit(context, ref, e),
                 child: const Text('Refile'),
               ),
             ],
