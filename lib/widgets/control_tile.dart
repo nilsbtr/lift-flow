@@ -13,6 +13,7 @@ class ControlTile extends StatelessWidget {
     this.subtitle,
     required this.control,
     this.inset = true,
+    this.controlInset = 0,
   });
   final String title;
   final String? subtitle;
@@ -21,6 +22,10 @@ class ControlTile extends StatelessWidget {
   /// Brings its own side padding, like a [ListTile].
   final bool inset;
 
+  /// Empty space at the sides of the [control], which reaches into the padding
+  /// so that what can be seen is in line with the rest.
+  final double controlInset;
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
@@ -28,7 +33,7 @@ class ControlTile extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: inset ? Space.lg : 0,
+          horizontal: inset ? Space.lg - controlInset : 0,
           // The control may have dropped below the title.
           vertical: textScaleOf(context) > 1.2 ? Space.sm : Space.xs,
         ),
@@ -40,18 +45,21 @@ class ControlTile extends StatelessWidget {
             spacing: Space.md,
             runSpacing: Space.xs,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: t.titleMedium),
-                  if (subtitle case final s?)
-                    Text(
-                      s,
-                      style: t.bodyMedium?.copyWith(
-                        color: LiftColors.of(context).muted,
+              Padding(
+                padding: EdgeInsets.only(left: controlInset),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: t.titleMedium),
+                    if (subtitle case final s?)
+                      Text(
+                        s,
+                        style: t.bodyMedium?.copyWith(
+                          color: LiftColors.of(context).muted,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
               control,
             ],

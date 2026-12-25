@@ -6,6 +6,7 @@ import '../data/enums.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
+import 'picker.dart';
 import 'sheets.dart';
 import 'text_metrics.dart';
 
@@ -220,29 +221,15 @@ class SetTypeTile extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Semantics(
-      selected: selected,
-      inMutuallyExclusiveGroup: true,
-      child: ListTile(
-        selected: selected,
-        // Only a picture of the label: "1" would be read before the type.
-        leading: ExcludeSemantics(
-          child: _Lead(
-            SetPill(type.letter.isEmpty ? '1' : type.letter, type: type),
-          ),
-        ),
-        title: Text(type.label),
-        subtitle: Text(_hint),
-        trailing: selected
-            ? AppIcon(
-                AppIcons.checkSolid,
-                color: Theme.of(context).colorScheme.primary,
-              )
-            : null,
-        onTap: onTap,
-      ),
+  Widget build(BuildContext context) => PickerTile(
+    // Only a picture of the label: "1" would be read before the type.
+    leading: ExcludeSemantics(
+      child: _Lead(SetPill(type.letter.isEmpty ? '1' : type.letter, type: type)),
     ),
+    title: type.label,
+    subtitle: _hint,
+    selected: selected,
+    onTap: onTap,
   );
 }
 

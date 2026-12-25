@@ -24,7 +24,10 @@ class _ExerciseSearch {
   bool searching = false;
 }
 
-final _exerciseSearchProvider = Provider((ref) => _ExerciseSearch());
+final _exerciseSearchProvider = Provider((ref) {
+  ref.watch(dataResetProvider);
+  return _ExerciseSearch();
+});
 
 /// The segment lives in the URL (`/gym?tab=templates`) so links and the
 /// restored tab stack land on the right list.
@@ -40,7 +43,7 @@ class GymScreen extends ConsumerStatefulWidget {
 }
 
 class _GymScreenState extends ConsumerState<GymScreen> {
-  late final _ExerciseSearch _search;
+  _ExerciseSearch get _search => ref.read(_exerciseSearchProvider);
   late final TextEditingController _query;
   final _scroll = ScrollController();
 
@@ -50,7 +53,6 @@ class _GymScreenState extends ConsumerState<GymScreen> {
   @override
   void initState() {
     super.initState();
-    _search = ref.read(_exerciseSearchProvider);
     _query = TextEditingController(text: _search.query);
   }
 
@@ -97,6 +99,8 @@ class _GymScreenState extends ConsumerState<GymScreen> {
   }
 
   Future<void> _pickGrouping() async {
+    // Read before the sheet: a resize meanwhile replaces this screen.
+    final settings = ref.read(settingsProvider.notifier);
     final current = ref.read(settingsProvider).exerciseGrouping;
     final picked = await pickOption(
       context,
@@ -105,13 +109,14 @@ class _GymScreenState extends ConsumerState<GymScreen> {
       label: (g) => g.label,
       selected: (g) => g == current,
     );
-    if (picked == null || !mounted) return;
-    await ref
-        .read(settingsProvider.notifier)
-        .update(AppSettingsCompanion(exerciseGrouping: Value(picked)));
+    if (picked == null) return;
+    await settings.update(
+      AppSettingsCompanion(exerciseGrouping: Value(picked)),
+    );
   }
 
   Future<void> _pickSort() async {
+    final settings = ref.read(settingsProvider.notifier);
     final current = ref.read(settingsProvider).exerciseSort;
     final picked = await pickOption(
       context,
@@ -120,14 +125,13 @@ class _GymScreenState extends ConsumerState<GymScreen> {
       label: (s) => s.label,
       selected: (s) => s == current,
     );
-    if (picked == null || !mounted) return;
-    await ref
-        .read(settingsProvider.notifier)
-        .update(AppSettingsCompanion(exerciseSort: Value(picked)));
+    if (picked == null) return;
+    await settings.update(AppSettingsCompanion(exerciseSort: Value(picked)));
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(dataResetProvider, (_, _) => setState(_query.clear));
     final tab = widget.tab;
     // Search results are in order of their match.
     final canArrange = _search.query.trim().isEmpty;
@@ -152,9 +156,8 @@ class _GymScreenState extends ConsumerState<GymScreen> {
             IconButton(
               tooltip: _search.searching ? 'Close search' : 'Search',
               onPressed: _toggleSearch,
-              icon: AppIcon(
-                _search.searching ? AppIcons.close : AppIcons.search,
-              ),
+              isSelected: _search.searching,
+              icon: const AppIcon(AppIcons.search),
             ),
             IconButton(
               tooltip: 'Group by',
@@ -216,6 +219,7 @@ class _GymScreenState extends ConsumerState<GymScreen> {
                       controller: _query,
                       hintText: 'Search exercises',
                       onChanged: _setQuery,
+                      onClose: _toggleSearch,
                     )
                   : null,
               onCloseSearch: _toggleSearch,

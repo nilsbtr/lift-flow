@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
@@ -6,6 +8,7 @@ import '../../domain/stats.dart';
 import '../../domain/units.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/text_metrics.dart';
 
 /// Every month from the first with a workout to the current one, in one scroll
 /// view that opens at the bottom on the current month. Trained days are marked
@@ -83,16 +86,19 @@ class _Month extends StatelessWidget {
     final days = DateUtils.getDaysInMonth(month.year, month.month);
     final lead = (month.weekday - firstDay) % 7;
     final rows = (lead + days + 6) ~/ 7;
+    // Grows with the text, but stays apart from its neighbors.
+    final circle = math.min(44.0, 38 * textScaleOf(context));
     var total = 0;
     for (var d = 1; d <= days; d++) {
       total += count[DateTime(month.year, month.month, d)] ?? 0;
     }
 
     return Padding(
+      // Seven targets of 48 dp are as wide as a small phone allows.
       padding: const EdgeInsets.fromLTRB(
-        Space.lg,
+        Space.md,
         Space.sm,
-        Space.lg,
+        Space.md,
         Space.lg,
       ),
       child: Column(
@@ -134,7 +140,14 @@ class _Month extends StatelessWidget {
               children: [
                 for (var c = 0; c < 7; c++)
                   Expanded(
-                    child: _cell(r * 7 + c - lead + 1, days, t, lift, scheme),
+                    child: _cell(
+                      r * 7 + c - lead + 1,
+                      days,
+                      circle,
+                      t,
+                      lift,
+                      scheme,
+                    ),
                   ),
               ],
             ),
@@ -146,6 +159,7 @@ class _Month extends StatelessWidget {
   Widget _cell(
     int dayNumber,
     int daysInMonth,
+    double circle,
     TextTheme t,
     LiftColors lift,
     ColorScheme scheme,
@@ -163,7 +177,7 @@ class _Month extends StatelessWidget {
       button: trained,
       excludeSemantics: true,
       label:
-          '${fmtSpokenDay(day)}${trained ? ', ${fmtCount(n, 'workout')}' : ''}',
+          '${fmtSpokenDay(day, today)}${trained ? ', ${fmtCount(n, 'workout')}' : ''}',
       onTap: trained ? () => onTapDay(day) : null,
       child: InkWell(
         customBorder: const CircleBorder(),
@@ -172,8 +186,8 @@ class _Month extends StatelessWidget {
           height: kMinTap,
           child: Center(
             child: Container(
-              width: 38,
-              height: 38,
+              width: circle,
+              height: circle,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
@@ -183,7 +197,7 @@ class _Month extends StatelessWidget {
                     : null,
               ),
               child: Padding(
-                padding: const EdgeInsets.all(Space.xs),
+                padding: const EdgeInsets.all(2),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(

@@ -72,6 +72,9 @@ enum ScrubMode {
   nearest,
 }
 
+/// How tall a chart is, and what stands in for one.
+const double kChartHeight = 176;
+
 /// Shared chart scaffold: axes, gridlines, labels, draw-in, touch and
 /// semantics. The [layer] draws the data.
 class AxisChart extends StatefulWidget {
@@ -86,7 +89,7 @@ class AxisChart extends StatefulWidget {
     this.xMax,
     this.xLabels = const [],
     this.yLabel = fmtCompact,
-    this.height = 176,
+    this.height = kChartHeight,
     this.tooltip,
     this.describe,
     this.onSelect,
@@ -407,7 +410,8 @@ class _AxisPainter extends CustomPainter {
       layer.shouldRepaint(old.layer);
 }
 
-/// Places the tooltip above its anchor, or below when there's no room.
+/// Places the tooltip above its anchor, or below when there's no room, and
+/// always inside the chart.
 class _TooltipLayout extends SingleChildLayoutDelegate {
   _TooltipLayout(this.anchor);
   final Offset anchor;
@@ -424,7 +428,8 @@ class _TooltipLayout extends SingleChildLayoutDelegate {
       math.min(anchor.dx - child.width / 2, size.width - child.width),
     );
     final above = anchor.dy - _gap - child.height;
-    return Offset(x, above >= 0 ? above : anchor.dy + _gap);
+    final below = math.min(anchor.dy + _gap, size.height - child.height);
+    return Offset(x, above >= 0 ? above : math.max(0, below));
   }
 
   @override

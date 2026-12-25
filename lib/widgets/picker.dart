@@ -156,7 +156,7 @@ class SearchPickerSheet extends StatelessWidget {
                 key: const ValueKey('list'),
                 child: ScrollEdge(
                   top: true,
-                  bottom: footer != null,
+                  bottom: footer != null && !(tight && keyboard),
                   child: CustomScrollView(
                     controller: controller,
                     keyboardDismissBehavior:

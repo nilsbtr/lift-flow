@@ -6,6 +6,7 @@ import 'package:lift_flow/theme/app_theme.dart';
 import 'package:lift_flow/theme/tokens.dart';
 import 'package:lift_flow/widgets/adaptive.dart';
 import 'package:lift_flow/widgets/common.dart';
+import 'package:lift_flow/widgets/control_tile.dart';
 import 'package:lift_flow/widgets/text_metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -499,5 +500,184 @@ void main() {
       ),
     );
     expect(scale, 2);
+  });
+
+  testWidgets('a search closes from the field once it is empty', (
+    tester,
+  ) async {
+    final query = TextEditingController(text: 'bench');
+    addTearDown(query.dispose);
+    final typed = <String>[];
+    var closed = 0;
+    Widget search({VoidCallback? onClose}) => SearchField(
+      controller: query,
+      hintText: 'Search',
+      onChanged: typed.add,
+      onClose: onClose,
+    );
+    await pump(tester, search(onClose: () => closed++));
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pump();
+    expect(query.text, isEmpty);
+    expect(typed, ['']);
+    expect(closed, 0);
+    await tester.tap(find.byTooltip('Close search'));
+    expect(closed, 1);
+    // One that is always there, as in a picker, has nothing to close.
+    await pump(tester, search());
+    expect(find.byType(IconButton), findsNothing);
+  });
+
+  testWidgets('a decimal field takes one number', (tester) async {
+    final value = TextEditingController();
+    addTearDown(value.dispose);
+    await pump(
+      tester,
+      NumberField(controller: value, unit: 'kg', onSubmitted: () {}),
+    );
+    for (final (typed, taken) in [
+      ('82,5', '82,5'),
+      ('82,5.', '82,5'),
+      ('-3', '82,5'),
+      ('NaN', '82,5'),
+      ('.5', '.5'),
+      ('10000', '.5'),
+      ('', ''),
+    ]) {
+      await tester.enterText(find.byType(TextField), typed);
+      expect(value.text, taken, reason: typed);
+    }
+  });
+
+  testWidgets('a rejected field comes into view while it has the focus', (
+    tester,
+  ) async {
+    final focus = FocusNode();
+    final scroll = ScrollController();
+    addTearDown(focus.dispose);
+    addTearDown(scroll.dispose);
+    await pump(
+      tester,
+      SingleChildScrollView(
+        controller: scroll,
+        child: Column(
+          children: [
+            TextField(focusNode: focus, autofocus: true),
+            const SizedBox(height: 2000),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    scroll.jumpTo(900);
+    await tester.pump();
+    expect(focus.hasFocus, isTrue);
+    unawaited(revealField(focus));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, lessThan(1));
+  });
+
+  testWidgets('a page keeps its content while it leaves', (tester) async {
+    final value = ValueNotifier<String?>('Legs');
+    addTearDown(value.dispose);
+    await pump(
+      tester,
+      opener(
+        (context) => Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ValueListenableBuilder(
+              valueListenable: value,
+              builder: (_, name, _) => KeepWhileLeaving(
+                value: name,
+                builder: (_, name) => Scaffold(body: Text(name ?? 'Not found')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    Navigator.pop(tester.element(find.text('Legs')));
+    value.value = null;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Legs'), findsOneWidget);
+    expect(find.text('Not found'), findsNothing);
+    await tester.pumpAndSettle();
+
+    // Gone while it stays open, it says so.
+    value.value = 'Push';
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    value.value = null;
+    await tester.pump();
+    expect(find.text('Not found'), findsOneWidget);
+  });
+
+  testWidgets('rows on their way out can’t be tapped', (tester) async {
+    var taps = 0;
+    Widget list({required bool open}) => CustomScrollView(
+      slivers: [
+        SliverReveal(
+          open: open,
+          sliver: SliverToBoxAdapter(
+            child: ListTile(title: const Text('Row'), onTap: () => taps++),
+          ),
+        ),
+      ],
+    );
+    await pump(tester, list(open: true));
+    await tester.tap(find.text('Row'));
+    expect(taps, 1);
+    await pump(tester, list(open: false));
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.tapAt(const Offset(40, 10));
+    expect(taps, 1);
+    await tester.pumpAndSettle();
+    expect(find.text('Row'), findsNothing);
+  });
+
+  testWidgets('a page title stays above the cards at large text', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(width: 300, child: PageTitle('Edit template')),
+      ),
+      scale: 1.6,
+    );
+    final title = find.text('Edit template');
+    final size = tester.getBottomRight(title) - tester.getTopLeft(title);
+    // One line, scaled down to the room there is.
+    expect(size.dx, lessThanOrEqualTo(300));
+    expect(size.dy, inInclusiveRange(22, 40));
+  });
+
+  testWidgets('a stepper is in line with its title where it drops below', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      ListView(
+        children: [
+          ControlTile(
+            title: 'Rest after each set',
+            controlInset: ValueStepper.inset,
+            control: RestStepper(seconds: 90, onChanged: (_) {}),
+          ),
+        ],
+      ),
+      size: const Size(320, 640),
+      scale: 1.6,
+    );
+    final title = tester.getRect(find.text('Rest after each set'));
+    final icons = find.byType(AppIcon);
+    expect(tester.getTopLeft(icons.first).dy, greaterThan(title.bottom));
+    expect(tester.getTopLeft(icons.first).dx, title.left);
+    expect(title.left, Space.lg);
   });
 }

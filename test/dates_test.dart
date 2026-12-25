@@ -25,6 +25,17 @@ void main() {
     expect(fmtRecentDate(day, DateTime(2027)), '24 Dec 2026');
   });
 
+  test('days of a list and for screen readers follow the same rule', () {
+    final now = DateTime(2026, 12, 25);
+    expect(fmtRecentDay(DateTime(2026, 12, 24), now), 'Thu, 24 Dec');
+    expect(fmtRecentDay(DateTime(2025, 12, 24), now), 'Wed, 24 Dec 2025');
+    expect(fmtSpokenDay(DateTime(2026, 12, 24), now), 'Thursday 24 December');
+    expect(
+      fmtSpokenDay(DateTime(2025, 12, 24), now),
+      'Wednesday 24 December 2025',
+    );
+  });
+
   test('a relative day turns into a date after a week', () {
     String ago(int days) => relativeDay(day, DateTime(2026, 12, 24 + days, 1));
     expect(ago(0), 'Today');

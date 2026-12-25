@@ -33,14 +33,18 @@ class WorkoutSummaryCard extends StatelessWidget {
             // Shrinks rather than break a word or number at large text sizes.
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Column(
-                children: [
-                  Text(
-                    fmtWeekdayName(w.startedAt).toUpperCase(),
-                    style: text.label,
-                  ),
-                  Text('${w.startedAt.day}', style: text.stat),
-                ],
+              child: Semantics(
+                label: fmtSpokenDay(w.startedAt),
+                excludeSemantics: true,
+                child: Column(
+                  children: [
+                    Text(
+                      fmtWeekdayName(w.startedAt).toUpperCase(),
+                      style: text.label,
+                    ),
+                    Text('${w.startedAt.day}', style: text.stat),
+                  ],
+                ),
               ),
             ),
           ),

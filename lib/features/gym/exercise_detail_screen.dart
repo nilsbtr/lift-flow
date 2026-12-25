@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/exercise_repository.dart';
+import '../../data/workout_repository.dart';
 import '../../domain/dates.dart';
 import '../../domain/equipment.dart';
 import '../../domain/records.dart';
@@ -40,24 +41,53 @@ class ExerciseDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(exerciseProvider(exerciseId));
     final logged = ref.watch(exerciseSessionsProvider(exerciseId));
-    final exercise = async.value;
     final back = !(besideList && WindowSize.of(context).twoPane);
-    if (exercise == null || !logged.hasValue) {
-      return Scaffold(
-        appBar: PageBar('', back: back),
-        body: async.hasValue && exercise == null
-            ? const EmptyState(
-                icon: AppIcons.dumbbell,
-                title: 'Exercise not found',
-              )
-            : PendingView([
-                exerciseProvider(exerciseId),
-                exerciseSessionsProvider(exerciseId),
-              ]),
-      );
-    }
+    return KeepWhileLeaving(
+      key: ValueKey(exerciseId),
+      value: switch ((async.value, logged.value)) {
+        (final exercise?, final sessions?) => (exercise, sessions),
+        _ => null,
+      },
+      builder: (_, loaded) => switch (loaded) {
+        (final exercise, final sessions) => _ExercisePage(
+          exercise,
+          sessions,
+          back: back,
+          canOpenWorkouts: canOpenWorkouts,
+        ),
+        null => Scaffold(
+          appBar: PageBar('', back: back),
+          body: async.hasValue && async.value == null
+              ? const EmptyState(
+                  icon: AppIcons.dumbbell,
+                  title: 'Exercise not found',
+                )
+              : PendingView([
+                  exerciseProvider(exerciseId),
+                  exerciseSessionsProvider(exerciseId),
+                ]),
+        ),
+      },
+    );
+  }
+}
 
-    final sessions = logged.requireValue;
+class _ExercisePage extends ConsumerWidget {
+  const _ExercisePage(
+    this.exercise,
+    this.sessions, {
+    required this.back,
+    required this.canOpenWorkouts,
+  });
+  final Exercise exercise;
+
+  /// Newest first.
+  final List<ExerciseSession> sessions;
+  final bool back;
+  final bool canOpenWorkouts;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final effort = ref.watch(settingsProvider.select((s) => s.effortMode));
     final facts = sessionFacts(exercise, sessions);
@@ -141,7 +171,7 @@ class ExerciseDetailScreen extends ConsumerWidget {
           return Padding(
             padding: side.copyWith(bottom: Space.sm),
             child: ExerciseEntryCard(
-              title: fmtDay(s.workout.startedAt),
+              title: fmtRecentDay(s.workout.startedAt),
               support: s.workout.name,
               exercise: exercise,
               sets: s.sets,

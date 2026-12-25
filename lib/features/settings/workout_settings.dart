@@ -23,6 +23,7 @@ class WorkoutSettings extends ConsumerWidget {
         ControlTile(
           title: 'Weekly goal',
           subtitle: 'Workouts per week',
+          controlInset: ValueStepper.inset,
           control: ValueStepper(
             label: 'Weekly goal',
             value: goal?.toString() ?? 'Off',

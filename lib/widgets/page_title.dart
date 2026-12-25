@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import 'text_metrics.dart';
 
 /// App bar of a page below a tab. Its title sits close to the way back, which
 /// a page beside its list does without.
@@ -33,21 +34,26 @@ class PageTitle extends StatelessWidget {
   const PageTitle(this.text, {super.key});
   final String text;
 
+  /// The smallest one-line title, still above the title of a card.
+  static const double _smallest = 22;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final t = Theme.of(context).textTheme;
-      final scaler = MediaQuery.textScalerOf(context);
-      for (final style in [t.headlineSmall!, t.titleLarge!]) {
-        final painter = TextPainter(
-          text: TextSpan(text: text, style: style),
-          textDirection: Directionality.of(context),
-          textScaler: scaler,
-          maxLines: 1,
-        )..layout();
-        final fits = painter.width <= box.maxWidth;
-        painter.dispose();
-        if (fits) return Text(text, maxLines: 1, style: style);
+      final style = t.titleLarge!;
+      if (textWidth(context, [text], t.headlineSmall) <= box.maxWidth) {
+        return Text(text, maxLines: 1, style: t.headlineSmall);
+      }
+      final width = textWidth(context, [text], style);
+      if (width <= box.maxWidth) return Text(text, maxLines: 1, style: style);
+      final size = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+      if (size * box.maxWidth / width >= _smallest) {
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(text, maxLines: 1, style: style),
+        );
       }
       // Two lines are as tall as the bar allows.
       return MediaQuery.withClampedTextScaling(

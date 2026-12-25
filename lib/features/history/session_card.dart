@@ -31,8 +31,10 @@ class SessionCard extends StatelessWidget {
       title: 'Session',
       caption: rest == null
           ? null
-          : 'Average rest ${fmtClock(rest.average.inSeconds)} · '
-                'longest ${fmtClock(rest.longest.inSeconds)}',
+          : metaLine([
+              'Average rest ${fmtClock(rest.average.inSeconds)}',
+              'longest ${fmtClock(rest.longest.inSeconds)}',
+            ]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

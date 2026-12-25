@@ -38,11 +38,14 @@ class OverflowMenu extends StatelessWidget {
       for (final a in actions)
         PopupMenuItem(
           value: a.onTap,
-          child: Text(
-            a.label,
-            style: a.danger
-                ? TextStyle(color: Theme.of(context).colorScheme.error)
-                : null,
+          // Built in the menu, so it follows a theme that changes meanwhile.
+          child: Builder(
+            builder: (context) => Text(
+              a.label,
+              style: a.danger
+                  ? TextStyle(color: Theme.of(context).colorScheme.error)
+                  : null,
+            ),
           ),
         ),
     ],

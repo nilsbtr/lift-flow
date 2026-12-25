@@ -43,7 +43,7 @@ class BodyweightCard extends ConsumerWidget {
               label: entries.length < 2
                   ? fmtDay(last.date)
                   : '${fmtDelta(kgToUnit(avgs.last - avgs.first, unit))} '
-                        '${unit.label} since ${fmtShortDate(entries.first.date)}'
+                        '${unit.label} since ${fmtRecentDate(entries.first.date)}'
                         ' · 7-day avg',
             ),
           if (entries.length >= 2) ...[
@@ -57,7 +57,7 @@ class BodyweightCard extends ConsumerWidget {
               average: [for (final a in avgs) kgToUnit(a, unit)],
               tooltip: (i) =>
                   '${kg(entries[i].kg)}\n7-day avg ${kg(avgs[i])}\n'
-                  '${fmtShortDate(entries[i].date)}',
+                  '${fmtRecentDate(entries[i].date)}',
               semanticLabel:
                   'Body weight, ${entries.length} entries. Latest ${kg(last!.kg)}, '
                   '7-day average ${kg(avgs.last)}.',

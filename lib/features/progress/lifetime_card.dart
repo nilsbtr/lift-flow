@@ -6,9 +6,11 @@ import '../../data/database.dart';
 import '../../domain/stats.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
+import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/charts/chart_card.dart';
 import '../../widgets/common.dart';
+import '../../widgets/text_metrics.dart';
 
 String _hours(Duration d) => d.inHours >= 1 ? '${d.inHours} h' : fmtDuration(d);
 
@@ -42,31 +44,38 @@ List<(String, String)> _periodRows(PeriodStats s, WeightUnit unit) => [
   (_hours(s.time), 'Time'),
 ];
 
-/// Value and label pairs in two columns.
+/// Value and label pairs in two columns, or one below the other where a value
+/// needs the room.
 class _StatGrid extends StatelessWidget {
   const _StatGrid(this.stats);
   final List<(String, String)> stats;
 
   @override
-  Widget build(BuildContext context) {
-    Widget cell((String, String)? s) => Expanded(
-      child: s == null ? const SizedBox.shrink() : StatText(s.$1, label: s.$2),
-    );
-    return Column(
-      spacing: Space.md,
-      children: [
-        for (var i = 0; i < stats.length; i += 2)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              cell(stats[i]),
-              cell(i + 1 < stats.length ? stats[i + 1] : null),
-            ],
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final widest = textWidth(
+        context,
+        stats.map((s) => s.$1),
+        CardText.of(context).stat,
+      );
+      final columns = 2 * widest + Space.md <= box.maxWidth ? 2 : 1;
+      return Column(
+        spacing: Space.md,
+        children: [
+          for (final row in stats.slices(columns))
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Space.md,
+              children: [
+                for (final (value, label) in row)
+                  Expanded(child: StatText(value, label: label)),
+                if (row.length < columns) const Spacer(),
+              ],
+            ),
+        ],
+      );
+    },
+  );
 }
 
 class _YearSheet extends ConsumerStatefulWidget {
@@ -87,6 +96,12 @@ class _YearSheetState extends ConsumerState<_YearSheet> {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     // Counted like in the history.
     final content = ref.watch(workoutContentProvider).value;
+    final records = content == null
+        ? null
+        : [
+            for (final w in widget.history)
+              if (w.startedAt.year == year) content[w.id]?.records ?? 0,
+          ].sum;
     final stats = periodStats(widget.history, year: year);
     return AppSheet(
       title: 'Year in review',
@@ -104,13 +119,7 @@ class _YearSheetState extends ConsumerState<_YearSheet> {
         _StatGrid([
           ..._periodRows(stats, unit),
           ('${stats.days}', 'Training days'),
-          (
-            content == null
-                ? '–'
-                : '${[for (final w in widget.history)
-                    if (w.startedAt.year == year) content[w.id]?.records ?? 0].sum}',
-            'Records',
-          ),
+          ('${records ?? '–'}', 'Records'),
         ]),
       ],
     );

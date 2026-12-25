@@ -78,7 +78,7 @@ class _DotCalendarState extends State<DotCalendar> {
           points: trained.length,
           at: day == null ? 0 : trained.indexOf(day),
           describe: (i) =>
-              '${fmtSpokenDay(trained[i])}, '
+              '${fmtSpokenDay(trained[i], now)}, '
               '${fmtCount(activity.sets[trained[i]]!, 'set')}',
           onStep: (i) => setState(() => _day = trained[i]),
           onOpen: day == null || onTapDay == null ? null : () => onTapDay(day),

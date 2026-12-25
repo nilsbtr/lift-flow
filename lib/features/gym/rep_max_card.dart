@@ -7,6 +7,7 @@ import '../../domain/units.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/charts/chart_card.dart';
+import '../../widgets/text_metrics.dart';
 
 /// Best load at each rep count the exercise has been done for.
 class RepMaxCard extends StatelessWidget {
@@ -24,6 +25,9 @@ class RepMaxCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = CardText.of(context);
     final weights = exercise.trackingType == TrackingType.weights;
+
+    // Large text leaves no room for the date beside the load.
+    final stacked = textScaleOf(context) > 1.3;
 
     String load(double kg) {
       final v = fmtLoad(
@@ -48,15 +52,28 @@ class RepMaxCard extends StatelessWidget {
         spacing: Space.sm,
         children: [
           Expanded(flex: 2, child: Text(reps, style: item ?? text.label)),
-          Expanded(flex: 3, child: Text(best, style: value ?? text.label)),
           Expanded(
-            flex: 3,
-            child: Text(
-              when,
-              style: caption ?? text.label,
-              textAlign: TextAlign.end,
-            ),
+            flex: stacked ? 6 : 3,
+            child: stacked && caption != null
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(best, style: value),
+                      Text(when, style: caption),
+                      const SizedBox(height: Space.sm),
+                    ],
+                  )
+                : Text(best, style: value ?? text.label),
           ),
+          if (!stacked)
+            Expanded(
+              flex: 3,
+              child: Text(
+                when,
+                style: caption ?? text.label,
+                textAlign: TextAlign.end,
+              ),
+            ),
         ],
       ),
     );

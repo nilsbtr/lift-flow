@@ -47,7 +47,7 @@ class WorkoutSummary extends ConsumerWidget {
         Text(
           metaLine([
             if (showTime) fmtTime(context, w.startedAt),
-            fmtDuration(workoutTime(w)),
+            fmtDuration(workoutDuration(w)),
             fmtCount(w.totalSets, 'set'),
             if (w.totalVolumeKg > 0) fmtVolume(w.totalVolumeKg, unit),
           ]),

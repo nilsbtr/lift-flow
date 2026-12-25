@@ -136,22 +136,27 @@ class _RestDialog extends StatefulWidget {
 }
 
 class _RestDialogState extends State<_RestDialog> {
-  late var _seconds = widget.current ?? widget.fallback;
+  /// Null for the default.
+  late var _rest = widget.current;
 
   @override
   Widget build(BuildContext context) => InputDialog(
     title: 'Rest after ${widget.exercise}',
-    onSubmit: () => Navigator.pop(context, (seconds: _seconds)),
-    reset: widget.current == null
+    message: _rest == null
+        ? 'Default from settings'
+        : 'Default is ${fmtClock(widget.fallback)}',
+    onSubmit: () => Navigator.pop(context, (seconds: _rest)),
+    reset: _rest == null
         ? null
         : DialogAction(
-            'Use default (${fmtClock(widget.fallback)})',
+            'Use default',
             onPressed: () => Navigator.pop(context, (seconds: null)),
           ),
     children: [
       RestStepper(
-        seconds: _seconds,
-        onChanged: (v) => setState(() => _seconds = v),
+        seconds: _rest ?? widget.fallback,
+        onChanged: (v) => setState(() => _rest = v),
+        muted: _rest == null,
         large: true,
       ),
     ],

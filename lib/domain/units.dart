@@ -26,9 +26,8 @@ String fmtWeight(double kg, WeightUnit unit) => fmtNum(kgToUnit(kg, unit));
 
 /// Parses user input ("82.5" or "82,5") into a display-unit number.
 double? parseNumber(String input) {
-  final t = input.trim().replaceAll(',', '.');
-  if (t.isEmpty) return null;
-  return double.tryParse(t);
+  final v = double.tryParse(input.trim().replaceAll(',', '.'));
+  return v != null && v.isFinite ? v : null;
 }
 
 final NumberFormat _grouped = NumberFormat.decimalPattern('en_US');

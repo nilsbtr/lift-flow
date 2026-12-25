@@ -72,7 +72,7 @@ class TrendChart extends StatelessWidget {
     this.tooltip,
     this.describe,
     this.onSelect,
-    this.height = 176,
+    this.height = kChartHeight,
     this.animateKey,
   });
 

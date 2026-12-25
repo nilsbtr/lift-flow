@@ -98,7 +98,7 @@ void main() {
               ScatterChart(
                 points: [
                   for (var i = 0; i < 20; i++)
-                    ScatterPoint(DateTime(2025, 1, 1 + i), 60.0 + i, 3 + i % 8),
+                    ScatterPoint(DateTime(2025, 1, 1 + i), 60.0 + i, [3 + i % 8]),
                 ],
                 semanticLabel: 'Sets',
               ),

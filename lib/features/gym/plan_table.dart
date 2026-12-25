@@ -11,6 +11,7 @@ import '../../widgets/common.dart';
 import '../../widgets/set_actions.dart';
 import '../../widgets/set_type.dart';
 import 'plan_row.dart';
+import 'template_draft.dart';
 
 /// Edits the planned sets of one exercise of a template. A value that is typed
 /// carries down to the sets below that had the same, see [linkedBelow].
@@ -21,73 +22,43 @@ class PlanTable extends StatefulWidget {
     required this.sets,
     required this.unit,
     required this.onChanged,
-    required this.onDeleted,
+    required this.onDelete,
   });
 
   final Exercise exercise;
-  final List<SetPlan> sets;
+  final List<DraftSet> sets;
   final WeightUnit unit;
-  final ValueChanged<List<SetPlan>> onChanged;
+  final ValueChanged<List<DraftSet>> onChanged;
 
-  /// After the set that was at `index` is taken out, so it can be undone.
-  final void Function(int index, SetPlan plan) onDeleted;
+  /// Takes out the set with this id.
+  final ValueChanged<Object> onDelete;
 
   @override
   State<PlanTable> createState() => _PlanTableState();
 }
 
 class _PlanTableState extends State<PlanTable> {
-  final _keys = <int>[];
-  int _nextKey = 0;
+  /// The sets that follow the field being typed in. They are fixed when it
+  /// gets the focus, so passing another set's value adds none.
+  Set<Object> _linked = const {};
 
-  /// Keys of the sets that follow the field being typed in. They are fixed
-  /// when it gets the focus, so passing another set's value adds none.
-  Set<int> _linked = const {};
-
-  @override
-  void initState() {
-    super.initState();
-    _matchKeys();
-  }
-
-  @override
-  void didUpdateWidget(PlanTable old) {
-    super.didUpdateWidget(old);
-    _matchKeys(old.sets);
-  }
-
-  /// Gives a set that undo brought back a key at its place in [before].
-  void _matchKeys([List<SetPlan> before = const []]) {
-    final sets = widget.sets;
-    while (_keys.length > sets.length) {
-      _keys.removeLast();
-    }
-    while (_keys.length < sets.length) {
-      var at = 0;
-      while (at < _keys.length && before.elementAtOrNull(at) == sets[at]) {
-        at++;
-      }
-      _keys.insert(at, _nextKey++);
-    }
-  }
+  List<SetPlan> get _plans => [for (final s in widget.sets) s.plan];
 
   void _onFocus(int i, PlanField field) => _linked = {
-    for (final k in linkedBelow(widget.sets, i, (p) => planValue(p, field)))
-      _keys[k],
+    for (final k in linkedBelow(_plans, i, (p) => planValue(p, field)))
+      widget.sets[k].id,
   };
 
-  void _edit(int i, SetPlan Function(SetPlan) change) => widget.onChanged([
-    for (final (k, p) in widget.sets.indexed)
-      k == i || _linked.contains(_keys[k]) ? change(p) : p,
+  void _edit(Object id, SetPlan Function(SetPlan) change) => widget.onChanged([
+    for (final s in widget.sets)
+      s.id == id || _linked.contains(s.id) ? s.withPlan(change(s.plan)) : s,
   ]);
 
-  void _insert(int at, SetPlan plan) {
-    _keys.insert(at, _nextKey++);
-    widget.onChanged([...widget.sets]..insert(at, plan));
-  }
+  void _insert(int at, SetPlan plan) =>
+      widget.onChanged([...widget.sets]..insert(at, DraftSet(plan)));
 
   void _addSet() {
-    final last = widget.sets.lastOrNull;
+    final last = widget.sets.lastOrNull?.plan;
     final next = last == null || last.type.isWarmup
         ? const SetPlan()
         : setTypeFits(widget.exercise, last.type)
@@ -97,24 +68,16 @@ class _PlanTableState extends State<PlanTable> {
   }
 
   void _addWarmup() {
-    final working = widget.sets.indexWhere((s) => !s.type.isWarmup);
+    final working = widget.sets.indexWhere((s) => !s.plan.type.isWarmup);
     _insert(
       working < 0 ? widget.sets.length : working,
       const SetPlan(type: SetType.warmup),
     );
   }
 
-  void _remove(int i) {
-    final plan = widget.sets[i];
-    _keys.removeAt(i);
-    widget.onChanged([...widget.sets]..removeAt(i));
-    widget.onDeleted(i, plan);
-  }
-
   Future<void> _menu(int i) async {
-    final key = _keys[i];
-    final labels = setLabels(widget.sets.map((s) => s.type));
-    final plan = widget.sets[i];
+    final DraftSet(:id, :plan) = widget.sets[i];
+    final labels = setLabels(_plans.map((p) => p.type));
     unawaited(HapticFeedback.selectionClick());
     // Or the keyboard would come back after the menu.
     FocusManager.instance.primaryFocus?.unfocus();
@@ -137,15 +100,18 @@ class _PlanTableState extends State<PlanTable> {
         ],
       ),
     );
-    final at = _keys.indexOf(key);
-    if (!mounted || at < 0) return;
+    if (!mounted) return;
     if (result is SetType) {
       widget.onChanged([
-        for (final (k, p) in widget.sets.indexed)
-          k == at ? p.copyWith(type: result).fitting(widget.exercise) : p,
+        for (final s in widget.sets)
+          s.id == id
+              ? s.withPlan(
+                  s.plan.copyWith(type: result).fitting(widget.exercise),
+                )
+              : s,
       ]);
     } else if (result == _delete) {
-      _remove(at);
+      widget.onDelete(id);
     }
   }
 
@@ -154,26 +120,26 @@ class _PlanTableState extends State<PlanTable> {
   @override
   Widget build(BuildContext context) {
     final e = widget.exercise;
-    final labels = setLabels(widget.sets.map((s) => s.type));
+    final labels = setLabels(_plans.map((p) => p.type));
     final full = widget.sets.length >= kMaxPlannedSets;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PlanHeader(exercise: e, unit: widget.unit),
         const SizedBox(height: Space.xs),
-        for (final (i, plan) in widget.sets.indexed)
+        for (final (i, set) in widget.sets.indexed)
           SwipeToDelete(
-            key: ValueKey(_keys[i]),
+            key: ObjectKey(set.id),
             enabled: widget.sets.length > 1,
-            onDelete: () => _remove(i),
+            onDelete: () => widget.onDelete(set.id),
             child: PlanRow(
               exercise: e,
-              plan: plan,
+              plan: set.plan,
               index: i,
               label: labels[i],
               unit: widget.unit,
               onFocus: (f) => _onFocus(i, f),
-              onEdit: (change) => _edit(i, change),
+              onEdit: (change) => _edit(set.id, change),
               onMenu: () => _menu(i),
             ),
           ),

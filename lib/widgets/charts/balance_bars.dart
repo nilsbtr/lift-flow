@@ -94,6 +94,15 @@ class BalanceBars extends StatelessWidget {
                               color: v < low ? style.ramp[2] : style.line,
                             ),
                           ),
+                        // Cut into the bar, so the target shows at any value.
+                        for (final edge in [low, high])
+                          Positioned(
+                            left: w * edge / top - 1,
+                            width: 2,
+                            top: 0,
+                            bottom: 0,
+                            child: ColoredBox(color: style.surface),
+                          ),
                       ],
                     ),
                   );

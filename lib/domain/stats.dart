@@ -23,13 +23,20 @@ DateTime addDays(DateTime d, int days) =>
 DateTime weekStart(DateTime d, [int firstDay = DateTime.monday]) =>
     addDays(d, -((d.weekday - firstDay) % 7));
 
+/// How long a finished workout took.
+Duration workoutDuration(Workout w) {
+  final end = w.endedAt;
+  return end == null || !end.isAfter(w.startedAt)
+      ? Duration.zero
+      : end.difference(w.startedAt);
+}
+
 /// Workout time is capped so a forgotten finish doesn't skew the totals.
 const kMaxWorkoutTime = Duration(hours: 4);
 
+/// What a workout adds to a total, see [kMaxWorkoutTime].
 Duration workoutTime(Workout w) {
-  final end = w.endedAt;
-  if (end == null || !end.isAfter(w.startedAt)) return Duration.zero;
-  final d = end.difference(w.startedAt);
+  final d = workoutDuration(w);
   return d > kMaxWorkoutTime ? kMaxWorkoutTime : d;
 }
 

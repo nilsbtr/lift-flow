@@ -87,7 +87,7 @@ class _WeeklyCardState extends ConsumerState<WeeklyCard> {
             goal: _load == _Load.workouts ? goal?.toDouble() : null,
             yLabel: _load == _Load.time ? (v) => '${fmtNum(v)} h' : fmtCompact,
             tooltip: (i) =>
-                'Week of ${fmtShortDate(weeks[i].start)}\n${fmt(weeks[i])}',
+                'Week of ${fmtRecentDate(weeks[i].start)}\n${fmt(weeks[i])}',
             semanticLabel:
                 '${_load.label} per week, last ${weeks.length} weeks. '
                 'This week ${fmt(current)}.',

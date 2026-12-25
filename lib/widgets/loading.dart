@@ -18,7 +18,10 @@ class LoadingView extends StatelessWidget {
     child: TweenAnimationBuilder(
       tween: Tween<double>(begin: 0, end: 1),
       duration: const Duration(milliseconds: 900),
-      curve: const Interval(0.6, 1),
+      // The wait stays, only the fade goes with the animations.
+      curve: MediaQuery.disableAnimationsOf(context)
+          ? const Threshold(0.6)
+          : const Interval(0.6, 1),
       builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
       child: ListView(
         physics: const NeverScrollableScrollPhysics(),
@@ -37,6 +40,33 @@ class LoadingView extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Builds with [value], and with the last one there was while the page leaves.
+/// Otherwise a page whose workout was just deleted would say so on its way out.
+class KeepWhileLeaving<T extends Object> extends StatefulWidget {
+  const KeepWhileLeaving({
+    super.key,
+    required this.value,
+    required this.builder,
+  });
+  final T? value;
+  final Widget Function(BuildContext context, T? value) builder;
+
+  @override
+  State<KeepWhileLeaving<T>> createState() => _KeepWhileLeavingState<T>();
+}
+
+class _KeepWhileLeavingState<T extends Object>
+    extends State<KeepWhileLeaving<T>> {
+  T? _last;
+
+  @override
+  Widget build(BuildContext context) {
+    final leaving = !(ModalRoute.of(context)?.isActive ?? true);
+    if (widget.value != null || !leaving) _last = widget.value;
+    return widget.builder(context, _last);
+  }
 }
 
 /// Stands in for what [providers] load: a [LoadingView], or a way to try again

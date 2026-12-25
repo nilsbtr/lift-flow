@@ -87,8 +87,8 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
       _nameError = name.isEmpty ? 'Give it a name' : null;
       _weightError = valid ? null : 'Enter a weight';
     });
-    if (name.isEmpty) return _nameFocus.requestFocus();
-    if (!valid) return _weightFocus.requestFocus();
+    if (name.isEmpty) return revealField(_nameFocus);
+    if (!valid) return revealField(_weightFocus);
     setState(() => _saving = true);
     try {
       final saved = await ref
@@ -106,7 +106,7 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
         _saving = false;
         _nameError = 'You already have equipment with this name';
       });
-      _nameFocus.requestFocus();
+      await revealField(_nameFocus);
     }
   }
 
@@ -151,18 +151,21 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
         ),
         children: [
           const SizedBox(height: Space.sm),
-          TextField(
-            controller: _name,
-            focusNode: _nameFocus,
-            autofocus: e == null,
-            textCapitalization: TextCapitalization.sentences,
-            maxLength: 40,
-            decoration: InputDecoration(
-              hintText: 'Name, e.g. Trap bar',
-              errorText: _nameError,
-              counterText: '',
+          Semantics(
+            label: 'Equipment name',
+            child: TextField(
+              controller: _name,
+              focusNode: _nameFocus,
+              autofocus: e == null,
+              textCapitalization: TextCapitalization.sentences,
+              maxLength: 40,
+              decoration: InputDecoration(
+                hintText: 'Name, e.g. Trap bar',
+                errorText: _nameError,
+                counterText: '',
+              ),
+              onChanged: (_) => setState(() => _nameError = null),
             ),
-            onChanged: (_) => setState(() => _nameError = null),
           ),
           const SizedBox(height: Space.sm),
           FormSwitch(

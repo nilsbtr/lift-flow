@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
@@ -8,6 +9,7 @@ import '../../domain/stats.dart';
 import '../../domain/units.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/charts/axis_chart.dart';
 import '../../widgets/charts/chart_card.dart';
 import '../../widgets/charts/scatter_chart.dart';
 import '../../widgets/charts/trend_chart.dart';
@@ -58,9 +60,14 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
       for (final p in series)
         if (since == null || !p.date.isBefore(since)) p,
     ];
+    // Without a chart nothing is selected in it.
+    if (shown.length < 2) _selected = null;
     final selected = _selected != null && _selected! < shown.length
         ? shown[_selected!]
         : null;
+    // The ranges stay for a metric that has too little to show, or there would
+    // be no way back.
+    final ranges = all.values.any((s) => s.length >= 2);
     final best = series.map((p) => p.value).reduce((a, b) => a > b ? a : b);
 
     final mode = e.loadMode;
@@ -75,23 +82,46 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
       _ when shown.length >= 2 => (
         fmt(shown.last.value),
         '${fmtMetricDelta(metric, shown.last.value - shown.first.value, unit, mode: mode)} '
-            'since ${fmtShortDate(shown.first.date)}',
+            'since ${fmtRecentDate(shown.first.date)}',
       ),
       _ => (fmt(shown.last.value), fmtRecentDate(shown.last.date)),
     };
 
-    final scatter = hasRepMaxes(e.trackingType, e.loadMode)
-        ? [
-            for (final f in facts)
-              if ((f.reps ?? 0) > 0 &&
-                  f.loadKg != null &&
-                  (since == null || !f.startedAt.isBefore(since)))
-                (
-                  f,
-                  ScatterPoint(f.startedAt, kgToUnit(f.loadKg!, unit), f.reps!),
-                ),
-          ]
+    // Sets of one session with the same load share a point. Oldest first.
+    final sets = hasRepMaxes(e.trackingType, e.loadMode)
+        ? facts
+              .where(
+                (f) =>
+                    (f.reps ?? 0) > 0 &&
+                    f.loadKg != null &&
+                    (since == null || !f.startedAt.isBefore(since)),
+              )
+              .groupListsBy((f) => (f.startedAt, f.loadKg))
+              .values
+              .sortedBy((sets) => sets.first.startedAt)
         : null;
+    String describeSets(int i) {
+      final first = sets![i].first;
+      final set = fmtSet(
+        type: e.trackingType,
+        mode: e.loadMode,
+        loadKg: first.loadKg,
+        reps: first.reps,
+        unit: unit,
+      );
+      return [set, for (final f in sets[i].skip(1)) '${f.reps}'].join(', ');
+    }
+
+    Widget blank(String text) => SizedBox(
+      height: ranges ? kChartHeight : kMinTap,
+      child: Center(
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: CardText.of(context).support,
+        ),
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -116,15 +146,10 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
               StatText(headline, label: sub),
               const SizedBox(height: Space.md),
               if (series.length < 2)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Space.lg),
-                  child: Text(
-                    'Log one more session to see a trend.',
-                    textAlign: TextAlign.center,
-                    style: CardText.of(context).support,
-                  ),
-                )
-              else ...[
+                blank('Log one more session to see a trend.')
+              else if (shown.length < 2)
+                blank('Choose a longer range to see a trend.')
+              else
                 TrendChart(
                   points: [
                     for (final p in shown)
@@ -145,10 +170,18 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
                   onSelect: (i) => setState(() => _selected = i),
                   animateKey: (metric, range),
                 ),
+              if (ranges) ...[
                 const SizedBox(height: Space.sm),
-                Text(
-                  'The stepped line is your best so far.',
-                  style: CardText.of(context).caption,
+                // Keeps its room without a chart, so the ranges stay in place.
+                Visibility(
+                  visible: shown.length >= 2,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: Text(
+                    'The stepped line is your best so far.',
+                    style: CardText.of(context).caption,
+                  ),
                 ),
                 const SizedBox(height: Space.md),
                 ChipChoice(
@@ -164,30 +197,34 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
             ],
           ),
         ),
-        if (scatter != null && series.length >= 2) ...[
+        if (sets != null && ranges) ...[
           const SizedBox(height: Space.sm),
           ChartCard(
             title: 'All sets',
             caption: 'Working sets. Bigger dots mean more reps.',
-            child: ScatterChart(
-              points: [for (final (_, p) in scatter) p],
-              semanticLabel:
-                  '${scatter.length} working sets, '
-                  '${range == TrendRange.all ? 'all time' : 'last ${range.label}'}.',
-              animateKey: range,
-              yLabel: fmtCompact,
-              tooltip: (i) {
-                final (f, _) = scatter[i];
-                final set = fmtSet(
-                  type: e.trackingType,
-                  mode: e.loadMode,
-                  loadKg: f.loadKg,
-                  reps: f.reps,
-                  unit: unit,
-                );
-                return '$set · ${fmtShortDate(f.startedAt)}';
-              },
-            ),
+            child: sets.isEmpty
+                ? blank('No sets in this range.')
+                : ScatterChart(
+                    points: [
+                      for (final s in sets)
+                        ScatterPoint(
+                          s.first.startedAt,
+                          kgToUnit(s.first.loadKg!, unit),
+                          [for (final f in s) f.reps!],
+                        ),
+                    ],
+                    semanticLabel:
+                        '${fmtCount(sets.map((s) => s.length).sum, 'working set')}, '
+                        '${range == TrendRange.all ? 'all time' : 'last ${range.label}'}.',
+                    animateKey: range,
+                    yLabel: fmtCompact,
+                    tooltip: (i) =>
+                        '${describeSets(i)} · '
+                        '${fmtRecentDate(sets[i].first.startedAt)}',
+                    describe: (i) =>
+                        '${fmtSpokenDay(sets[i].first.startedAt)}, '
+                        '${describeSets(i)}',
+                  ),
           ),
         ],
       ],

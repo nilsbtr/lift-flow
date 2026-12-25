@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../data/template_repository.dart';
 import '../../domain/dates.dart';
 import '../../domain/history.dart';
 import '../../domain/template_sections.dart';
@@ -32,11 +33,17 @@ class _HistoryView {
   bool calendar = false;
 }
 
-final _historyViewProvider = Provider((ref) => _HistoryView());
+final _historyViewProvider = Provider((ref) {
+  ref.watch(dataResetProvider);
+  return _HistoryView();
+});
 
 class _Filter<T> extends Notifier<T?> {
   @override
-  T? build() => null;
+  T? build() {
+    ref.watch(dataResetProvider);
+    return null;
+  }
 
   void set(T? value) => state = value;
 }
@@ -62,7 +69,7 @@ class HistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
-  late final _view = ref.read(_historyViewProvider);
+  _HistoryView get _view => ref.read(_historyViewProvider);
   late final TextEditingController _query = TextEditingController(
     text: _view.query,
   )..addListener(() => _view.query = _query.text);
@@ -84,10 +91,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     ref.read(_exerciseFilterProvider.notifier).set(null);
   }
 
-  Future<void> _pickTemplate() async {
+  void _toggleSearch() => setState(() {
+    // The filters have their own chips and stay.
+    if (_searching) _query.clear();
+    _searching = !_searching;
+  });
+
+  Future<void> _pickTemplate(List<TemplateDetail> all) async {
     final filter = ref.read(_templateFilterProvider.notifier);
     final current = ref.read(_templateFilterProvider)?.id;
-    final all = ref.read(templatesProvider).value ?? const [];
     final picked = await pickOption(
       context,
       title: 'Template',
@@ -112,7 +124,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(dataResetProvider, (_, _) => setState(_query.clear));
     final all = ref.watch(historyProvider).value;
+    final templates = ref.watch(templatesProvider).value;
     final firstDay = ref.watch(
       settingsProvider.select((s) => s.firstDayOfWeek),
     );
@@ -132,9 +146,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     // Renamed since it was picked: the chip follows.
     final templateName = template == null
         ? null
-        : ref
-                  .watch(templatesProvider)
-                  .value
+        : templates
                   ?.where((d) => d.template.id == template.id)
                   .firstOrNull
                   ?.template
@@ -160,6 +172,16 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           child: const Text('Log past workout'),
         ),
       );
+    } else if (list.isEmpty) {
+      body = EmptyState(
+        icon: AppIcons.search,
+        title: 'No matching workouts',
+        message: 'Try another name or clear the filters.',
+        action: TextButton(
+          onPressed: _clearFilters,
+          child: const Text('Clear filters'),
+        ),
+      );
     } else if (_calendar) {
       body = MonthCalendar(
         workouts: list,
@@ -169,16 +191,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           day: day,
           history: list,
           workoutPath: (id) => '/history/$id',
-        ),
-      );
-    } else if (list.isEmpty) {
-      body = EmptyState(
-        icon: AppIcons.search,
-        title: 'No matching workouts',
-        message: 'Try another name or clear the filters.',
-        action: TextButton(
-          onPressed: _clearFilters,
-          child: const Text('Clear filters'),
         ),
       );
     } else {
@@ -222,12 +234,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           if (hasHistory) ...[
             IconButton(
               tooltip: _searching ? 'Close search' : 'Search',
-              onPressed: () => setState(() {
-                // The filters have their own chips and stay.
-                if (_searching) _query.clear();
-                _searching = !_searching;
-              }),
-              icon: AppIcon(_searching ? AppIcons.close : AppIcons.search),
+              onPressed: _toggleSearch,
+              isSelected: _searching,
+              icon: const AppIcon(AppIcons.search),
             ),
             IconButton(
               tooltip: _calendar ? 'Show list' : 'Show calendar',
@@ -257,6 +266,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                             controller: _query,
                             hintText: 'Search by name',
                             onChanged: (_) => setState(() {}),
+                            onClose: _toggleSearch,
                           )
                         : null,
                   ),
@@ -273,7 +283,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           _FilterChip(
                             label: 'Template',
                             value: templateName,
-                            onTap: _pickTemplate,
+                            onTap: templates == null
+                                ? null
+                                : () => _pickTemplate(templates),
                             onClear: () => ref
                                 .read(_templateFilterProvider.notifier)
                                 .set(null),
@@ -345,7 +357,7 @@ class _FilterChip extends StatelessWidget {
   });
   final String label;
   final String? value;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback onClear;
 
   @override

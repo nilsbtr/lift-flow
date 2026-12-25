@@ -60,11 +60,19 @@ class _ExerciseFilterSheetState extends ConsumerState<ExerciseFilterSheet> {
         },
       ),
       slivers: [
-        if (all != null && all.isEmpty)
+        if (all == null)
+          SliverFillRemaining(
+            child: PendingView([
+              exercisesProvider,
+              archivedExercisesProvider,
+              exerciseUsageProvider,
+            ]),
+          )
+        else if (all.isEmpty)
           const SliverToBoxAdapter(
             child: PickerNote('Nothing to choose from yet.'),
           )
-        else if (all != null && rows.isEmpty)
+        else if (rows.isEmpty)
           SliverToBoxAdapter(child: PickerNote('No exercises match “$q”')),
         SliverList.builder(
           itemCount: rows.length,

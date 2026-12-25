@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/enums.dart';
-import '../../data/template_repository.dart';
-import '../../domain/set_plan.dart';
 import '../../domain/units.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -10,6 +8,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/plan_list.dart';
 import 'plan_table.dart';
+import 'template_draft.dart';
 
 /// An exercise of the template. Closed, it sums up its sets and can be
 /// dragged. Open, it edits them.
@@ -17,31 +16,32 @@ class TemplateExerciseCard extends StatelessWidget {
   const TemplateExerciseCard({
     super.key,
     required this.index,
-    required this.item,
+    required this.draft,
     required this.unit,
     required this.superset,
     required this.open,
     required this.onToggle,
     required this.onSets,
-    required this.onSetDeleted,
+    required this.onDeleteSet,
     required this.onOptions,
   });
 
   final int index;
-  final TemplateItem item;
+  final DraftItem draft;
   final WeightUnit unit;
 
   /// Its place in a superset, if it is in one.
   final ({int index, int count})? superset;
   final bool open;
   final VoidCallback onToggle;
-  final ValueChanged<List<SetPlan>> onSets;
-  final void Function(int index, SetPlan plan) onSetDeleted;
+  final ValueChanged<List<DraftSet>> onSets;
+  final ValueChanged<Object> onDeleteSet;
   final VoidCallback onOptions;
 
   @override
   Widget build(BuildContext context) {
     final text = CardText.of(context);
+    final item = draft.item;
     final rest = item.restSeconds;
     final header = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,10 +96,10 @@ class TemplateExerciseCard extends StatelessWidget {
                 ? null
                 : PlanTable(
                     exercise: item.exercise,
-                    sets: item.sets,
+                    sets: draft.sets,
                     unit: unit,
                     onChanged: onSets,
-                    onDeleted: onSetDeleted,
+                    onDelete: onDeleteSet,
                   ),
           ),
           Reveal(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/units.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../theme/tokens.dart';
 import 'text_metrics.dart';
 
 /// A value between a minus and a plus button. A null callback is the end of
@@ -19,6 +20,10 @@ class ValueStepper extends StatelessWidget {
     this.muted = false,
     this.large = false,
   });
+
+  /// The space around the icons in their buttons, see
+  /// [ControlTile.controlInset].
+  static const double inset = (kMinTap - IconSizes.md) / 2;
 
   /// What [value] is, for screen readers.
   final String label;

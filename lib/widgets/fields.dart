@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/tokens.dart';
@@ -22,6 +23,44 @@ class LabeledField extends StatelessWidget {
     ],
   );
 }
+
+/// Takes a decimal number with one separator, so what is typed can always be
+/// read. It has up to [whole] digits before that and 6 characters in all.
+List<TextInputFormatter> decimalInput({int whole = 4}) => [
+  LengthLimitingTextInputFormatter(6),
+  _DecimalFormatter(RegExp('^\\d{0,$whole}([.,]\\d*)?\$')),
+];
+
+class _DecimalFormatter extends TextInputFormatter {
+  _DecimalFormatter(this._number);
+  final RegExp _number;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) => _number.hasMatch(newValue.text) ? newValue : oldValue;
+}
+
+/// Puts the cursor in a field that was rejected and scrolls to it, also when
+/// it had the focus already.
+Future<void> revealField(FocusNode focus) async {
+  focus.requestFocus();
+  final text = focus.context;
+  if (text == null) return;
+  // All of the field, not only its text.
+  await revealContext(
+    text.findAncestorStateOfType<State<TextField>>()?.context ?? text,
+  );
+}
+
+/// Scrolls until what [context] builds can be seen.
+Future<void> revealContext(BuildContext context) => Scrollable.ensureVisible(
+  context,
+  duration: Motion.of(context, Motion.medium),
+  curve: Motion.curve,
+  alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+);
 
 /// A decimal number with its [unit] behind it.
 class NumberField extends StatelessWidget {
@@ -51,6 +90,7 @@ class NumberField extends StatelessWidget {
     focusNode: focusNode,
     autofocus: autofocus,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    inputFormatters: decimalInput(),
     decoration: InputDecoration(
       hintText: hint,
       suffixText: unit,

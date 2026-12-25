@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/template_repository.dart';
 import '../../domain/units.dart';
+import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/control_tile.dart';
 
@@ -91,29 +92,24 @@ class _ItemSheetState extends State<_ItemSheet> {
         subtitle: _rest == null
             ? 'Default from settings'
             : 'Default is ${fmtClock(widget.defaultRest)}',
-        control: IntrinsicWidth(
-          child: Column(
-            children: [
-              RestStepper(
-                label: 'Rest after each set',
-                seconds: _rest ?? widget.defaultRest,
-                onChanged: (v) => _change(() => _rest = v),
-                muted: _rest == null,
-              ),
-              Reveal(
-                child: _rest == null
-                    ? null
-                    : Center(
-                        heightFactor: 1,
-                        child: DialogAction(
-                          'Use default',
-                          onPressed: () => _change(() => _rest = null),
-                        ),
-                      ),
-              ),
-            ],
-          ),
+        controlInset: ValueStepper.inset,
+        control: RestStepper(
+          label: 'Rest after each set',
+          seconds: _rest ?? widget.defaultRest,
+          onChanged: (v) => _change(() => _rest = v),
+          muted: _rest == null,
         ),
+      ),
+      Reveal(
+        child: _rest == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+                child: LinkButton(
+                  'Use default',
+                  onPressed: () => _change(() => _rest = null),
+                ),
+              ),
       ),
       SwitchListTile(
         title: const Text('Superset with next'),

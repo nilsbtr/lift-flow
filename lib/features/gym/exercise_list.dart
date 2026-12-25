@@ -162,6 +162,7 @@ class ExerciseList extends ConsumerWidget {
             // Starts open for a search and closed again after it.
             key: ValueKey(searching),
             exercises: archived,
+            subtitle: subtitle,
             open: searching,
             selectedId: selectedId,
             onOpen: open,
@@ -221,11 +222,13 @@ class _Archived extends ConsumerStatefulWidget {
   const _Archived({
     super.key,
     required this.exercises,
+    required this.subtitle,
     required this.open,
     required this.selectedId,
     required this.onOpen,
   });
   final List<Exercise> exercises;
+  final String Function(Exercise) subtitle;
   final bool open;
   final int? selectedId;
   final ValueChanged<Exercise> onOpen;
@@ -264,8 +267,14 @@ class _ArchivedState extends ConsumerState<_Archived> {
             return _Row(
               key: ValueKey(e.id),
               title: e.name,
+              subtitle: widget.subtitle(e),
               muted: true,
               trailing: TextButton(
+                // In line with the chevrons.
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.only(left: Space.md),
+                  alignment: Alignment.centerRight,
+                ),
                 onPressed: () =>
                     ref.read(exerciseRepoProvider).setArchived(e.id, false),
                 child: Text('Restore', semanticsLabel: 'Restore ${e.name}'),

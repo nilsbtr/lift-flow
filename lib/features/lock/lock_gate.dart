@@ -102,7 +102,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   Widget build(BuildContext context) {
     final lock = ref.watch(appLockProvider);
     return Material(
-      color: Theme.of(context).colorScheme.surface,
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
         child: EmptyState(
           icon: AppIcons.lock,

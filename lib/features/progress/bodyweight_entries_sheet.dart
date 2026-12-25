@@ -37,6 +37,8 @@ class _BodyweightEntriesSheetState
       taken: {for (final o in all) o.date},
     );
     if (w != null) {
+      // Its day is taken now, and undo would overwrite that entry.
+      if (w.date == _deleted?.date && mounted) setState(() => _deleted = null);
       await _ctrl.logBodyweight(w.kg, date: w.date, replacing: e.date);
     }
   }
@@ -56,28 +58,30 @@ class _BodyweightEntriesSheetState
     final loaded = ref.watch(bodyweightEntriesProvider).value;
     final entries = loaded ?? const [];
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
-    final deleted = switch (_deleted) {
-      // Its day has been taken since, and undo would overwrite that entry.
-      final d? when entries.any((e) => e.date == d.date) => null,
-      final d => d,
-    };
+    final deleted = _deleted;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SheetHeader(
-          'Body weight',
-          message: entries.isEmpty ? null : 'Tap an entry to change it.',
-        ),
         Flexible(
           child: ScrollEdge(
             top: true,
             bottom: deleted != null,
             child: ListView.builder(
               shrinkWrap: true,
-              itemCount: entries.length,
+              padding: EdgeInsets.zero,
+              // The title scrolls along, like in an [AppSheet].
+              itemCount: 1 + entries.length,
               itemBuilder: (context, i) {
-                final e = entries[entries.length - 1 - i];
+                if (i == 0) {
+                  return SheetHeader(
+                    'Body weight',
+                    message: entries.isEmpty
+                        ? null
+                        : 'Tap an entry to change it.',
+                  );
+                }
+                final e = entries[entries.length - i];
                 return ListTile(
                   contentPadding: const EdgeInsets.only(
                     left: Space.lg,
@@ -87,10 +91,10 @@ class _BodyweightEntriesSheetState
                     '${fmtWeight(e.kg, unit)} ${unit.label}',
                     style: const TextStyle(fontFeatures: Fonts.tabular),
                   ),
-                  subtitle: Text(fmtDay(e.date)),
+                  subtitle: Text(fmtRecentDay(e.date)),
                   onTap: () => _edit(e, entries),
                   trailing: IconButton(
-                    tooltip: 'Delete ${fmtShortDate(e.date)}',
+                    tooltip: 'Delete ${fmtRecentDate(e.date)}',
                     icon: AppIcon(
                       AppIcons.trash,
                       color: LiftColors.of(context).muted,
@@ -103,14 +107,17 @@ class _BodyweightEntriesSheetState
           ),
         ),
         if (loaded?.isEmpty ?? false) const PickerNote('No entries yet.'),
-        if (deleted != null)
-          PickerNote(
-            'Deleted ${fmtShortDate(deleted.date)}',
-            action: TextButton(
-              onPressed: () => _undo(deleted),
-              child: const Text('Undo'),
-            ),
-          ),
+        Reveal(
+          child: deleted == null
+              ? null
+              : PickerNote(
+                  'Deleted ${fmtRecentDate(deleted.date)}',
+                  action: TextButton(
+                    onPressed: () => _undo(deleted),
+                    child: const Text('Undo'),
+                  ),
+                ),
+        ),
         const SizedBox(height: Space.sm),
       ],
     );

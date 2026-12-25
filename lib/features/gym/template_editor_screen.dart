@@ -1,8 +1,10 @@
-import 'dart:math' as math;
+import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/database.dart';
 import '../../data/template_repository.dart';
 import '../../domain/set_plan.dart';
 import '../../domain/supersets.dart';
@@ -14,6 +16,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import 'exercise_picker_sheet.dart';
 import 'folder_dialogs.dart';
+import 'template_draft.dart';
 import 'template_exercise_card.dart';
 import 'template_item_sheet.dart';
 
@@ -30,21 +33,60 @@ class TemplateEditorScreen extends ConsumerStatefulWidget {
 }
 
 class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
-  final _name = TextEditingController();
+  /// As it was when it was opened: a change elsewhere doesn't replace what is
+  /// being edited.
+  TemplateDetail? _opened;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.templateId case final id? when _opened == null) {
+      final all = ref.watch(templatesProvider);
+      _opened = all.value?.firstWhereOrNull((d) => d.template.id == id);
+      if (_opened == null) {
+        return Scaffold(
+          appBar: const PageBar('Edit template'),
+          body: all.hasValue
+              ? const EmptyState(
+                  icon: AppIcons.notepad,
+                  title: 'Template not found',
+                )
+              : PendingView([templatesProvider]),
+        );
+      }
+    }
+    return _Editor(
+      template: _opened?.template,
+      items: _opened?.items ?? widget.initialItems ?? const [],
+    );
+  }
+}
+
+class _Editor extends ConsumerStatefulWidget {
+  const _Editor({required this.template, required this.items});
+
+  /// Null for a new one.
+  final WorkoutTemplate? template;
+  final List<TemplateItem> items;
+
+  @override
+  ConsumerState<_Editor> createState() => _EditorState();
+}
+
+class _EditorState extends ConsumerState<_Editor> {
+  late final _savedName = widget.template?.name ?? '';
+  late final _name = TextEditingController(text: _savedName);
   final _nameFocus = FocusNode();
-  List<TemplateItem> _items = [];
-  final List<int> _keys = [];
-  int _nextKey = 0;
-  bool _loading = true;
+  late var _draft = TemplateDraft(widget.items);
+  late int? _folderId = widget.template?.folderId;
   bool _saving = false;
   bool _dirty = false;
-  String _savedName = '';
   String? _nameError;
-  int? _folderId;
-  int? _savedFolderId;
 
-  /// Keys of the items whose sets are shown.
-  final Set<int> _open = {};
+  /// The exercises whose sets are shown.
+  final _open = <Object>{};
+
+  /// The exercise that a deleted set can still be brought back to.
+  Object? _undoSetOf;
 
   @override
   void initState() {
@@ -53,31 +95,6 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     _name.addListener(() {
       if (!_dirty && _name.text != _savedName) setState(() => _dirty = true);
     });
-    _load();
-  }
-
-  Future<void> _load() async {
-    final id = widget.templateId;
-    if (id != null) {
-      final d = await ref.read(templateRepoProvider).get(id);
-      if (d != null) {
-        _savedName = d.template.name;
-        _name.text = _savedName;
-        _items = normalizedSupersets(d.items);
-        _folderId = _savedFolderId = d.template.folderId;
-      }
-    } else if (widget.initialItems != null) {
-      _items = normalizedSupersets(widget.initialItems!);
-    }
-    _keys
-      ..clear()
-      ..addAll([for (var i = 0; i < _items.length; i++) _nextKey++]);
-    if (mounted) {
-      setState(() {
-        _loading = false;
-        _dirty = false;
-      });
-    }
   }
 
   @override
@@ -87,20 +104,19 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     super.dispose();
   }
 
+  void _change(TemplateDraft draft) => setState(() {
+    _dirty = true;
+    _draft = draft;
+  });
+
   Future<void> _add() async {
     final picked = await showExercisePicker(
       context,
-      exclude: {for (final i in _items) i.exercise.id},
+      exclude: {for (final i in _draft.items) i.item.exercise.id},
     );
-    if (picked == null || picked.isEmpty) return;
-    setState(() {
-      _dirty = true;
-      for (final e in picked) {
-        _items.add(TemplateItem.uniform(exercise: e));
-        _keys.add(_nextKey++);
-      }
-      if (picked.length == 1) _open.add(_keys.last);
-    });
+    if (picked == null || picked.isEmpty || !mounted) return;
+    _change(_draft.add(picked));
+    if (picked.length == 1) _open.add(_draft.items.last.id);
   }
 
   Future<void> _save() async {
@@ -108,40 +124,36 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _nameError = 'Give your template a name');
-      _nameFocus.requestFocus();
-      // It may already have the focus and be scrolled away.
-      if (_nameFocus.context case final field?) {
-        await Scrollable.ensureVisible(
-          field,
-          duration: Motion.of(context, Motion.medium),
-          curve: Motion.curve,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-        );
-      }
-      return;
+      return revealField(_nameFocus);
     }
+    // What is saved is what is shown: nothing changes until it is done.
     setState(() => _saving = true);
+    FocusManager.instance.primaryFocus?.unfocus();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final old = widget.template;
     try {
       final repo = ref.read(templateRepoProvider);
       final id = await repo.save(
-        id: widget.templateId,
+        id: old?.id,
         name: name,
-        items: normalizedSupersets(_items),
+        items: _draft.result,
         folderId: _folderId,
       );
-      if (widget.templateId != null && _folderId != _savedFolderId) {
+      if (old != null && _folderId != old.folderId) {
         await repo.moveToFolder(id, _folderId);
       }
-    } finally {
-      if (mounted) setState(() => _saving = false);
+    } on Exception {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      return toast(context, 'Couldn’t save the template');
     }
-    if (!mounted) return;
-    // Nothing to undo in here any more.
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    Navigator.pop(context);
+    // Unless it was left in the meantime.
+    if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      Navigator.pop(context);
+    }
   }
 
-  Future<void> _delete() async {
+  Future<void> _delete(WorkoutTemplate template) async {
     final ok = await confirm(
       context,
       title: 'Delete template?',
@@ -149,251 +161,194 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
       action: 'Delete',
       destructive: true,
     );
-    if (!ok || widget.templateId == null) return;
-    await ref.read(templateRepoProvider).delete(widget.templateId!);
+    if (!ok) return;
+    await ref.read(templateRepoProvider).delete(template.id);
     if (mounted) Navigator.pop(context);
   }
 
   Future<void> _pickFolder() async {
     final pick = await pickFolder(context, ref, current: _folderId);
-    if (pick == null || pick.id == _folderId) return;
+    if (pick == null || pick.id == _folderId || !mounted) return;
     setState(() {
       _dirty = true;
       _folderId = pick.id;
     });
   }
 
-  void _removeAt(int i) {
-    final item = _items[i];
-    final key = _keys[i];
-    // Undo links it with these again and leaves the other supersets alone.
-    final run = supersetRun([for (final it in _items) it.supersetGroup], i);
-    final partners = {
-      if (run != null)
-        for (var k = run.start; k < run.end; k++)
-          if (k != i) _keys[k],
-    };
-    setState(() {
-      _dirty = true;
-      _items.removeAt(i);
-      _keys.removeAt(i);
-      _open.remove(key);
-      _items = normalizedSupersets(_items);
-    });
+  void _remove(DraftItem item) {
+    final before = _draft;
+    _open.remove(item.id);
+    _undoSetOf = null;
+    _change(before.remove(item.id));
     toastUndo(
       context,
-      '${item.exercise.name} removed',
+      '${item.item.exercise.name} removed',
       onUndo: () {
-        if (!mounted) return;
-        setState(() {
-          final at = math.min(i, _items.length);
-          final groups = insertLinked(
-            [for (final it in _items) it.supersetGroup],
-            at,
-            before: at > 0 && partners.contains(_keys[at - 1]),
-            after: at < _keys.length && partners.contains(_keys[at]),
-          );
-          _items.insert(at, item);
-          _keys.insert(at, key);
-          _items = normalizedSupersets([
-            for (final (k, it) in _items.indexed)
-              it.copyWith(supersetGroup: () => groups[k]),
-          ]);
-        });
+        if (mounted) _change(_draft.restore(item.id, before: before));
       },
     );
   }
 
-  void _offerUndo(int key, int index, SetPlan plan) => toastUndo(
-    context,
-    'Set deleted',
-    onUndo: () {
-      final i = _keys.indexOf(key);
-      if (!mounted || i < 0) return;
-      final sets = [..._items[i].sets];
-      if (sets.length >= kMaxPlannedSets) return;
-      sets.insert(index.clamp(0, sets.length), plan);
-      setState(() => _items[i] = _items[i].copyWith(sets: sets));
-    },
-  );
+  void _removeSet(Object id, Object set) {
+    final before = _draft;
+    _undoSetOf = id;
+    _change(before.removeSet(id, set));
+    toastUndo(
+      context,
+      'Set deleted',
+      onUndo: () {
+        if (mounted) _change(_draft.restoreSet(id, set, before: before));
+      },
+    );
+  }
+
+  void _editSets(Object id, List<DraftSet> sets) {
+    _change(_draft.withSets(id, sets));
+    // No room to bring the deleted set back.
+    if (id == _undoSetOf && sets.length >= kMaxPlannedSets) {
+      _undoSetOf = null;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    }
+  }
 
   Future<void> _options(int i) async {
-    final linked = isLinkedWithNext([
-      for (final it in _items) it.supersetGroup,
-    ], i);
-    final settings = ref.read(settingsProvider);
+    final DraftItem(:id, :item) = _draft.items[i];
     FocusManager.instance.primaryFocus?.unfocus();
     final result = await showTemplateItemSheet(
       context,
-      item: _items[i],
-      canLink: i + 1 < _items.length,
-      linked: linked,
-      defaultRest: settings.defaultRestSeconds,
+      item: item,
+      canLink: i + 1 < _draft.items.length,
+      linked: isLinkedWithNext(_draft.groups, i),
+      defaultRest: ref.read(settingsProvider).defaultRestSeconds,
     );
     if (!mounted) return;
-    if (result == removeItem) return _removeAt(i);
+    if (result == removeItem) return _remove(_draft.items[i]);
     if (result is! ItemEdit) return;
-    setState(() {
-      _dirty = true;
-      _items[i] = result.item;
-      if (result.link != linked) {
-        final groups = toggleLinkWithNext([
-          for (final it in _items) it.supersetGroup,
-        ], i);
-        _items = [
-          for (var k = 0; k < _items.length; k++)
-            _items[k].copyWith(supersetGroup: () => groups[k]),
-        ];
-      }
-    });
+    _change(_draft.withOptions(id, result.item, link: result.link));
   }
-
-  void _reorder(int from, int to) => setState(() {
-    _dirty = true;
-    final groups = normalizeGroups([for (final it in _items) it.supersetGroup]);
-    final order = moveGrouped(
-      [for (var i = 0; i < groups.length; i++) i],
-      from,
-      to,
-      (i) => groups[i],
-      nearest: true,
-    );
-    final keys = [for (final i in order) _keys[i]];
-    _items = [for (final i in order) _items[i]];
-    _keys
-      ..clear()
-      ..addAll(keys);
-  });
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final folders = ref.watch(templateFoldersProvider).value ?? const [];
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
-    final groups = [for (final it in _items) it.supersetGroup];
+    final items = _draft.items;
+    final groups = _draft.groups;
     final spans = supersetSpans(groups);
+    final template = widget.template;
+    final page = Scaffold(
+      appBar: PageBar(
+        template == null ? 'New template' : 'Edit template',
+        actions: [
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, kCompactTap),
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            ),
+            child: const Text('Save'),
+          ),
+          if (template == null)
+            const SizedBox(width: Space.lg)
+          else
+            OverflowMenu(
+              tooltip: 'Template options',
+              actions: [
+                MenuAction(
+                  'Delete template',
+                  () => _delete(template),
+                  danger: true,
+                ),
+              ],
+            ),
+        ],
+      ),
+      body: ReorderableListView.builder(
+        padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.xxl),
+        buildDefaultDragHandles: false,
+        proxyDecorator: (child, _, animation) => dragProxy(child, animation),
+        onReorderStart: dragStarted,
+        header: Padding(
+          padding: const EdgeInsets.only(bottom: Space.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                label: 'Template name',
+                child: TextField(
+                  controller: _name,
+                  focusNode: _nameFocus,
+                  autofocus: template == null,
+                  textCapitalization: TextCapitalization.words,
+                  maxLength: 60,
+                  style: t.titleLarge,
+                  decoration: InputDecoration(
+                    hintText: 'Name, e.g. Push',
+                    errorText: _nameError,
+                    counterText: '',
+                  ),
+                  onChanged: (_) {
+                    if (_nameError != null) {
+                      setState(() => _nameError = null);
+                    }
+                  },
+                ),
+              ),
+              _Info(
+                folder: folders
+                    .where((f) => f.id == _folderId)
+                    .firstOrNull
+                    ?.name,
+                onFolder: folders.isEmpty ? null : _pickFolder,
+                counts: items.isEmpty ? null : templateCounts(_draft.result),
+              ),
+            ],
+          ),
+        ),
+        footer: Padding(
+          padding: const EdgeInsets.only(top: Space.sm),
+          child: OutlinedButton.icon(
+            onPressed: _add,
+            icon: const AppIcon(AppIcons.plus),
+            label: const Text('Add exercises'),
+          ),
+        ),
+        itemCount: items.length,
+        onReorderItem: (from, to) => _change(_draft.move(from, to)),
+        itemBuilder: (context, i) {
+          final linked = isLinkedWithNext(groups, i);
+          final draft = items[i];
+          final id = draft.id;
+          return Padding(
+            key: ObjectKey(id),
+            padding: EdgeInsets.only(bottom: linked ? 0 : Space.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TemplateExerciseCard(
+                  index: i,
+                  draft: draft,
+                  unit: unit,
+                  superset: spans[i],
+                  open: _open.contains(id),
+                  onToggle: () =>
+                      setState(() => _open.remove(id) || _open.add(id)),
+                  onSets: (sets) => _editSets(id, sets),
+                  onDeleteSet: (set) => _removeSet(id, set),
+                  onOptions: () => _options(i),
+                ),
+                if (linked) const SupersetLink(),
+              ],
+            ),
+          );
+        },
+      ),
+    );
     return DiscardGuard(
-      canPop: !_dirty,
+      canPop: !_dirty || _saving,
       dirty: () => _dirty,
       onDiscard: ScaffoldMessenger.of(context).hideCurrentSnackBar,
-      child: Scaffold(
-        appBar: PageBar(
-          widget.templateId == null ? 'New template' : 'Edit template',
-          actions: [
-            FilledButton(
-              onPressed: _loading || _saving ? null : _save,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, kCompactTap),
-                padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-              ),
-              child: const Text('Save'),
-            ),
-            if (widget.templateId == null)
-              const SizedBox(width: Space.lg)
-            else
-              OverflowMenu(
-                tooltip: 'Template options',
-                actions: [MenuAction('Delete template', _delete, danger: true)],
-              ),
-          ],
-        ),
-        body: _loading
-            ? const LoadingView()
-            : ReorderableListView.builder(
-                padding: const EdgeInsets.fromLTRB(
-                  Space.lg,
-                  0,
-                  Space.lg,
-                  Space.xxl,
-                ),
-                buildDefaultDragHandles: false,
-                proxyDecorator: (child, _, animation) =>
-                    dragProxy(child, animation),
-                onReorderStart: dragStarted,
-                header: Padding(
-                  padding: const EdgeInsets.only(bottom: Space.sm),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextField(
-                        controller: _name,
-                        focusNode: _nameFocus,
-                        autofocus: widget.templateId == null,
-                        textCapitalization: TextCapitalization.words,
-                        maxLength: 60,
-                        style: t.titleLarge,
-                        decoration: InputDecoration(
-                          hintText: 'Name, e.g. Push',
-                          errorText: _nameError,
-                          counterText: '',
-                        ),
-                        onChanged: (_) {
-                          if (_nameError != null) {
-                            setState(() => _nameError = null);
-                          }
-                        },
-                      ),
-                      _Info(
-                        folder: folders
-                            .where((f) => f.id == _folderId)
-                            .firstOrNull
-                            ?.name,
-                        onFolder: folders.isEmpty ? null : _pickFolder,
-                        counts: _items.isEmpty ? null : templateCounts(_items),
-                      ),
-                    ],
-                  ),
-                ),
-                footer: Padding(
-                  padding: const EdgeInsets.only(top: Space.sm),
-                  child: OutlinedButton.icon(
-                    onPressed: _add,
-                    icon: const AppIcon(AppIcons.plus),
-                    label: const Text('Add exercises'),
-                  ),
-                ),
-                itemCount: _items.length,
-                onReorderItem: _reorder,
-                itemBuilder: (context, i) {
-                  final linked = isLinkedWithNext(groups, i);
-                  final key = _keys[i];
-                  return Padding(
-                    key: ValueKey(key),
-                    padding: EdgeInsets.only(bottom: linked ? 0 : Space.sm),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TemplateExerciseCard(
-                          index: i,
-                          item: _items[i],
-                          unit: unit,
-                          superset: spans[i],
-                          open: _open.contains(key),
-                          onToggle: () => setState(
-                            () => _open.remove(key) || _open.add(key),
-                          ),
-                          onSets: (sets) {
-                            // No room to bring a deleted set back.
-                            if (sets.length >= kMaxPlannedSets) {
-                              ScaffoldMessenger.of(context)
-                                  .hideCurrentSnackBar();
-                            }
-                            setState(() {
-                              _dirty = true;
-                              _items[i] = _items[i].copyWith(sets: sets);
-                            });
-                          },
-                          onSetDeleted: (index, plan) =>
-                              _offerUndo(key, index, plan),
-                          onOptions: () => _options(i),
-                        ),
-                        if (linked) const SupersetLink(),
-                      ],
-                    ),
-                  );
-                },
-              ),
-      ),
+      child: AbsorbPointer(absorbing: _saving, child: page),
     );
   }
 }

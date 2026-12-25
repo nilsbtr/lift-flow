@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -45,7 +47,9 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
   final _musclesKey = GlobalKey();
   late var _draft = _initialDraft;
   late bool _showNotes = _initialNotes.isNotEmpty;
-  bool _hasSets = false;
+
+  /// Null until it is known. The type can't be changed before that.
+  late bool? _hasSets = widget.existing == null ? false : null;
   bool _saving = false;
   bool _groupMissing = false;
   String? _nameError;
@@ -55,7 +59,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
     super.initState();
     if (widget.existing case final e?) {
       ref.read(exerciseRepoProvider).hasLoggedSets(e.id).then((used) {
-        if (mounted && used) setState(() => _hasSets = true);
+        if (mounted) setState(() => _hasSets = used);
       });
     }
   }
@@ -89,7 +93,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
 
   void _rejectName(String error) {
     setState(() => _nameError = error);
-    _nameFocus.requestFocus();
+    unawaited(revealField(_nameFocus));
   }
 
   Future<void> _save() async {
@@ -101,12 +105,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
     final group = draft.group;
     setState(() => _groupMissing = group == null);
     if (name.isEmpty) return _rejectName('Give it a name');
-    if (group == null) {
-      return Scrollable.ensureVisible(
-        _musclesKey.currentContext!,
-        duration: Motion.of(context, Motion.medium),
-      );
-    }
+    if (group == null) return revealContext(_musclesKey.currentContext!);
     setState(() => _saving = true);
     final repo = ref.read(exerciseRepoProvider);
     try {
@@ -167,19 +166,22 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
         ),
         children: [
           const SizedBox(height: Space.sm),
-          TextField(
-            controller: _name,
-            focusNode: _nameFocus,
-            autofocus: isNew && widget.initialName == null,
-            textCapitalization: TextCapitalization.words,
-            maxLength: 60,
-            decoration: InputDecoration(
-              hintText: 'Name, e.g. Bench press',
-              errorText: _nameError,
-              counterText: '',
+          Semantics(
+            label: 'Exercise name',
+            child: TextField(
+              controller: _name,
+              focusNode: _nameFocus,
+              autofocus: isNew && widget.initialName == null,
+              textCapitalization: TextCapitalization.words,
+              maxLength: 60,
+              decoration: InputDecoration(
+                hintText: 'Name, e.g. Bench press',
+                errorText: _nameError,
+                counterText: '',
+              ),
+              onChanged: (_) => setState(() => _nameError = null),
+              onSubmitted: (_) => _save(),
             ),
-            onChanged: (_) => setState(() => _nameError = null),
-            onSubmitted: (_) => _save(),
           ),
           MuscleFields(
             key: _musclesKey,
@@ -189,25 +191,28 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
             current: _initialDraft.group,
             missing: _groupMissing,
           ),
-          TypeFields(draft: _draft, onChanged: _change, locked: _hasSets),
+          TypeFields(draft: _draft, onChanged: _change, logged: _hasSets),
           EquipmentFields(draft: _draft, onChanged: _change),
           LoggingFields(
             draft: _draft,
             onChanged: _change,
-            logged: _hasSets ? _initialDraft : null,
+            logged: _hasSets ?? false ? _initialDraft : null,
           ),
           const SizedBox(height: Space.lg),
           if (_showNotes)
-            TextField(
-              controller: _notes,
-              focusNode: _notesFocus,
-              minLines: 1,
-              maxLines: 4,
-              maxLength: 500,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                hintText: 'Notes (seat height, grip, …)',
-                counterText: '',
+            Semantics(
+              label: 'Notes',
+              child: TextField(
+                controller: _notes,
+                focusNode: _notesFocus,
+                minLines: 1,
+                maxLines: 4,
+                maxLength: 500,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  hintText: 'Notes (seat height, grip, …)',
+                  counterText: '',
+                ),
               ),
             )
           else

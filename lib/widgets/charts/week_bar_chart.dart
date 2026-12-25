@@ -20,7 +20,7 @@ class WeekBarChart extends StatelessWidget {
     this.goal,
     this.yLabel = fmtCompact,
     this.tooltip,
-    this.height = 176,
+    this.height = kChartHeight,
     this.animateKey,
   });
 

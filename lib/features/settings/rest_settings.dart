@@ -55,6 +55,7 @@ class _RestSettingsState extends ConsumerState<RestSettings>
       children: [
         ControlTile(
           title: 'Default rest',
+          controlInset: ValueStepper.inset,
           control: RestStepper(
             label: 'Default rest',
             seconds: s.defaultRestSeconds,

@@ -7,6 +7,7 @@ import '../../domain/set_plan.dart';
 import '../../domain/units.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/fields.dart';
 import '../../widgets/hms_formatter.dart';
 import '../../widgets/set_type.dart';
 import '../../widgets/text_metrics.dart';
@@ -51,8 +52,7 @@ class _Line extends StatelessWidget {
   /// The set column with the target of its button around it, see
   /// [SetTypeButton.slop]. Its center is the center of the column.
   static double setWidth(BuildContext context) =>
-      SetTypeButton.widthFor(textScaleOf(context)) +
-      2 * SetTypeButton.slop;
+      SetTypeButton.widthFor(textScaleOf(context)) + 2 * SetTypeButton.slop;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -279,12 +279,18 @@ class _PlanRowState extends State<PlanRow> {
   }
 
   void _onLoad(String v) {
-    final n = parseNumber(v)?.abs();
-    final kg = n == null || n == 0 || n > 9999
+    final n = parseNumber(v);
+    if (_unread(v, n)) return;
+    final kg = n == null || n == 0
         ? null
         : unitToKg(n, widget.unit) * (_assisted ? -1 : 1);
     widget.onEdit((p) => p.copyWith(loadKg: () => kg));
   }
+
+  /// Text that is no value, such as a lone separator, leaves the target as it
+  /// was. Only an empty field clears it.
+  static bool _unread(String text, Object? value) =>
+      value == null && text.isNotEmpty;
 
   void _onReps(String _) {
     final r = repsFromFields(_min.text, _amrap ? '' : _max.text);
@@ -296,17 +302,15 @@ class _PlanRowState extends State<PlanRow> {
   void _onValue(String v) {
     if (_type == TrackingType.distance) {
       final metres = parseDistance(v, _du);
+      if (_unread(v, metres)) return;
       widget.onEdit((p) => p.copyWith(metres: () => metres));
     } else {
       final seconds = parseHms(v);
+      if (_unread(v, seconds)) return;
       widget.onEdit((p) => p.copyWith(seconds: () => seconds));
     }
   }
 
-  static final _decimal = [
-    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-    LengthLimitingTextInputFormatter(6),
-  ];
   static final _digits = [
     FilteringTextInputFormatter.digitsOnly,
     LengthLimitingTextInputFormatter(3),
@@ -462,7 +466,7 @@ class _PlanRowState extends State<PlanRow> {
           _load,
           _loadFocus,
           _onLoad,
-          formatters: _decimal,
+          formatters: decimalInput(),
           decimal: true,
         ),
         value: _type.hasReps
@@ -472,7 +476,9 @@ class _PlanRowState extends State<PlanRow> {
                 _value,
                 _valueFocus,
                 _onValue,
-                formatters: distance ? _decimal : const [HmsFormatter()],
+                formatters: distance
+                    ? decimalInput(whole: 6)
+                    : const [HmsFormatter()],
                 decimal: distance,
               ),
       ),

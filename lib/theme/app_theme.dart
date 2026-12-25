@@ -73,6 +73,7 @@ abstract final class AppTheme {
       violet: semantic(dark ? Palette.darkViolet : Palette.lightViolet),
       red: ensureContrast(d.error, [surface, raised]),
       onAccent: d.onPrimary,
+      inverseAccent: d.inversePrimary,
     );
   }
 
@@ -90,6 +91,7 @@ abstract final class AppTheme {
     required Color violet,
     required Color red,
     Color? onAccent,
+    Color? inverseAccent,
   }) {
     final isDark = brightness == Brightness.dark;
     onAccent ??= isDark ? Palette.darkBackground : Colors.white;
@@ -432,7 +434,8 @@ abstract final class AppTheme {
         elevation: 0,
         backgroundColor: text,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: background),
-        actionTextColor: isDark ? Palette.lightBlue : Palette.darkBlue,
+        actionTextColor:
+            inverseAccent ?? (isDark ? Palette.lightBlue : Palette.darkBlue),
         shape: shapeMd,
       ),
       switchTheme: SwitchThemeData(

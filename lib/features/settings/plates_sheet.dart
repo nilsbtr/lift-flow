@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,11 +54,13 @@ class _PlatesSheetState extends State<_PlatesSheet> {
   /// Sizes on offer, which keep their place when they are unticked.
   late var _sizes = _sorted({...plateChoicesKg(widget.unit), ..._plates});
   final _other = TextEditingController();
+  final _otherFocus = FocusNode();
   String? _error;
 
   @override
   void dispose() {
     _other.dispose();
+    _otherFocus.dispose();
     super.dispose();
   }
 
@@ -80,26 +84,26 @@ class _PlatesSheetState extends State<_PlatesSheet> {
   bool _addOther() {
     final v = parseNumber(_other.text);
     final kg = v == null ? null : unitToKg(v, widget.unit);
-    if (kg == null || kg <= 0 || kg > 100) {
-      setState(
-        () => _error =
-            'Enter a size up to ${fmtWeight(100, widget.unit)} '
-            '${widget.unit.label}',
+    if (kg == null || kg < kMinPlateKg || kg > 100) {
+      return _reject(
+        'Enter 0.1 to ${fmtWeight(100, widget.unit)} ${widget.unit.label}',
       );
-      return false;
     }
     if (_has(_plates, kg)) {
-      setState(
-        () => _error =
-            '${fmtWeight(kg, widget.unit)} ${widget.unit.label} is already '
-            'there',
+      return _reject(
+        '${fmtWeight(kg, widget.unit)} ${widget.unit.label} is already there',
       );
-      return false;
     }
     _other.clear();
     _sizes = _sorted([..._sizes, kg]);
     _tick(kg, true);
     return true;
+  }
+
+  bool _reject(String error) {
+    setState(() => _error = error);
+    unawaited(revealField(_otherFocus));
+    return false;
   }
 
   void _reset(List<double> usual) => setState(() {
@@ -133,10 +137,13 @@ class _PlatesSheetState extends State<_PlatesSheet> {
               for (final p in _sizes)
                 FilterChip(
                   // Wide enough for the whole target, so the runs line up.
-                label: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: Space.xl),
-                  child: Text(fmtWeight(p, unit), textAlign: TextAlign.center),
-                ),
+                  label: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: Space.xl),
+                    child: Text(
+                      fmtWeight(p, unit),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                   selected: _has(_plates, p),
                   onSelected: (on) => _tick(p, on),
                 ),
@@ -150,6 +157,7 @@ class _PlatesSheetState extends State<_PlatesSheet> {
               Expanded(
                 child: NumberField(
                   controller: _other,
+                  focusNode: _otherFocus,
                   unit: unit.label,
                   hint: 'Other size',
                   error: _error,
@@ -157,7 +165,7 @@ class _PlatesSheetState extends State<_PlatesSheet> {
                   onSubmitted: _addOther,
                 ),
               ),
-              TextButton(onPressed: _addOther, child: const Text('Add')),
+              OutlinedButton(onPressed: _addOther, child: const Text('Add')),
             ],
           ),
           Reveal(

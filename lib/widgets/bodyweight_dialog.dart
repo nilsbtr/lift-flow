@@ -113,13 +113,16 @@ class _BodyweightDialogState extends State<_BodyweightDialog> {
       message: 'Used for volume and e1RM of bodyweight exercises.',
       onSubmit: _submit,
       children: [
-        NumberField(
-          controller: _ctrl,
-          unit: widget.unit.label,
-          error: _error,
-          autofocus: true,
-          onChanged: (_) => setState(() => _error = null),
-          onSubmitted: _submit,
+        Semantics(
+          label: 'Body weight',
+          child: NumberField(
+            controller: _ctrl,
+            unit: widget.unit.label,
+            error: _error,
+            autofocus: true,
+            onChanged: (_) => setState(() => _error = null),
+            onSubmitted: _submit,
+          ),
         ),
         const SizedBox(height: Space.sm),
         LinkButton(

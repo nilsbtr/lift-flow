@@ -144,7 +144,8 @@ class SliverReveal extends StatelessWidget {
     builder: (_, share, child) => share == 0
         ? const SliverToBoxAdapter()
         : _SliverShare(share: share, child: child),
-    child: sliver,
+    // On its way out it is only there to be seen, like in a [Reveal].
+    child: SliverIgnorePointer(ignoring: !open, sliver: sliver),
   );
 }
 

@@ -2,16 +2,22 @@ import 'package:intl/intl.dart';
 
 final _day = DateFormat('EEE, d MMM y');
 final _weekday = DateFormat('EEE d MMM');
+final _dayOfYear = DateFormat('EEE, d MMM');
 final _date = DateFormat('d MMM y');
 final _short = DateFormat('d MMM');
 final _month = DateFormat('MMMM y');
 final _spoken = DateFormat('EEEE d MMMM');
+final _spokenYear = DateFormat('EEEE d MMMM y');
 final _weekdayName = DateFormat('EEE');
 final _monthName = DateFormat('MMM');
 final _monthYear = DateFormat('MMM yy');
 
 /// "Thu, 24 Dec 2026", for a day that stands on its own.
 String fmtDay(DateTime d) => _day.format(d);
+
+/// "Thu, 24 Dec", with the year unless it is the current one.
+String fmtRecentDay(DateTime d, [DateTime? now]) =>
+    d.year == (now ?? DateTime.now()).year ? _dayOfYear.format(d) : fmtDay(d);
 
 /// "Thu 24 Dec".
 String fmtWeekday(DateTime d) => _weekday.format(d);
@@ -42,8 +48,10 @@ String fmtAxisDate(DateTime d, {required bool years}) =>
 /// "T" for [weekday], [DateTime.monday] … [DateTime.sunday].
 String weekdayLetter(int weekday) => 'MTWTFSS'[weekday - 1];
 
-/// "Thursday 24 December", for screen readers.
-String fmtSpokenDay(DateTime d) => _spoken.format(d);
+/// "Thursday 24 December", with the year unless it is the current one, for
+/// screen readers.
+String fmtSpokenDay(DateTime d, [DateTime? now]) =>
+    (d.year == (now ?? DateTime.now()).year ? _spoken : _spokenYear).format(d);
 
 /// Whole calendar days from [a] to [b], safe across DST changes.
 int daysBetween(DateTime a, DateTime b) => DateTime.utc(

@@ -174,6 +174,7 @@ void main() {
       expect(parsePlates(null, WeightUnit.kg), kg);
       expect(parsePlates('5, 20,x,-1,10,20', WeightUnit.kg), [20, 10, 5]);
       expect(parsePlates('', WeightUnit.kg), isEmpty);
+      expect(parsePlates('5,0.0000001,NaN,Infinity', WeightUnit.kg), [5]);
       expect(encodePlates([5, 20, 10, 20]), '20.0,10.0,5.0');
       final lb = defaultPlatesKg(WeightUnit.lb);
       expect(parsePlates(encodePlates(lb), WeightUnit.kg), lb);
@@ -1296,10 +1297,11 @@ void main() {
         isNull,
         reason: 'staged until Done',
       );
-      await tester.enterText(find.byType(TextField), 'x');
+      // So small that it would take thousands.
+      await tester.enterText(find.byType(TextField), '0.0001');
       await tester.tap(find.text('Done'));
       await settle(tester);
-      expect(find.text('Enter a size up to 100 kg'), findsOneWidget);
+      expect(find.text('Enter 0.1 to 100 kg'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '');
       await tester.tap(find.text('Done'));
       await settle(tester);

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../data/workout_repository.dart';
 import '../../domain/dates.dart';
 import '../../domain/stats.dart';
 import '../../domain/supersets.dart';
@@ -31,27 +32,38 @@ class WorkoutDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(workoutDetailProvider(workoutId));
-    final loaded = async.value;
-    final insights = ref.watch(workoutInsightsProvider(workoutId)).value;
+    final back = !(besideList && WindowSize.of(context).twoPane);
+    return KeepWhileLeaving(
+      key: ValueKey(workoutId),
+      value: async.value,
+      builder: (_, loaded) => loaded == null
+          ? Scaffold(
+              appBar: PageBar('', back: back),
+              body: async.hasValue
+                  ? const EmptyState(
+                      icon: AppIcons.history,
+                      title: 'Workout not found',
+                    )
+                  : PendingView([workoutDetailProvider(workoutId)]),
+            )
+          : _WorkoutPage(loaded, back: back),
+    );
+  }
+}
+
+class _WorkoutPage extends ConsumerWidget {
+  const _WorkoutPage(this.loaded, {required this.back});
+  final LoadedWorkout loaded;
+  final bool back;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final w = loaded.workout;
+    final insights = ref.watch(workoutInsightsProvider(w.id)).value;
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final effort = ref.watch(settingsProvider.select((s) => s.effortMode));
-    final back = !(besideList && WindowSize.of(context).twoPane);
     // Shown under History and Progress; links stay in whichever tab it's in.
     final here = GoRouterState.of(context).matchedLocation;
-
-    if (loaded == null) {
-      return Scaffold(
-        appBar: PageBar('', back: back),
-        body: async.hasValue
-            ? const EmptyState(
-                icon: AppIcons.history,
-                title: 'Workout not found',
-              )
-            : PendingView([workoutDetailProvider(workoutId)]),
-      );
-    }
-
-    final w = loaded.workout;
     final spans = supersetSpans([
       for (final ex in loaded.exercises) ex.row.supersetGroup,
     ]);
@@ -93,7 +105,7 @@ class WorkoutDetailScreen extends ConsumerWidget {
               MenuAction('Save as template', () async {
                 final items = await ref
                     .read(templateRepoProvider)
-                    .itemsFromWorkout(workoutId);
+                    .itemsFromWorkout(w.id);
                 if (!context.mounted) return;
                 await context.push('/gym/template/new', extra: items);
               }),
@@ -133,7 +145,7 @@ class WorkoutDetailScreen extends ConsumerWidget {
             ),
           const SizedBox(height: Space.lg),
           StatTiles([
-            (fmtDuration(end.difference(w.startedAt)), 'Duration'),
+            (fmtDuration(workoutDuration(w)), 'Duration'),
             ('${w.totalSets}', plural(w.totalSets, 'Set')),
             if (w.totalVolumeKg > 0)
               (fmtVolume(w.totalVolumeKg, unit), 'Volume'),

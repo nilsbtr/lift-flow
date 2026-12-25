@@ -1025,6 +1025,89 @@ void main() {
       expect(find.text('Undo'), findsNothing);
     });
 
+    testWidgets('typing nonsense leaves the targets, clearing drops them', (
+      tester,
+    ) async {
+      narrow(tester, height: 1600);
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem(
+            exercise: await exercise(db, 'Squat'),
+            sets: List.filled(3, const SetPlan(loadKg: 82.5, repsMin: 5)),
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Squat'));
+      await tester.pumpAndSettle();
+      List<String> loads() => [
+        for (var i = 1; i <= 3; i++)
+          textOf(tester, field('Weight in kg', '$i')),
+      ];
+      Future<void> type(String text) async {
+        await tester.enterText(field('Weight in kg', '1'), text);
+        await tester.pump();
+      }
+
+      await tester.tap(field('Weight in kg', '1'));
+      await tester.pump();
+      await type('.');
+      expect(loads(), ['.', '82.5', '82.5']);
+      await type('85');
+      expect(loads(), ['85', '85', '85']);
+      // A second separator is never taken.
+      await type('85..5');
+      expect(loads(), ['85', '85', '85']);
+      await type('12345');
+      expect(loads(), ['85', '85', '85']);
+      await type('');
+      expect(loads(), ['', '', '']);
+    });
+
+    testWidgets('undo for one exercise survives changes to a full one', (
+      tester,
+    ) async {
+      narrow(tester, height: 3200);
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem(
+            exercise: await exercise(db, 'Squat'),
+            sets: const [SetPlan(repsMin: 1), SetPlan(repsMin: 2)],
+          ),
+          TemplateItem(
+            exercise: await exercise(db, 'Row'),
+            sets: List.filled(kMaxPlannedSets, const SetPlan(repsMin: 8)),
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Squat'));
+      await tester.tap(find.text('Row'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SetTypeButton).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete set'));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.enterText(field('Weight in kg', '7'), '60');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Undo'), findsOneWidget);
+    });
+
+    testWidgets('a template that is gone says so', (tester) async {
+      narrow(tester, height: 900);
+      settings = (await tester.runAsync(() => SettingsRepository(db).get()))!;
+      repo = TemplateRepository(db);
+      await tester.pumpWidget(app(const TemplateEditorScreen(templateId: 7)));
+      await settle(tester);
+      expect(find.text('Template not found'), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+    });
+
     testWidgets('a double tap saves once', (tester) async {
       narrow(tester, height: 1200);
       settings = (await tester.runAsync(() => SettingsRepository(db).get()))!;

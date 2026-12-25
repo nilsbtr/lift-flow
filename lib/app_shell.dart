@@ -51,18 +51,21 @@ class AppShell extends StatelessWidget {
                   context: context,
                   removeLeft: rail,
                   removeBottom: rail,
-                  child: SafeArea(
-                    top: false,
-                    left: false,
-                    right: rail,
-                    bottom: false,
-                    child: Column(
-                      children: [
-                        Expanded(child: shell),
-                        if (rail)
-                          _LiveBar(inset: MediaQuery.paddingOf(context).bottom),
-                      ],
-                    ),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: SafeArea(
+                          top: false,
+                          left: false,
+                          right: rail,
+                          bottom: false,
+                          child: shell,
+                        ),
+                      ),
+                      // Reaches the edge of the window.
+                      if (rail)
+                        _LiveBar(inset: MediaQuery.paddingOf(context).bottom),
+                    ],
                   ),
                 ),
               ),

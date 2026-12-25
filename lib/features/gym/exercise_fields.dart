@@ -117,13 +117,14 @@ class TypeFields extends ConsumerWidget {
     super.key,
     required this.draft,
     required this.onChanged,
-    required this.locked,
+    required this.logged,
   });
   final ExerciseDraft draft;
   final ValueChanged<ExerciseDraft> onChanged;
 
-  /// Logged sets keep the type as it is.
-  final bool locked;
+  /// Whether it has logged sets, which keep the type as it is. Null while that
+  /// isn't known.
+  final bool? logged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => FormSection(
@@ -137,13 +138,13 @@ class TypeFields extends ConsumerWidget {
               // Tight enough for one line on a phone.
               labelPadding: const EdgeInsets.symmetric(horizontal: Space.xs),
               selected: draft.type == v,
-              onSelected: locked && v != draft.type
+              onSelected: (logged ?? true) && v != draft.type
                   ? null
                   : (_) => onChanged(draft.copyWith(type: v)),
             ),
         ],
       ),
-      if (locked)
+      if (logged ?? false)
         const HintText('Type is locked because this exercise has logged sets.'),
       Reveal(
         child: draft.type == TrackingType.weights ? null : _load(context, ref),
