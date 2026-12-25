@@ -153,12 +153,7 @@ class _GymScreenState extends ConsumerState<GymScreen> {
         title: const Text('Gym'),
         actions: [
           if (tab == GymTab.exercises && !isEmpty) ...[
-            IconButton(
-              tooltip: _search.searching ? 'Close search' : 'Search',
-              onPressed: _toggleSearch,
-              isSelected: _search.searching,
-              icon: const AppIcon(AppIcons.search),
-            ),
+            SearchToggle(isOpen: _search.searching, onPressed: _toggleSearch),
             IconButton(
               tooltip: 'Group by',
               onPressed: canArrange ? _pickGrouping : null,

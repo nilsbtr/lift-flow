@@ -3,8 +3,28 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_icons.dart';
 import '../theme/tokens.dart';
 
-/// The field a tab's search icon opens above its list, also the search of a
-/// picker.
+/// The app bar button that opens and closes a [SearchField] above a list.
+class SearchToggle extends StatelessWidget {
+  const SearchToggle({
+    super.key,
+    required this.isOpen,
+    required this.onPressed,
+  });
+  final bool isOpen;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: isOpen ? 'Close search' : 'Search',
+    onPressed: onPressed,
+    isSelected: isOpen,
+    // The app bar colors its buttons and would hide the selection.
+    color: isOpen ? Theme.of(context).colorScheme.primary : null,
+    icon: const AppIcon(AppIcons.search),
+  );
+}
+
+/// The field a [SearchToggle] opens, also the search of a picker.
 class SearchField extends StatelessWidget {
   const SearchField({
     super.key,

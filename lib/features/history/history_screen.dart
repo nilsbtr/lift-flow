@@ -232,12 +232,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         notificationPredicate: (_) => false,
         actions: [
           if (hasHistory) ...[
-            IconButton(
-              tooltip: _searching ? 'Close search' : 'Search',
-              onPressed: _toggleSearch,
-              isSelected: _searching,
-              icon: const AppIcon(AppIcons.search),
-            ),
+            SearchToggle(isOpen: _searching, onPressed: _toggleSearch),
             IconButton(
               tooltip: _calendar ? 'Show list' : 'Show calendar',
               onPressed: () => setState(() => _calendar = !_calendar),
