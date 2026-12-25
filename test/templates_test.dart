@@ -923,6 +923,51 @@ void main() {
       });
     }
 
+    testWidgets('undo brings an exercise back into its superset', (
+      tester,
+    ) async {
+      narrow(tester, height: 1600);
+      final items = (await tester.runAsync(() async {
+        repo = TemplateRepository(db);
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem.uniform(
+            exercise: await exercise(db, 'Bench press'),
+            targetSets: 1,
+            supersetGroup: 1,
+          ),
+          TemplateItem.uniform(
+            exercise: await exercise(db, 'Row'),
+            targetSets: 1,
+            supersetGroup: 1,
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('Edit sets').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Exercise options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove exercise'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bench press removed'), findsOneWidget);
+      expect(find.text('Bench press'), findsNothing);
+      expect(find.byType(SupersetLink), findsNothing);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bench press'), findsOneWidget);
+      expect(find.text('Superset · 1 of 2'), findsOneWidget);
+
+      // Saving without a name leads to the field.
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Give your template a name'), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+    });
+
     testWidgets('a single value has the whole reps box', (tester) async {
       narrow(tester, height: 900);
       final items = (await tester.runAsync(() async {

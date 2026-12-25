@@ -1,0 +1,400 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lift_flow/theme/app_icons.dart';
+import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/theme/tokens.dart';
+import 'package:lift_flow/widgets/common.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  Future<void> pump(
+    WidgetTester tester,
+    Widget child, {
+    Size size = const Size(400, 800),
+    double scale = 1,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: child),
+      ),
+    );
+  }
+
+  Widget opener(Future<void> Function(BuildContext) open) => Builder(
+    builder: (context) => TextButton(
+      onPressed: () => unawaited(open(context)),
+      child: const Text('open'),
+    ),
+  );
+
+  testWidgets('the rest stepper stops at its limits', (tester) async {
+    Future<void> start(int seconds) => pump(
+      tester,
+      StatefulBuilder(
+        key: UniqueKey(),
+        builder: (_, set) => RestStepper(
+          seconds: seconds,
+          onChanged: (v) => set(() => seconds = v),
+        ),
+      ),
+    );
+    final more = find.byTooltip('More rest');
+    final less = find.byTooltip('Less rest');
+    IconButton button(Finder f) => tester.widget(
+      find.ancestor(of: f, matching: find.byType(IconButton)).first,
+    );
+    await start(590);
+    await tester.tap(more);
+    await tester.pump();
+    expect(find.text('10:00'), findsOneWidget);
+    expect(button(more).onPressed, isNull);
+    await start(20);
+    await tester.tap(less);
+    await tester.pump();
+    expect(find.text('0:15'), findsOneWidget);
+    expect(button(less).onPressed, isNull);
+  });
+
+  testWidgets('a name can’t be empty, a note can', (tester) async {
+    final results = <String?>[];
+    await pump(
+      tester,
+      Column(
+        children: [
+          opener(
+            (c) async => results.add(
+              await promptText(c, title: 'Name', action: 'Create'),
+            ),
+          ),
+          Builder(
+            builder: (c) => TextButton(
+              onPressed: () async => results.add(
+                await askNote(c, title: 'Note', hint: 'Hint', initial: 'Old'),
+              ),
+              child: const Text('note'),
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '   ');
+    await tester.pump();
+    await tester.tap(find.text('Create'));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(results, isEmpty);
+    await tester.enterText(find.byType(TextField), ' Push ');
+    await tester.pump();
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    expect(results, ['Push']);
+
+    await tester.tap(find.text('note'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove note'));
+    await tester.pumpAndSettle();
+    expect(results, ['Push', '']);
+  });
+
+  testWidgets('a form asks before it drops changes', (tester) async {
+    var dirty = false;
+    await pump(
+      tester,
+      opener(
+        (c) => showAppSheet<void>(
+          c,
+          (_) => DiscardGuard(
+            dirty: () => dirty,
+            child: AppSheet(
+              title: 'Form',
+              closable: true,
+              footer: SheetFooter(label: 'Save', onPressed: () {}),
+              children: const [SizedBox(height: 100)],
+            ),
+          ),
+          form: true,
+        ),
+      ),
+    );
+    Future<void> open() async {
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Form'), findsOneWidget);
+    }
+
+    await open();
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Form'), findsNothing);
+
+    dirty = true;
+    await open();
+    // Neither a swipe nor a tap outside skips the question.
+    await tester.drag(find.text('Form'), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Form'), findsOneWidget);
+    await tester.tapAt(const Offset(200, 20));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Form'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Form'), findsNothing);
+  });
+
+  testWidgets('a sheet keeps its button in sight and lets go in a tight one', (
+    tester,
+  ) async {
+    Widget sheet() => AppSheet(
+      title: 'Long',
+      footer: SheetFooter(label: 'Done', onPressed: () {}),
+      children: [for (var i = 0; i < 30; i++) ListTile(title: Text('Row $i'))],
+    );
+    await pump(tester, sheet());
+    expect(find.text('Done').hitTestable(), findsOneWidget);
+    // More rows wait below the edge.
+    double line() => tester
+        .widget<AnimatedOpacity>(
+          find.descendant(
+            of: find.byType(ScrollEdge),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .opacity;
+    await tester.pumpAndSettle();
+    expect(line(), 1);
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -4000),
+    );
+    await tester.pumpAndSettle();
+    expect(line(), 0);
+
+    await pump(tester, sheet(), size: const Size(400, 260));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 4000));
+    await tester.pumpAndSettle();
+    expect(find.text('Done').hitTestable(), findsNothing);
+  });
+
+  testWidgets('a menu runs what was chosen', (tester) async {
+    final ran = <String>[];
+    await pump(
+      tester,
+      OverflowMenu(
+        tooltip: 'Workout options',
+        actions: [
+          MenuAction('Do again', () => ran.add('again')),
+          MenuAction('Delete workout', () => ran.add('delete'), danger: true),
+        ],
+      ),
+    );
+    await tester.tap(find.byTooltip('Workout options'));
+    await tester.pumpAndSettle();
+    final red = AppTheme.light().colorScheme.error;
+    expect(tester.widget<Text>(find.text('Delete workout')).style?.color, red);
+    expect(tester.widget<Text>(find.text('Do again')).style, isNull);
+    await tester.tap(find.text('Do again'));
+    await tester.pumpAndSettle();
+    expect(ran, ['again']);
+  });
+
+  group('stat tiles', () {
+    List<Rect> tiles(WidgetTester tester) => [
+      for (final e in find.byType(StatTile).evaluate())
+        tester.getRect(find.byWidget(e.widget)),
+    ];
+
+    testWidgets('are equal where they fit and share a row where they can', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        const StatTiles([('1', 'Sets'), ('2', 'Reps'), ('3', 'Time')]),
+      );
+      var r = tiles(tester);
+      expect({for (final t in r) t.width.round()}, hasLength(1));
+      expect({for (final t in r) t.top}, hasLength(1));
+
+      // Too long for equal thirds, but not for one row.
+      await pump(
+        tester,
+        const StatTiles([
+          ('1234567', 'A'),
+          ('1', 'B'),
+          ('12', 'C'),
+        ]),
+      );
+      r = tiles(tester);
+      expect({for (final t in r) t.top}, hasLength(1));
+      expect(r[0].width, greaterThan(r[1].width));
+      expect(r.last.right, moreOrLessEquals(400));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('move to more rows with large text', (tester) async {
+      await pump(
+        tester,
+        const StatTiles([
+          ('106.1 kg', 'Best e1RM'),
+          ('83.75 kg', 'Heaviest'),
+          ('15', 'Sessions'),
+        ]),
+        size: const Size(320, 640),
+        scale: 2,
+      );
+      final r = tiles(tester);
+      expect({for (final t in r) t.top}.length, greaterThan(1));
+      expect(r.every((t) => t.right <= 320), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('rows of a scroll view open and close step by step', (
+    tester,
+  ) async {
+    Widget list({required bool open}) => CustomScrollView(
+      slivers: [
+        SliverReveal(
+          open: open,
+          sliver: SliverList.list(
+            children: [for (var i = 0; i < 4; i++) const SizedBox(height: 50)],
+          ),
+        ),
+        const SliverToBoxAdapter(child: Text('below')),
+      ],
+    );
+    double below() => tester.getTopLeft(find.text('below')).dy;
+
+    await pump(tester, list(open: false));
+    expect(below(), 0);
+    await pump(tester, list(open: true));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(below(), inExclusiveRange(0, 200));
+    await tester.pumpAndSettle();
+    expect(below(), 200);
+    await pump(tester, list(open: false));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(below(), inExclusiveRange(0, 200));
+    await tester.pumpAndSettle();
+    expect(below(), 0);
+  });
+
+  testWidgets('a scroll edge shows where a reversed list is cut off', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      ScrollEdge(
+        top: true,
+        child: ListView(
+          reverse: true,
+          children: [for (var i = 0; i < 40; i++) Text('Row $i')],
+        ),
+      ),
+      size: const Size(400, 300),
+    );
+    await tester.pumpAndSettle();
+    List<double> lines() => [
+      for (final o in tester.widgetList<AnimatedOpacity>(
+        find.byType(AnimatedOpacity),
+      ))
+        o.opacity,
+    ];
+    // Starts at the bottom, so the rest is above.
+    expect(lines(), [1, 0]);
+    await tester.drag(find.byType(ListView), const Offset(0, 5000));
+    await tester.pumpAndSettle();
+    expect(lines(), [0, 1]);
+  });
+
+  testWidgets('the icon of a link button is in line with the text above', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      Padding(
+        padding: const EdgeInsets.all(Space.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Above'),
+            LinkButton('Add note', icon: AppIcons.note, onPressed: () {}),
+          ],
+        ),
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.byType(AppIcon)).dx,
+      tester.getTopLeft(find.text('Above')).dx,
+    );
+  });
+
+  testWidgets('an undo toast brings back what was deleted', (tester) async {
+    var undone = 0;
+    await pump(
+      tester,
+      opener(
+        (c) async =>
+            toastUndo(c, 'Exercise removed', onUndo: () => undone++),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Exercise removed'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(undone, 1);
+    expect(find.text('Exercise removed'), findsNothing);
+  });
+
+  testWidgets('a page title gets smaller before it is cut off', (tester) async {
+    Future<Text> title(String text) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(appBar: PageBar(text)),
+        ),
+      );
+      return tester.widget(find.text(text));
+    }
+
+    final sizes = [
+      for (final t in ['Push', 'Incline dumbbell bench press on a low bench'])
+        (await title(t)).style!.fontSize!,
+    ];
+    expect(sizes.first, greaterThan(sizes.last));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a section heading is read as written', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester, const SectionLabel('Rest timer'));
+    expect(find.bySemanticsLabel('Rest timer'), findsOneWidget);
+    expect(find.text('REST TIMER'), findsOneWidget);
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel('Rest timer'))
+          .flagsCollection
+          .isHeader,
+      isTrue,
+    );
+    handle.dispose();
+  });
+}

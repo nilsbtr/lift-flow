@@ -77,6 +77,7 @@ class SheetHeader extends StatelessWidget {
       spacing: Space.xs,
       children: [
         Semantics(
+          container: true,
           header: true,
           child: Text(
             title,

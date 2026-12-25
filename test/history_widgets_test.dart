@@ -93,6 +93,28 @@ void main() {
     });
   }
 
+  testWidgets('a screen reader opens a trained day', (tester) async {
+    final handle = tester.ensureSemantics();
+    DateTime? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: MonthCalendar(
+            now: DateTime(2026, 10, 14),
+            workouts: [workout(1, DateTime(2026, 10, 13, 18), 'Legs')],
+            onTapDay: (d) => opened = d,
+          ),
+        ),
+      ),
+    );
+    tester.semantics.tap(
+      find.semantics.byLabel('Tuesday 13 October, 1 workout'),
+    );
+    expect(opened, DateTime(2026, 10, 13));
+    handle.dispose();
+  });
+
   testWidgets('a calendar with one month starts at the top', (tester) async {
     narrow(tester);
     await tester.pumpWidget(
@@ -208,9 +230,13 @@ void main() {
     expect(find.text('00:30 (+1)'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text(label));
+    // Also with a screen reader.
+    final handle = tester.ensureSemantics();
+    await tester.pump();
+    tester.semantics.tap(find.semantics.byLabel('Date, $label'));
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('day sheet lists the workouts of a day', (tester) async {

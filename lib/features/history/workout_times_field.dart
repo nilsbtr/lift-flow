@@ -161,6 +161,7 @@ class _TimeTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = CardText.of(context);
     return Semantics(
+      container: true,
       button: true,
       label: '$label, $value',
       excludeSemantics: true,

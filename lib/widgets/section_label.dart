@@ -45,6 +45,7 @@ class _Uppercase extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
+    container: true,
     header: true,
     label: text,
     excludeSemantics: true,

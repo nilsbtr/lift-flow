@@ -103,6 +103,7 @@ class FolderHeader extends StatelessWidget {
             children: [
               Expanded(
                 child: Semantics(
+                  container: true,
                   button: true,
                   expanded: open,
                   label: '${folder.name}, $counted',

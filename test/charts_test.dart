@@ -1,4 +1,5 @@
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart'
+    show CustomSemanticsAction, RenderParagraph;
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lift_flow/data/database.dart';
@@ -287,6 +288,75 @@ void main() {
       await tester.pumpWidget(calendar());
       expect(find.bySemanticsLabel('Last $weeks weeks'), findsOneWidget);
     }
+  });
+
+  testWidgets('a tap near a training day opens it, by touch and by voice', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final opened = <DateTime>[];
+    // A Wednesday; the grid ends with this week, Monday on top.
+    final now = DateTime(2025, 3, 12);
+    await tester.pumpWidget(
+      host(
+        DotCalendar(
+          activity: DayActivity({
+            DateTime(2025, 3, 10): 12,
+            DateTime(2025, 1, 6): 9,
+          }),
+          now: now,
+          semanticLabel: 'Calendar',
+          onTapDay: opened.add,
+        ),
+      ),
+    );
+    final grid = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(DotCalendar),
+            matching: find.byType(CustomPaint),
+          )
+          .first,
+    );
+    // Below Monday, where the untrained Tuesday is.
+    await tester.tapAt(Offset(grid.right - 8, grid.top + 50));
+    expect(opened, [DateTime(2025, 3, 10)]);
+    // Far from any training day.
+    await tester.tapAt(Offset(grid.right - 8, grid.bottom - 8));
+    expect(opened, hasLength(1));
+
+    tester.semantics.customAction(
+      find.semantics.byLabel('Calendar'),
+      const CustomSemanticsAction(label: 'Open Mon 6 Jan'),
+    );
+    expect(opened.last, DateTime(2025, 1, 6));
+    handle.dispose();
+  });
+
+  testWidgets('the muscle split sums up what it can’t color', (tester) async {
+    await tester.pumpWidget(
+      host(
+        const SplitBar(
+          split: {
+            MuscleGroup.calves: 1,
+            MuscleGroup.chest: 9,
+            MuscleGroup.back: 8,
+            MuscleGroup.biceps: 1.5,
+            MuscleGroup.triceps: 3,
+            MuscleGroup.core: 2,
+            MuscleGroup.quads: 7,
+          },
+        ),
+      ),
+    );
+    // Largest first, whatever the order they were logged in.
+    expect(
+      tester.getTopLeft(find.text('Chest')).dx,
+      lessThan(tester.getTopLeft(find.text('Back')).dx),
+    );
+    expect(find.text('Other'), findsOneWidget);
+    expect(find.text('Calves'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('dragging shows a tooltip until release', (tester) async {

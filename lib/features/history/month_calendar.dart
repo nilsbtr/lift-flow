@@ -103,6 +103,7 @@ class _Month extends StatelessWidget {
             child: Column(
               children: [
                 Semantics(
+                  container: true,
                   header: true,
                   child: Text(fmtMonth(month), style: t.titleMedium),
                 ),
@@ -157,6 +158,8 @@ class _Month extends StatelessWidget {
     final trained = n > 0;
     final isToday = day == today;
     return Semantics(
+      // On its own, or a month with one workout becomes one big button.
+      container: true,
       button: trained,
       excludeSemantics: true,
       label:
