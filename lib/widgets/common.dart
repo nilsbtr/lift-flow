@@ -2,6 +2,7 @@
 library;
 
 export 'cards.dart';
+export 'chips.dart';
 export 'dialogs.dart';
 export 'empty_state.dart';
 export 'format.dart';

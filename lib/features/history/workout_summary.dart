@@ -5,10 +5,11 @@ import '../../data/database.dart';
 import '../../domain/stats.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
-import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
+
+
 
 /// Name, totals, exercises and records of a finished workout.
 class WorkoutSummary extends ConsumerWidget {
@@ -66,21 +67,4 @@ class WorkoutSummary extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// Trophy badge with the number of records a workout set.
-class RecordsTag extends StatelessWidget {
-  const RecordsTag(this.count, {super.key});
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: fmtCount(count, 'record'),
-    excludeSemantics: true,
-    child: Tag(
-      '$count',
-      color: LiftColors.of(context).record,
-      icon: AppIcons.trophySolid,
-    ),
-  );
 }

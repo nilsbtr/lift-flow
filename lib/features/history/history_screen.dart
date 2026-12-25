@@ -10,7 +10,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/picker.dart';
-import '../gym/template_folders.dart';
+import '../gym/template_sections.dart';
 import '../workout/workout_actions.dart';
 import 'exercise_filter_sheet.dart';
 import 'month_calendar.dart';

@@ -10,6 +10,8 @@ import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import 'template_card.dart';
 import 'template_folders.dart';
+import 'template_menus.dart';
+import 'template_sections.dart';
 
 class TemplateList extends ConsumerStatefulWidget {
   const TemplateList({super.key});

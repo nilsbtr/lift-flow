@@ -8,7 +8,7 @@ import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
-import '../settings/barbell_settings.dart';
+import '../../widgets/bar_weight_dialog.dart';
 
 /// Chips already pad themselves to the minimum tap height, so the runs need no
 /// gap of their own.

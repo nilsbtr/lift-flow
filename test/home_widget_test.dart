@@ -8,7 +8,7 @@ import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/domain/home_widget.dart';
-import 'package:lift_flow/features/gym/template_folders.dart';
+import 'package:lift_flow/features/gym/template_sections.dart';
 import 'package:lift_flow/services/home_widget.dart';
 
 WorkoutTemplate template(int id, {int? folder, String? name}) =>

@@ -14,7 +14,6 @@ import '../../widgets/common.dart';
 import '../../widgets/exercise_entry_card.dart';
 import '../workout/workout_actions.dart';
 import 'session_card.dart';
-import 'workout_summary.dart';
 
 class WorkoutDetailScreen extends ConsumerWidget {
   const WorkoutDetailScreen({super.key, required this.workoutId});

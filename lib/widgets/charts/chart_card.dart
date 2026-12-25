@@ -4,6 +4,8 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../common.dart';
 
+
+
 /// Card with a title row for a chart or summary.
 class ChartCard extends StatelessWidget {
   const ChartCard({
@@ -76,34 +78,4 @@ class ChartCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// A row of single-select chips.
-class ChipChoice<T> extends StatelessWidget {
-  const ChipChoice({
-    super.key,
-    required this.values,
-    required this.selected,
-    required this.label,
-    required this.onSelected,
-  });
-
-  final List<T> values;
-  final T selected;
-  final String Function(T) label;
-  final ValueChanged<T> onSelected;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: Space.sm,
-    runSpacing: Space.sm,
-    children: [
-      for (final v in values)
-        ChoiceChip(
-          label: Text(label(v)),
-          selected: v == selected,
-          onSelected: (_) => onSelected(v),
-        ),
-    ],
-  );
 }

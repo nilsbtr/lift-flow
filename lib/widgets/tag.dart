@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/units.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
@@ -38,4 +39,21 @@ class Tag extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Trophy badge with the number of records a workout set.
+class RecordsTag extends StatelessWidget {
+  const RecordsTag(this.count, {super.key});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: fmtCount(count, 'record'),
+    excludeSemantics: true,
+    child: Tag(
+      '$count',
+      color: LiftColors.of(context).record,
+      icon: AppIcons.trophySolid,
+    ),
+  );
 }

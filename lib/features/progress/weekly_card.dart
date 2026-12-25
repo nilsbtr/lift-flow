@@ -10,6 +10,7 @@ import '../../providers.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/charts/chart_card.dart';
 import '../../widgets/charts/week_bar_chart.dart';
+import '../../widgets/common.dart';
 
 enum _Load {
   volume('Volume'),

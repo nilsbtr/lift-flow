@@ -22,6 +22,7 @@ import '../../widgets/periodic_builder.dart';
 import '../../widgets/plan_list.dart';
 import '../gym/template_card.dart';
 import '../gym/template_folders.dart';
+import '../gym/template_sections.dart';
 import '../history/workout_day_sheet.dart';
 import '../history/workout_summary_card.dart';
 import '../settings/backup_actions.dart';

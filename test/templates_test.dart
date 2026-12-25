@@ -18,6 +18,7 @@ import 'package:lift_flow/features/gym/gym_screen.dart';
 import 'package:lift_flow/features/gym/template_card.dart';
 import 'package:lift_flow/features/gym/template_editor_screen.dart';
 import 'package:lift_flow/features/gym/template_folders.dart';
+import 'package:lift_flow/features/gym/template_sections.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_icons.dart';
 import 'package:lift_flow/theme/app_theme.dart';
