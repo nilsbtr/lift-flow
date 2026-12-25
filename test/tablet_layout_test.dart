@@ -340,7 +340,6 @@ void main() {
     await settle(tester);
     expect(find.text('SUGGESTIONS'), findsOneWidget);
     await tap(tester, find.widgetWithText(ListTile, 'Pull-up'));
-    expect(find.text('Pull-up added'), findsOneWidget);
     expect(top('Pull-up'), lessThan(top('SUGGESTIONS')));
     await tap(tester, find.widgetWithText(ListTile, 'Pull-up'));
     expect(find.byType(ExerciseDetailScreen), findsOneWidget);

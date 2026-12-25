@@ -495,6 +495,9 @@ class WorkoutDraft {
     (n, e) => n + e.sets.where((s) => s.isCompleted).length,
   );
 
+  /// Whether nothing was entered at all.
+  bool get isBlank => exercises.isEmpty && workout.note == null;
+
   int get totalSets => exercises.fold(0, (n, e) => n + e.sets.length);
 
   int get uncheckedSets => totalSets - completedSets;

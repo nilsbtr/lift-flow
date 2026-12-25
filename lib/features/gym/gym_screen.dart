@@ -294,9 +294,8 @@ class _ExerciseList extends ConsumerWidget {
       try {
         await ref.read(exerciseRepoProvider).adopt(e);
       } on DuplicateNameException {
-        return; // Tapped twice.
+        // Tapped twice.
       }
-      if (context.mounted) toast(context, '${e.name} added');
     }
 
     List<Exercise> matching(List<Exercise> from) => rankExercises(

@@ -340,13 +340,17 @@ class WorkoutScreen extends ConsumerWidget {
   }
 
   Future<void> _discard(BuildContext context, WidgetRef ref, bool live) async {
-    final ok = await confirm(
-      context,
-      title: live ? 'Discard workout?' : 'Delete workout?',
-      message: 'This can’t be undone.',
-      action: live ? 'Discard' : 'Delete',
-      destructive: true,
-    );
+    final draft = ref.read(workoutEditorProvider(workoutId)).requireValue;
+    // Nothing is lost with an empty one.
+    final ok =
+        draft.isBlank ||
+        await confirm(
+          context,
+          title: live ? 'Discard workout?' : 'Delete workout?',
+          message: 'This can’t be undone.',
+          action: live ? 'Discard' : 'Delete',
+          destructive: true,
+        );
     if (!ok) return;
     await ref.read(workoutEditorProvider(workoutId).notifier).discard();
     if (!context.mounted) return;
@@ -390,6 +394,7 @@ class WorkoutScreen extends ConsumerWidget {
     final draft = ref.read(workoutEditorProvider(workoutId)).requireValue;
     if (!draft.isLive) return _save(context, ref);
 
+    if (draft.isBlank) return _discard(context, ref, true);
     if (draft.completedSets == 0 && draft.markableSets == 0) {
       final ok = await confirm(
         context,

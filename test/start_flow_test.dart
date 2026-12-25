@@ -122,6 +122,13 @@ void main() {
     expect(find.text('Use a template'), findsNothing, reason: 'live');
     await tap(tester, find.widgetWithText(FilledButton, 'Add exercise'));
     expect(find.byType(SearchPickerSheet), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+
+    // Started by mistake: there is nothing to ask about.
+    await tap(tester, find.widgetWithText(FilledButton, 'Finish'));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Start workout'), findsOneWidget);
     await close(tester);
   });
 
