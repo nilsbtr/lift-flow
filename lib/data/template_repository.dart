@@ -157,13 +157,14 @@ class TemplateRepository {
     return templates.values.toList();
   }
 
-  /// Creates or replaces a template. Returns its id. [folderId] only applies
-  /// to a new template; use [moveToFolder] for an existing one.
+  /// Creates or replaces a template. Returns its id. An existing one only goes
+  /// to [folderId] with [move].
   Future<int> save({
     int? id,
     required String name,
     required List<TemplateItem> items,
     int? folderId,
+    bool move = false,
   }) => _db.transaction(() async {
     final n = name.trim();
     var tid = id;
@@ -182,8 +183,14 @@ class TemplateRepository {
             ),
           );
     } else {
-      await (_db.update(_db.workoutTemplates)..where((t) => t.id.equals(tid!)))
-          .write(WorkoutTemplatesCompanion(name: Value(n)));
+      await (_db.update(
+        _db.workoutTemplates,
+      )..where((t) => t.id.equals(tid!))).write(
+        WorkoutTemplatesCompanion(
+          name: Value(n),
+          folderId: move ? Value(folderId) : const Value.absent(),
+        ),
+      );
       await (_db.delete(
         _db.templateExercises,
       )..where((t) => t.templateId.equals(tid!))).go();

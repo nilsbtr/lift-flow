@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/enums.dart';
@@ -6,7 +7,8 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import 'chart_style.dart';
 
-/// Share of working sets per muscle group, with a legend.
+/// Share of working sets per muscle group, largest first, with a legend. The
+/// smallest are summed up where there are more than the colors can tell apart.
 class SplitBar extends StatelessWidget {
   const SplitBar({super.key, required this.split});
 
@@ -17,17 +19,29 @@ class SplitBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = CardText.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final style = ChartStyle.of(context);
+    final colors = ChartStyle.of(context).shares;
     final groups = [
-      for (final g in MuscleGroup.values)
-        if ((split[g] ?? 0) > 0) g,
+      for (final e in split.entries.sortedBy<num>((e) => -e.value))
+        if (e.value > 0) (label: e.key.label, sets: e.value),
     ];
     if (groups.isEmpty) return const SizedBox.shrink();
-    Color color(MuscleGroup g) => style.category(groups.indexOf(g));
-    String count(MuscleGroup g) => fmtNum(split[g]!);
+    final single = groups.length <= colors.length
+        ? groups.length
+        : colors.length - 1;
+    final parts = [
+      for (final (i, g) in groups.take(single).indexed)
+        (label: g.label, sets: g.sets, color: colors[i]),
+      if (groups.length > single)
+        (
+          label: 'Other',
+          sets: groups.skip(single).map((g) => g.sets).sum,
+          color: colors.last,
+        ),
+    ];
     return Semantics(
       container: true,
-      label: [for (final g in groups) '${g.label} ${count(g)} sets'].join(', '),
+      label: [for (final g in groups) '${g.label} ${fmtNum(g.sets)} sets']
+          .join(', '),
       child: ExcludeSemantics(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -40,10 +54,10 @@ class SplitBar extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 2,
                   children: [
-                    for (final g in groups)
+                    for (final p in parts)
                       Expanded(
-                        flex: (split[g]! * 2).round(),
-                        child: ColoredBox(color: color(g)),
+                        flex: (p.sets * 2).round(),
+                        child: ColoredBox(color: p.color),
                       ),
                   ],
                 ),
@@ -54,25 +68,24 @@ class SplitBar extends StatelessWidget {
               spacing: Space.md,
               runSpacing: Space.xs,
               children: [
-                for (final g in groups)
+                for (final p in parts)
                   Row(
                     mainAxisSize: MainAxisSize.min,
+                    spacing: Space.xs,
                     children: [
                       Container(
                         width: Space.sm,
                         height: Space.sm,
                         decoration: BoxDecoration(
-                          color: color(g),
+                          color: p.color,
                           shape: BoxShape.circle,
                         ),
                       ),
-                      const SizedBox(width: Space.xs),
                       Text(
-                        g.label,
+                        p.label,
                         style: text.caption.copyWith(color: scheme.onSurface),
                       ),
-                      const SizedBox(width: Space.xs),
-                      Text(count(g), style: text.caption),
+                      Text(fmtNum(p.sets), style: text.caption),
                     ],
                   ),
               ],

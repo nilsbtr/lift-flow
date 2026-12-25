@@ -103,6 +103,21 @@ List<int?> linkGroups(List<int?> groups, int index) {
   ];
 }
 
+/// The groups once an exercise is put in at [index] and linked with the ones
+/// [before] and [after] it. Inside a superset it always joins.
+List<int?> insertLinked(
+  List<int?> groups,
+  int index, {
+  required bool before,
+  required bool after,
+}) {
+  final inside = isLinkedWithNext(groups, index - 1);
+  var out = [...groups]..insert(index, inside ? groups[index] : null);
+  if (before) out = linkGroups(out, index - 1);
+  if (after) out = linkGroups(out, index);
+  return out;
+}
+
 /// Moves the item at [from] to [target] (its index once it is taken out) and
 /// keeps supersets together: inside its own superset the item just changes
 /// place, anywhere else its whole superset moves with it, and nothing lands

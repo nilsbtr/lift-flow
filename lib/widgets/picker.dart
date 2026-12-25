@@ -5,43 +5,6 @@ import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 import 'common.dart';
 
-/// Title of a picker sheet, with an optional line below it.
-class PickerHeader extends StatelessWidget {
-  const PickerHeader(this.title, {super.key, this.message});
-  final String title;
-  final String? message;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: Space.xs,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: t.titleLarge,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (message case final m?)
-            Text(
-              m,
-              style: t.bodyMedium?.copyWith(
-                color: LiftColors.of(context).muted,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 /// One choice of a picker. The current choice is primary with a filled check;
 /// in a multiple choice the others show an empty box.
 class PickerTile extends StatelessWidget {
@@ -81,6 +44,7 @@ class PickerTile extends StatelessWidget {
         : null;
     return Semantics(
       checked: multiple ? selected : null,
+      inMutuallyExclusiveGroup: multiple ? null : true,
       child: ListTile(
         leading: leading,
         title: Text(title),
@@ -156,55 +120,6 @@ class PickerNote extends StatelessWidget {
   );
 }
 
-/// The button that confirms a multiple choice.
-class PickerFooter extends StatelessWidget {
-  const PickerFooter({super.key, required this.label, required this.onPressed});
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.lg),
-    child: SizedBox(
-      width: double.infinity,
-      child: FilledButton(onPressed: onPressed, child: Text(label)),
-    ),
-  );
-}
-
-/// A short picker: as tall as its rows, and scrolling where they don't fit.
-class PickerSheet extends StatelessWidget {
-  const PickerSheet({
-    super.key,
-    required this.title,
-    this.message,
-    required this.children,
-    this.footer,
-  });
-  final String title;
-  final String? message;
-  final List<Widget> children;
-  final Widget? footer;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Flexible(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.only(bottom: footer == null ? Space.lg : 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [PickerHeader(title, message: message), ...children],
-          ),
-        ),
-      ),
-      ?footer,
-    ],
-  );
-}
-
 /// A picker with a search field. Its height doesn't follow the results, so it
 /// stays put while typing. Where the keyboard leaves little room, the title
 /// and the footer step aside for the list.
@@ -223,9 +138,6 @@ class SearchPickerSheet extends StatelessWidget {
   final ScrollController? controller;
   final Widget? footer;
 
-  /// Below this height the list keeps the room the title would take.
-  static const tightHeight = 300.0;
-
   @override
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -233,23 +145,29 @@ class SearchPickerSheet extends StatelessWidget {
       height: MediaQuery.sizeOf(context).height * 0.85,
       child: LayoutBuilder(
         builder: (context, c) {
-          final tight = c.maxHeight < tightHeight;
+          final tight = c.maxHeight < AppSheet.tightHeight;
           // Keyed, so the focused field keeps its place when the rest goes.
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!tight) PickerHeader(title, key: const ValueKey('title')),
+              if (!tight) SheetHeader(title, key: const ValueKey('title')),
               KeyedSubtree(key: const ValueKey('search'), child: search),
               Expanded(
                 key: const ValueKey('list'),
-                child: CustomScrollView(
-                  controller: controller,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  slivers: [
-                    ...slivers,
-                    const SliverToBoxAdapter(child: SizedBox(height: Space.sm)),
-                  ],
+                child: ScrollEdge(
+                  top: true,
+                  bottom: footer != null && !(tight && keyboard),
+                  child: CustomScrollView(
+                    controller: controller,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      ...slivers,
+                      const SliverToBoxAdapter(
+                        child: SizedBox(height: Space.sm),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               if (footer case final f? when !(tight && keyboard)) f,
@@ -274,7 +192,7 @@ Future<T?> pickOption<T>(
   String empty = 'Nothing to choose from yet.',
 }) => showAppSheet<T>(
   context,
-  (ctx) => PickerSheet(
+  (ctx) => AppSheet(
     title: title,
     message: message,
     children: [

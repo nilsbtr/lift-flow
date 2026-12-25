@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/template_repository.dart';
 import '../../data/workout_repository.dart';
+import '../../domain/dates.dart';
 import '../../domain/records.dart';
 import '../../domain/stats.dart';
 import '../../domain/template_update.dart';
@@ -85,7 +86,7 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
     if (loaded == null) return const SizedBox(height: 200, width: .infinity);
     final w = loaded.workout;
     final applied = _applied;
-    final duration = (w.endedAt ?? DateTime.now()).difference(w.startedAt);
+
     final prev = insights?.previous;
     final lifts = [
       for (final ex in loaded.exercises)
@@ -95,7 +96,7 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
     final time = prev == null
         ? null
         : _changed(
-            '${fmtDelta((workoutTime(w) - workoutTime(prev)).inMinutes.toDouble())} min',
+            '${fmtDelta((workoutDuration(w) - workoutDuration(prev)).inMinutes.toDouble())} min',
           );
     final sets = prev == null
         ? null
@@ -114,133 +115,140 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
         volume == null &&
         lifts.every((l) => _liftDelta(l.$1, l.$2, unit) == null);
 
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (records > 0)
-              const Center(child: TrophyBurst())
-            else
-              Center(
-                child: AppIcon(
-                  AppIcons.checkSolid,
-                  color: lift.done,
-                  size: IconSizes.lg,
-                ),
-              ),
-            const SizedBox(height: Space.sm),
-            Text(
-              'Workout complete',
-              style: t.headlineSmall,
-              textAlign: TextAlign.center,
-            ),
-            if (records > 0)
-              Text(
-                '$records new ${records == 1 ? 'record' : 'records'}',
-                style: t.bodyMedium?.copyWith(color: lift.record),
-                textAlign: TextAlign.center,
-              ),
-            Center(
-              child: Tooltip(
-                message: 'Rename workout',
-                child: TextButton.icon(
-                  onPressed: () => _rename(w),
-                  icon: AppIcon(
-                    AppIcons.edit,
-                    size: IconSizes.xs,
-                    color: lift.muted,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: ScrollEdge(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (records > 0)
+                    const Center(child: TrophyBurst())
+                  else
+                    Center(
+                      child: AppIcon(
+                        AppIcons.checkSolid,
+                        color: lift.done,
+                        size: IconSizes.lg,
+                      ),
+                    ),
+                  const SizedBox(height: Space.sm),
+                  Text(
+                    'Workout complete',
+                    style: t.headlineSmall,
+                    textAlign: TextAlign.center,
                   ),
-                  iconAlignment: IconAlignment.end,
-                  label: Text(
-                    w.name,
-                    style: t.bodyMedium?.copyWith(color: lift.muted),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  if (records > 0)
+                    Text(
+                      fmtCount(records, 'new record'),
+                      style: t.bodyMedium?.copyWith(color: lift.record),
+                      textAlign: TextAlign.center,
+                    ),
+                  Center(
+                    child: Tooltip(
+                      message: 'Rename workout',
+                      child: TextButton.icon(
+                        onPressed: () => _rename(w),
+                        icon: AppIcon(
+                          AppIcons.edit,
+                          size: IconSizes.xs,
+                          color: lift.muted,
+                        ),
+                        iconAlignment: IconAlignment.end,
+                        label: Text(
+                          w.name,
+                          style: t.bodyMedium?.copyWith(color: lift.muted),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: Space.md),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _Metric(
+                        'Time',
+                        fmtDuration(workoutDuration(w)),
+                        delta: time,
+                      ),
+                      _Metric('Sets', '${w.totalSets}', delta: sets),
+                      if (w.totalVolumeKg > 0)
+                        _Metric(
+                          'Volume',
+                          fmtVolume(w.totalVolumeKg, unit),
+                          delta: volume,
+                        ),
+                    ],
+                  ),
+                  if (prev != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.sm),
+                      child: Text(
+                        '${same ? 'Same as' : 'Compared with'} '
+                        '${fmtRecentDate(prev.startedAt)}',
+                        textAlign: TextAlign.center,
+                        style: t.bodySmall?.copyWith(color: lift.muted),
+                      ),
+                    ),
+                  if (lifts.isNotEmpty) ...[
+                    const SizedBox(height: Space.lg),
+                    for (final (e, l) in lifts) _LiftRow(e, l, unit),
+                  ],
+                  const SizedBox(height: Space.xl),
+                  // What replaces a button is as tall, so the sheet doesn’t jump.
+                  if (_savedTemplate)
+                    Container(
+                      height: kMinTap,
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Template saved',
+                        style: t.bodyMedium?.copyWith(color: lift.done),
+                      ),
+                    )
+                  else if (applied ?? fromTemplate.value case (
+                    :final template,
+                    :final update,
+                  ))
+                    if (!update.isEmpty) ...[
+                      Text(
+                        '${applied == null ? 'Changes to' : 'Saved to'} '
+                        '${template.template.name}: ${update.summary}',
+                        textAlign: TextAlign.center,
+                        style: t.bodySmall?.copyWith(
+                          color: applied == null ? lift.muted : lift.done,
+                        ),
+                      ),
+                      const SizedBox(height: Space.xs),
+                      OutlinedButton(
+                        onPressed: () => applied == null
+                            ? _updateTemplate(template, update)
+                            : _undoUpdate(template),
+                        child: Text(
+                          applied == null ? 'Update template' : 'Undo',
+                        ),
+                      ),
+                    ] else
+                      const SizedBox.shrink()
+                  else if (fromTemplate.hasValue) ...[
+                    OutlinedButton(
+                      onPressed: () => _saveAsTemplate(loaded),
+                      child: const Text('Save as template'),
+                    ),
+                  ],
+                ],
               ),
             ),
-            const SizedBox(height: Space.md),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _Metric('Time', fmtDuration(duration), delta: time),
-                _Metric('Sets', '${w.totalSets}', delta: sets),
-                if (w.totalVolumeKg > 0)
-                  _Metric(
-                    'Volume',
-                    fmtVolume(w.totalVolumeKg, unit),
-                    delta: volume,
-                  ),
-              ],
-            ),
-            if (prev != null)
-              Padding(
-                padding: const EdgeInsets.only(top: Space.sm),
-                child: Text(
-                  '${same ? 'Same as' : 'Compared with'} '
-                  '${DateFormat('d MMM').format(prev.startedAt)}',
-                  textAlign: TextAlign.center,
-                  style: t.bodySmall?.copyWith(color: lift.muted),
-                ),
-              ),
-            if (lifts.isNotEmpty) ...[
-              const SizedBox(height: Space.lg),
-              for (final (e, l) in lifts) _LiftRow(e, l, unit),
-            ],
-            const SizedBox(height: Space.xl),
-            // What replaces a button is as tall, so the sheet doesn’t jump.
-            if (_savedTemplate)
-              Container(
-                height: kMinTap,
-                margin: const EdgeInsets.only(bottom: Space.sm),
-                alignment: Alignment.center,
-                child: Text(
-                  'Template saved',
-                  style: t.bodyMedium?.copyWith(color: lift.done),
-                ),
-              )
-            else if (applied ?? fromTemplate.value case (
-              :final template,
-              :final update,
-            ))
-              if (!update.isEmpty) ...[
-                Text(
-                  '${applied == null ? 'Changes to' : 'Saved to'} '
-                  '${template.template.name}: ${update.summary}',
-                  textAlign: TextAlign.center,
-                  style: t.bodySmall?.copyWith(
-                    color: applied == null ? lift.muted : lift.done,
-                  ),
-                ),
-                const SizedBox(height: Space.xs),
-                OutlinedButton(
-                  onPressed: () => applied == null
-                      ? _updateTemplate(template, update)
-                      : _undoUpdate(template),
-                  child: Text(applied == null ? 'Update template' : 'Undo'),
-                ),
-                const SizedBox(height: Space.sm),
-              ] else
-                const SizedBox.shrink()
-            else if (fromTemplate.hasValue) ...[
-              OutlinedButton(
-                onPressed: () => _saveAsTemplate(loaded),
-                child: const Text('Save as template'),
-              ),
-              const SizedBox(height: Space.sm),
-            ],
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Done'),
-            ),
-          ],
+          ),
         ),
-      ),
+        SheetFooter(label: 'Done', onPressed: () => Navigator.pop(context)),
+      ],
     );
   }
 }
@@ -309,12 +317,7 @@ class _LiftRow extends StatelessWidget {
                     if (!insight.prs.any((k) => k.label == m.label))
                       Text(m.label, style: text.caption),
                     for (final k in PrKind.values)
-                      if (insight.prs.contains(k))
-                        Tag(
-                          k.label,
-                          color: lift.record,
-                          icon: AppIcons.trophySolid,
-                        ),
+                      if (insight.prs.contains(k)) RecordTag(k),
                   ],
                 ),
               ],
@@ -347,38 +350,4 @@ class _LiftRow extends StatelessWidget {
       ),
     );
   }
-}
-
-Future<String?> promptText(
-  BuildContext context, {
-  required String title,
-  String initial = '',
-  String? hint,
-  required String action,
-}) {
-  final ctrl = TextEditingController(text: initial);
-  return showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        maxLength: 60,
-        textCapitalization: TextCapitalization.words,
-        decoration: InputDecoration(hintText: hint, counterText: ''),
-        onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-          child: Text(action),
-        ),
-      ],
-    ),
-  );
 }

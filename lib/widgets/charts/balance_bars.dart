@@ -6,11 +6,17 @@ import '../../data/enums.dart';
 import '../../domain/units.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../text_metrics.dart';
 import 'chart_style.dart';
 
 /// Weekly sets per muscle group against a target band.
 class BalanceBars extends StatelessWidget {
-  const BalanceBars({super.key, required this.sets, this.low = 10, this.high = 20});
+  const BalanceBars({
+    super.key,
+    required this.sets,
+    this.low = 10,
+    this.high = 20,
+  });
 
   /// Working sets per week.
   final Map<MuscleGroup, double> sets;
@@ -35,8 +41,6 @@ class BalanceBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = CardText.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final lift = LiftColors.of(context);
     final style = ChartStyle.of(context);
     final groups = [
       for (final g in MuscleGroup.values)
@@ -45,8 +49,8 @@ class BalanceBars extends StatelessWidget {
     final top = math.max(high * 1.2, sets.values.fold(0.0, math.max));
     String shownOf(MuscleGroup g) =>
         fmtNum(((sets[g] ?? 0) * 10).roundToDouble() / 10);
-    final labelW = _widest(context, groups.map((g) => g.label), text.item);
-    final valueW = _widest(context, groups.map(shownOf), text.value);
+    final labelW = textWidth(context, groups.map((g) => g.label), text.item);
+    final valueW = textWidth(context, groups.map(shownOf), text.value);
     Widget rows({required bool stacked}) => Column(
       children: [
         for (final g in groups)
@@ -54,11 +58,11 @@ class BalanceBars extends StatelessWidget {
             builder: (context) {
               final v = sets[g] ?? 0;
               final shown = shownOf(g);
-              final color = v < low
-                  ? lift.rest
+              final where = v < low
+                  ? 'below target'
                   : v > high
-                  ? scheme.primary
-                  : lift.done;
+                  ? 'above target'
+                  : 'on target';
               final label = Text(g.label, style: text.item);
               final value = Text(
                 shown,
@@ -78,9 +82,7 @@ class BalanceBars extends StatelessWidget {
                           width: w * (high - low) / top,
                           top: 0,
                           bottom: 0,
-                          child: ColoredBox(
-                            color: lift.done.withValues(alpha: 0.2),
-                          ),
+                          child: ColoredBox(color: style.band),
                         ),
                         if (v > 0)
                           Positioned(
@@ -88,7 +90,18 @@ class BalanceBars extends StatelessWidget {
                             top: 0,
                             bottom: 0,
                             width: math.max(Space.sm, w * v / top),
-                            child: _Pill(color: color),
+                            child: _Pill(
+                              color: v < low ? style.weak : style.line,
+                            ),
+                          ),
+                        // Cut into the bar, so the target shows at any value.
+                        for (final edge in [low, high])
+                          Positioned(
+                            left: w * edge / top - 1,
+                            width: 2,
+                            top: 0,
+                            bottom: 0,
+                            child: ColoredBox(color: style.surface),
                           ),
                       ],
                     ),
@@ -97,7 +110,7 @@ class BalanceBars extends StatelessWidget {
               );
               return Semantics(
                 container: true,
-                label: '${g.label}: $shown sets a week',
+                label: '${g.label}: $shown sets a week, $where',
                 child: ExcludeSemantics(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: Space.xs),
@@ -137,30 +150,6 @@ class BalanceBars extends StatelessWidget {
       ),
     );
   }
-
-  /// The width that keeps each of [texts] on one line.
-  static double _widest(
-    BuildContext context,
-    Iterable<String> texts,
-    TextStyle? style,
-  ) {
-    var merged = DefaultTextStyle.of(context).style.merge(style);
-    // As Text does for the system's bold text setting.
-    if (MediaQuery.boldTextOf(context)) {
-      merged = merged.copyWith(fontWeight: FontWeight.bold);
-    }
-    var widest = 0.0;
-    for (final text in texts) {
-      final tp = TextPainter(
-        text: TextSpan(text: text, style: merged),
-        textDirection: TextDirection.ltr,
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout();
-      widest = math.max(widest, tp.width);
-      tp.dispose();
-    }
-    return widest.ceilToDouble();
-  }
 }
 
 class _Pill extends StatelessWidget {
@@ -169,9 +158,6 @@ class _Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: Radii.pill,
-    ),
+    decoration: BoxDecoration(color: color, borderRadius: Radii.pill),
   );
 }

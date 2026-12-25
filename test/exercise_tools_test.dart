@@ -173,6 +173,7 @@ void main() {
       expect(parsePlates(null, WeightUnit.kg), kg);
       expect(parsePlates('5, 20,x,-1,10,20', WeightUnit.kg), [20, 10, 5]);
       expect(parsePlates('', WeightUnit.kg), isEmpty);
+      expect(parsePlates('5,0.0000001,NaN,Infinity', WeightUnit.kg), [5]);
       expect(encodePlates([5, 20, 10, 20]), '20.0,10.0,5.0');
       final lb = defaultPlatesKg(WeightUnit.lb);
       expect(parsePlates(encodePlates(lb), WeightUnit.kg), lb);
@@ -493,6 +494,27 @@ void main() {
       expect(linkGroups([1, 1, 4, 4], 1), [5, 5, 5, 5]);
       expect(linkGroups([1, 1, null], 0), [1, 1, null], reason: 'linked');
       expect(linkGroups([null, null], 1), [null, null], reason: 'last');
+    });
+
+    test('an exercise is put back into its superset', () {
+      List<int?> put(
+        List<int?> groups,
+        int at, {
+        bool before = false,
+        bool after = false,
+      }) => normalizeGroups(
+        insertLinked(groups, at, before: before, after: after),
+      );
+      // The other of a pair, on either side.
+      expect(put([null, null], 1, before: true), [1, 1, null]);
+      expect(put([null, null], 0, after: true), [1, 1, null]);
+      // The middle of three.
+      expect(put([1, 1], 1, before: true, after: true), [1, 1, 1]);
+      // The other supersets stay as they are by now.
+      expect(put([1, 1, null], 3, before: true), [1, 1, 2, 2]);
+      expect(put([1, 1, null], 3), [1, 1, null, null]);
+      // It can’t split a pair that was linked since.
+      expect(put([1, 1], 1), [1, 1, 1]);
     });
 
     test('stay together when reordering', () {
@@ -1430,7 +1452,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Superset · 1 of 2'), findsOneWidget);
         expect(find.text('Superset · 2 of 2'), findsOneWidget);
-        expect(find.text('Target 8-12 reps · Rest 2:00'), findsOneWidget);
+        expect(find.text('Target 8–12 reps · Rest 2:00'), findsOneWidget);
         expect(find.textContaining('Try +2.5 kg'), findsOneWidget);
         expect(find.text('Left knee sore'), findsOneWidget);
         expect(find.text('Short on sleep'), findsOneWidget);
@@ -1454,11 +1476,11 @@ void main() {
         await settle(tester);
         expect(tester.takeException(), isNull);
         expect(find.text('2:00'), findsOneWidget);
-        await tester.tap(find.byTooltip('Longer'));
+        await tester.tap(find.byTooltip('More rest'));
         await tester.pump();
         await tester.tap(find.text('Save'));
         await settle(tester);
-        expect(find.text('Target 8-12 reps · Rest 2:15'), findsOneWidget);
+        expect(find.text('Target 8–12 reps · Rest 2:15'), findsOneWidget);
 
         await tester.tap(find.text('Add warm-up').first);
         await settle(tester);
@@ -1494,13 +1516,13 @@ void main() {
         expectRoundInk(tester);
         // The sets differ, so each shows its own instead of the card.
         expect(find.text('Rest 2:00'), findsOneWidget);
-        expect(find.text('Target 100 kg $kTimes 8-12'), findsOneWidget);
-        expect(find.text('Target 80 kg $kTimes 8-12'), findsOneWidget);
+        expect(find.text('Target 100 kg $kTimes 8–12'), findsOneWidget);
+        expect(find.text('Target 80 kg $kTimes 8–12'), findsOneWidget);
         // A target that isn’t reached yet holds back the suggested increase.
         expect(find.textContaining('Try +'), findsNothing);
         await tester.tap(find.byTooltip('Complete set').first);
         await settle(tester);
-        expect(find.text('Target 100 kg $kTimes 8-12'), findsNothing);
+        expect(find.text('Target 100 kg $kTimes 8–12'), findsNothing);
         await close(tester);
       });
     }
@@ -1639,6 +1661,24 @@ void main() {
       await settle(tester);
       await tester.tap(find.widgetWithText(FilterChip, '0.5'));
       await settle(tester);
+      expect(
+        (await tester.runAsync(SettingsRepository(db).get))!.plates,
+        isNull,
+        reason: 'staged until Done',
+      );
+      // So small that it would take thousands.
+      await tester.enterText(find.byType(TextField), '0.0001');
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      expect(find.text('Enter 0.1 to 100 kg'), findsOneWidget);
+      // Two plates never look the same.
+      await tester.enterText(find.byType(TextField), '2.501');
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      expect(find.text('2.5 kg is already there'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.tap(find.text('Done'));
+      await settle(tester);
       final s = (await tester.runAsync(SettingsRepository(db).get))!;
       expect(s.barWeightKg, 15);
       expect(parsePlates(s.plates, WeightUnit.kg), [
@@ -1650,7 +1690,11 @@ void main() {
         2.5,
         0.5,
       ]);
+      await tester.tap(find.text('Plates'));
+      await settle(tester);
       await tester.tap(find.text('Use default'));
+      await settle(tester);
+      await tester.tap(find.text('Done'));
       await settle(tester);
       expect(
         (await tester.runAsync(SettingsRepository(db).get))!.plates,

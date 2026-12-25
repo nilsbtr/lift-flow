@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lift_flow/app_shell.dart';
 import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
@@ -12,6 +13,7 @@ import 'package:lift_flow/features/gym/exercise_detail_screen.dart';
 import 'package:lift_flow/features/gym/gym_screen.dart';
 import 'package:lift_flow/features/history/history_screen.dart';
 import 'package:lift_flow/features/history/workout_detail_screen.dart';
+import 'package:lift_flow/features/history/workout_summary_card.dart';
 import 'package:lift_flow/features/home/home_screen.dart';
 import 'package:lift_flow/features/lock/lock_gate.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';
@@ -121,7 +123,8 @@ void main() {
         child: MaterialApp.router(
           theme: AppTheme.light(),
           routerConfig: router,
-          builder: (_, child) => AppLockGate(child: child!),
+          builder: (_, child) =>
+              AdaptiveTheme(child: AppLockGate(child: child!)),
         ),
       ),
     );
@@ -374,23 +377,14 @@ void main() {
     await tap(tester, tab('History'));
     expect(tester.getSize(find.byType(HistoryScreen)).width, phone.width);
     expect(find.byType(DetailPlaceholder), findsNothing);
-    // Only the selected tab shows its label; the others are faded out.
-    double opacity(String text) => tester
-        .widget<FadeTransition>(
-          find
-              .ancestor(
-                of: find.descendant(
-                  of: find.byType(NavigationBar),
-                  matching: find.text(text),
-                ),
-                matching: find.byType(FadeTransition),
-              )
-              .first,
-        )
-        .opacity
-        .value;
-    expect(opacity('History'), 1);
-    expect(opacity('Home'), 0);
+    // Every tab says what it is, not only the selected one.
+    for (final tab in ['Home', 'History', 'Progress', 'Gym', 'Settings']) {
+      final label = find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text(tab),
+      );
+      expect(label.hitTestable(), findsOneWidget, reason: tab);
+    }
 
     await tap(tester, find.text('Push day'));
     expect(location(), '/history/1');
@@ -573,8 +567,9 @@ void main() {
     await go(tester, '/history/1');
     expect(find.byType(WorkoutDetailScreen), findsOneWidget);
 
-    // The detail's own back button closes it too.
-    await tap(tester, find.byType(BackButton));
+    // The list is still there, so the detail has no arrow back to it.
+    expect(find.byType(BackButton), findsNothing);
+    await back(tester);
     expect(location(), '/history');
     expect(find.text('Select a workout'), findsOneWidget);
 
@@ -589,6 +584,67 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
     await close(tester);
   });
+
+  testWidgets('a workout deleted from its editor closes without a word', (
+    tester,
+  ) async {
+    await pumpApp(tester, phone);
+    await go(tester, '/history/1');
+    await tap(tester, find.byTooltip('Edit workout'));
+    await tap(tester, find.byTooltip('Workout options').last);
+    await tap(tester, find.text('Delete workout').last);
+    await tester.tap(find.text('Delete').last);
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(find.text('Workout not found'), findsNothing);
+    }
+    await settle(tester);
+    expect(location(), '/history');
+    await close(tester);
+  });
+
+  testWidgets('tabs start over once the data was replaced', (tester) async {
+    await pumpApp(tester, phone);
+    await go(tester, '/history/1');
+    await tap(tester, tab('Settings'));
+    await tap(tester, tab('History'));
+    expect(location(), '/history/1');
+
+    await tap(tester, tab('Settings'));
+    ProviderScope.containerOf(tester.element(find.byType(AppShell)))
+        .read(dataResetProvider.notifier)
+        .bump();
+    await settle(tester);
+    await tap(tester, tab('History'));
+    expect(location(), '/history');
+    await close(tester);
+  });
+
+  for (final (name, size) in [('phone', phone), ('tablet', tablet)]) {
+    testWidgets('back closes a search before the tab on a $name', (
+      tester,
+    ) async {
+      await pumpApp(tester, size);
+      for (final path in ['/history', '/gym']) {
+        await go(tester, path);
+        await tap(tester, find.byTooltip('Search'));
+        expect(find.byType(SearchField), findsOneWidget);
+        await back(tester);
+        expect(find.byType(SearchField), findsNothing);
+        expect(location(), path);
+        await back(tester);
+        expect(location(), '/');
+      }
+      // The templates don't show the search, so Back has nothing to close.
+      await go(tester, '/gym');
+      await tap(tester, find.byTooltip('Search'));
+      await tap(tester, find.text('Templates'));
+      await back(tester);
+      expect(location(), '/');
+      await close(tester);
+    });
+  }
 
   testWidgets('resizing across the breakpoints keeps the place', (
     tester,

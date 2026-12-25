@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../providers.dart';
 import '../../services/app_lock.dart';
 import '../../theme/app_icons.dart';
+import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 
 /// Wraps the app (above the router). While locked, the app is kept alive but
@@ -102,20 +103,22 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   Widget build(BuildContext context) {
     final lock = ref.watch(appLockProvider);
     return Material(
-      color: Theme.of(context).colorScheme.surface,
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
-        child: EmptyState(
-          icon: AppIcons.lock,
-          title: 'Lift Flow is locked',
-          message: switch (lock.failure) {
-            AuthResult.failed => 'Couldn’t unlock. Try again.',
-            AuthResult.unavailable =>
-              'Set a screen lock in your phone’s settings to unlock.',
-            _ => 'Unlock with your fingerprint or screen lock.',
-          },
-          action: FilledButton(
-            onPressed: lock.busy ? null : _unlock,
-            child: const Text('Unlock'),
+        child: ReadableWidth(
+          child: EmptyState(
+            icon: AppIcons.lock,
+            title: 'Lift Flow is locked',
+            message: switch (lock.failure) {
+              AuthResult.failed => 'Couldn’t unlock. Try again.',
+              AuthResult.unavailable =>
+                'Set a screen lock in your phone’s settings to unlock.',
+              _ => 'Unlock with your fingerprint or screen lock.',
+            },
+            action: FilledButton(
+              onPressed: lock.busy ? null : _unlock,
+              child: const Text('Unlock'),
+            ),
           ),
         ),
       ),

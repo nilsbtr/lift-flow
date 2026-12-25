@@ -16,17 +16,19 @@ class ScatterPoint {
 
   /// In the display unit.
   final double value;
-  final int reps;
+
+  /// Of each set with this load on this day. They share a place.
+  final List<int> reps;
 
   @override
   bool operator ==(Object other) =>
       other is ScatterPoint &&
       other.date == date &&
       other.value == value &&
-      other.reps == reps;
+      listEquals(other.reps, reps);
 
   @override
-  int get hashCode => Object.hash(date, value, reps);
+  int get hashCode => Object.hash(date, value, Object.hashAll(reps));
 }
 
 /// Every set over time; bigger dots mean more reps.
@@ -37,14 +39,18 @@ class ScatterChart extends StatelessWidget {
     required this.semanticLabel,
     this.yLabel = fmtCompact,
     this.tooltip,
-    this.height = 176,
+    this.describe,
+    this.height = kChartHeight,
+    this.animateKey,
   });
 
   final List<ScatterPoint> points;
   final String semanticLabel;
   final String Function(double) yLabel;
   final String Function(int)? tooltip;
+  final String Function(int)? describe;
   final double height;
+  final Object? animateKey;
 
   @override
   Widget build(BuildContext context) {
@@ -67,8 +73,10 @@ class ScatterChart extends StatelessWidget {
             ),
       yLabel: yLabel,
       tooltip: tooltip,
+      describe: describe,
       scrub: ScrubMode.nearest,
       height: height,
+      animateKey: animateKey,
     );
   }
 }
@@ -91,7 +99,7 @@ class _ScatterLayer extends ChartLayer {
     int? selected,
   ) {
     if (points.isEmpty) return;
-    final reps = points.map((p) => p.reps);
+    final reps = points.expand((p) => p.reps);
     final lo = reps.reduce(math.min);
     final span = reps.reduce(math.max) - lo;
     double radius(int r) =>
@@ -99,15 +107,13 @@ class _ScatterLayer extends ChartLayer {
     final fill = Paint()..color = style.line.withValues(alpha: 0.45 * t);
     for (var i = 0; i < points.length; i++) {
       if (i == selected) continue;
-      canvas.drawCircle(
-        g.at(xs[i], points[i].value),
-        radius(points[i].reps) * t,
-        fill,
-      );
+      for (final r in points[i].reps) {
+        canvas.drawCircle(g.at(xs[i], points[i].value), radius(r) * t, fill);
+      }
     }
     if (selected != null && selected < points.length) {
       final c = g.at(xs[selected], points[selected].value);
-      final r = radius(points[selected].reps);
+      final r = radius(points[selected].reps.reduce(math.max));
       canvas
         ..drawCircle(c, r + 2, Paint()..color = style.surface)
         ..drawCircle(c, r, Paint()..color = style.line);

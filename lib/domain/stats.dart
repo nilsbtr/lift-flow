@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 
 import '../data/database.dart';
 import '../data/workout_repository.dart';
+import 'dates.dart';
 import 'equipment.dart';
 import 'records.dart';
 import 'units.dart';
@@ -22,13 +23,20 @@ DateTime addDays(DateTime d, int days) =>
 DateTime weekStart(DateTime d, [int firstDay = DateTime.monday]) =>
     addDays(d, -((d.weekday - firstDay) % 7));
 
+/// How long a finished workout took.
+Duration workoutDuration(Workout w) {
+  final end = w.endedAt;
+  return end == null || !end.isAfter(w.startedAt)
+      ? Duration.zero
+      : end.difference(w.startedAt);
+}
+
 /// Workout time is capped so a forgotten finish doesn't skew the totals.
 const kMaxWorkoutTime = Duration(hours: 4);
 
+/// What a workout adds to a total, see [kMaxWorkoutTime].
 Duration workoutTime(Workout w) {
-  final end = w.endedAt;
-  if (end == null || !end.isAfter(w.startedAt)) return Duration.zero;
-  final d = end.difference(w.startedAt);
+  final d = workoutDuration(w);
   return d > kMaxWorkoutTime ? kMaxWorkoutTime : d;
 }
 
@@ -89,19 +97,12 @@ int weeksInRange(
 }) {
   final from = range.since(now) ?? earliest;
   if (from == null) return minWeeks;
-  final days = _daysBetween(
+  final days = daysBetween(
     weekStart(from, firstDay),
     weekStart(now, firstDay),
   );
   return math.max(minWeeks, days ~/ 7 + 1);
 }
-
-/// Whole calendar days from [a] to [b], safe across DST changes.
-int _daysBetween(DateTime a, DateTime b) => DateTime.utc(
-  b.year,
-  b.month,
-  b.day,
-).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
 
 /// Consecutive weeks with at least [goal] workouts (1 when off). The current
 /// week counts once it meets the goal and never breaks the streak.
@@ -165,6 +166,9 @@ enum TrendMetric {
 
   const TrendMetric(this.label);
   final String label;
+
+  /// Whether the values are whole numbers: reps or seconds.
+  bool get isWhole => this == reps || this == time || this == totalTime;
 }
 
 /// Metrics that make sense for an exercise, most useful first.
@@ -505,7 +509,7 @@ Map<MuscleGroup, double> muscleSets(
 /// workout ([first]) is more recent than the 28-day window.
 int balanceWeeks(DateTime? first, DateTime now) {
   if (first == null) return 4;
-  final days = _daysBetween(first, now) + 1;
+  final days = daysBetween(first, now) + 1;
   return ((days + 6) ~/ 7).clamp(1, 4);
 }
 

@@ -1,10 +1,14 @@
-import 'package:intl/intl.dart' show DateFormat;
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/dates.dart';
 import '../../domain/stats.dart';
+import '../../domain/units.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/text_metrics.dart';
 
 /// Every month from the first with a workout to the current one, in one scroll
 /// view that opens at the bottom on the current month. Trained days are marked
@@ -82,16 +86,19 @@ class _Month extends StatelessWidget {
     final days = DateUtils.getDaysInMonth(month.year, month.month);
     final lead = (month.weekday - firstDay) % 7;
     final rows = (lead + days + 6) ~/ 7;
+    // Grows with the text, but stays apart from its neighbors.
+    final circle = math.min(44.0, 38 * textScaleOf(context));
     var total = 0;
     for (var d = 1; d <= days; d++) {
       total += count[DateTime(month.year, month.month, d)] ?? 0;
     }
 
     return Padding(
+      // Seven targets of 48 dp are as wide as a small phone allows.
       padding: const EdgeInsets.fromLTRB(
-        Space.lg,
+        Space.md,
         Space.sm,
-        Space.lg,
+        Space.md,
         Space.lg,
       ),
       child: Column(
@@ -101,11 +108,13 @@ class _Month extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: Space.sm),
             child: Column(
               children: [
-                Text(DateFormat('MMMM y').format(month), style: t.titleMedium),
+                Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(fmtMonth(month), style: t.titleMedium),
+                ),
                 Text(
-                  total == 0
-                      ? 'No workouts'
-                      : '$total ${total == 1 ? 'workout' : 'workouts'}',
+                  total == 0 ? 'No workouts' : fmtCount(total, 'workout'),
                   style: t.bodySmall?.copyWith(color: lift.muted),
                 ),
               ],
@@ -118,16 +127,7 @@ class _Month extends StatelessWidget {
                 Expanded(
                   child: Center(
                     child: Text(
-                      // By weekday, Monday first.
-                      const [
-                        'M',
-                        'T',
-                        'W',
-                        'T',
-                        'F',
-                        'S',
-                        'S',
-                      ][(firstDay - 1 + i) % 7],
+                      weekdayLetter((firstDay - 1 + i) % 7 + 1),
                       style: t.labelSmall?.copyWith(color: lift.muted),
                     ),
                   ),
@@ -140,7 +140,14 @@ class _Month extends StatelessWidget {
               children: [
                 for (var c = 0; c < 7; c++)
                   Expanded(
-                    child: _cell(r * 7 + c - lead + 1, days, t, lift, scheme),
+                    child: _cell(
+                      r * 7 + c - lead + 1,
+                      days,
+                      circle,
+                      t,
+                      lift,
+                      scheme,
+                    ),
                   ),
               ],
             ),
@@ -152,6 +159,7 @@ class _Month extends StatelessWidget {
   Widget _cell(
     int dayNumber,
     int daysInMonth,
+    double circle,
     TextTheme t,
     LiftColors lift,
     ColorScheme scheme,
@@ -164,11 +172,13 @@ class _Month extends StatelessWidget {
     final trained = n > 0;
     final isToday = day == today;
     return Semantics(
+      // On its own, or a month with one workout becomes one big button.
+      container: true,
       button: trained,
       excludeSemantics: true,
       label:
-          '${DateFormat('EEEE d MMMM').format(day)}'
-          '${trained ? ', $n ${n == 1 ? 'workout' : 'workouts'}' : ''}',
+          '${fmtSpokenDay(day, today)}${trained ? ', ${fmtCount(n, 'workout')}' : ''}',
+      onTap: trained ? () => onTapDay(day) : null,
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: trained ? () => onTapDay(day) : null,
@@ -176,8 +186,8 @@ class _Month extends StatelessWidget {
           height: kMinTap,
           child: Center(
             child: Container(
-              width: 38,
-              height: 38,
+              width: circle,
+              height: circle,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
@@ -186,11 +196,16 @@ class _Month extends StatelessWidget {
                     ? Border.all(color: scheme.primary, width: 2)
                     : null,
               ),
-              child: Text(
-                '$dayNumber',
-                style: t.labelLarge?.copyWith(
-                  color: trained ? scheme.surface : scheme.onSurface,
-                  fontFeatures: Fonts.tabular,
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$dayNumber',
+                    style: t.labelLarge?.copyWith(
+                      color: trained ? scheme.onSecondary : scheme.onSurface,
+                    ),
+                  ),
                 ),
               ),
             ),

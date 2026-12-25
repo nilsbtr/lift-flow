@@ -1,13 +1,9 @@
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/units.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/common.dart';
 import 'workout_controller.dart';
-
-final _clock = DateFormat('HH:mm');
-
-String _sets(int n) => '$n ${n == 1 ? 'set' : 'sets'}';
 
 /// What happens to the open sets ([WorkoutDraft.openSets]) when a workout is
 /// finished or saved.
@@ -25,7 +21,7 @@ Future<UncheckedChoice?> showFinishDialog(
   final logged = draft.loggedSets;
   final open = draft.openSets;
   final fillable = draft.markableSets - entered;
-  final total = _sets(logged + open);
+  final total = fmtCount(logged + open, 'set');
   // Sets that were only typed are kept, so it says so. The count of the others
   // is the one in the app bar.
   final kept = entered == 0
@@ -44,11 +40,8 @@ Future<UncheckedChoice?> showFinishDialog(
           title: const Text('Finish workout?'),
           content: entered == 0 ? null : Text(kept),
           actions: [
-            TextButton(onPressed: pop, child: const Text('Cancel')),
-            TextButton(
-              onPressed: () => pop(UncheckedChoice.drop),
-              child: const Text('Finish'),
-            ),
+            DialogAction('Cancel', onPressed: pop),
+            DialogAction('Finish', onPressed: () => pop(UncheckedChoice.drop)),
           ],
         );
       }
@@ -60,8 +53,9 @@ Future<UncheckedChoice?> showFinishDialog(
           'and ${live ? 'finish' : 'save'}',
         ),
       );
-      final back = Text(live ? 'Keep training' : 'Keep editing');
+      final back = live ? 'Keep training' : 'Keep editing';
       return AlertDialog(
+        scrollable: true,
         title: Text(
           logged == 0
               ? 'No sets logged yet'
@@ -87,24 +81,23 @@ Future<UncheckedChoice?> showFinishDialog(
             children: [
               // With nothing logged, Finish was most likely a slip.
               if (logged == 0) ...[
-                FilledButton(onPressed: pop, child: back),
+                FilledButton(onPressed: pop, child: Text(back)),
                 if (fillable > 0) log,
-                TextButton(
+                DialogAction(
+                  live ? 'Discard workout' : 'Delete workout',
                   onPressed: () => pop(UncheckedChoice.discard),
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(ctx).colorScheme.error,
-                  ),
-                  child: Text(live ? 'Discard workout' : 'Delete workout'),
+                  danger: true,
                 ),
               ] else ...[
                 FilledButton(
                   onPressed: () => pop(UncheckedChoice.drop),
                   child: Text(
-                    '${live ? 'Finish with' : 'Save'} ${_sets(logged)}',
+                    '${live ? 'Finish with' : 'Save'} '
+                    '${fmtCount(logged, 'set')}',
                   ),
                 ),
                 if (fillable > 0) log,
-                TextButton(onPressed: pop, child: back),
+                DialogAction(back, onPressed: pop),
               ],
             ],
           ),
@@ -124,10 +117,11 @@ Future<EndChoice?> askEndTime(
   required DateTime lastSetAt,
   required DateTime now,
 }) {
-  final at = _clock.format(lastSetAt);
+  final at = fmtTime(context, lastSetAt);
   return showDialog<EndChoice>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: const Text('End at your last set?'),
       content: Text(
         'Your last set was ${fmtDuration(now.difference(lastSetAt))} ago, at '
@@ -135,17 +129,14 @@ Future<EndChoice?> askEndTime(
         'instead of ${fmtDuration(now.difference(startedAt))}.',
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
+        DialogAction('Cancel', onPressed: () => Navigator.pop(ctx)),
+        DialogAction(
+          'End now',
           onPressed: () => Navigator.pop(ctx, EndChoice.now),
-          child: const Text('End now'),
         ),
-        TextButton(
+        DialogAction(
+          'End at $at',
           onPressed: () => Navigator.pop(ctx, EndChoice.lastSet),
-          child: Text('End at $at'),
         ),
       ],
     ),
@@ -161,33 +152,31 @@ Future<ForgottenChoice?> askForgotten(
   required Duration running,
   required DateTime? lastSetAt,
 }) {
-  final last = lastSetAt == null
-      ? 'No sets are logged.'
-      : 'Your last set was at ${_clock.format(lastSetAt)}.';
+  final at = lastSetAt == null ? null : fmtTime(context, lastSetAt);
+  final last = at == null ? 'No sets are logged.' : 'Your last set was at $at.';
   return showDialog<ForgottenChoice>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: const Text('Still working out?'),
       content: Text(
         'This workout has been running for ${fmtDuration(running)}. $last',
       ),
       actions: [
-        TextButton(
+        DialogAction(
+          'Keep going',
           onPressed: () => Navigator.pop(ctx, ForgottenChoice.keepGoing),
-          child: const Text('Keep going'),
         ),
-        if (lastSetAt != null)
-          TextButton(
+        if (at != null)
+          DialogAction(
+            'End at $at',
             onPressed: () => Navigator.pop(ctx, ForgottenChoice.endAtLastSet),
-            child: Text('End at ${_clock.format(lastSetAt)}'),
           )
         else
-          TextButton(
+          DialogAction(
+            'Discard',
             onPressed: () => Navigator.pop(ctx, ForgottenChoice.discard),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            child: const Text('Discard'),
+            danger: true,
           ),
       ],
     ),

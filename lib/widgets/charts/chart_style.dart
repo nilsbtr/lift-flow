@@ -8,6 +8,7 @@ import '../../theme/tokens.dart';
 class ChartStyle {
   const ChartStyle({
     required this.line,
+    required this.weak,
     required this.grid,
     required this.guide,
     required this.surface,
@@ -15,11 +16,12 @@ class ChartStyle {
     required this.goal,
     required this.muted,
     required this.empty,
+    required this.band,
     required this.label,
     required this.tooltip,
     required this.tooltipColor,
     required this.ramp,
-    required this.categories,
+    required this.shares,
   });
 
   factory ChartStyle.of(BuildContext context) {
@@ -31,6 +33,7 @@ class ChartStyle {
         Color.alphaBlend(scheme.primary.withValues(alpha: a), scheme.surface);
     return ChartStyle(
       line: scheme.primary,
+      weak: tone(0.5),
       grid: scheme.outline.withValues(alpha: 0.6),
       guide: lift.muted.withValues(alpha: 0.6),
       surface: scheme.surface,
@@ -38,6 +41,7 @@ class ChartStyle {
       goal: lift.done,
       muted: lift.muted,
       empty: lift.raised,
+      band: Color.alphaBlend(lift.muted.withValues(alpha: 0.18), lift.raised),
       label: t.labelSmall!.copyWith(
         color: lift.muted,
         letterSpacing: 0,
@@ -48,19 +52,22 @@ class ChartStyle {
         letterSpacing: 0,
       ),
       tooltipColor: scheme.inverseSurface,
-      ramp: [lift.raised, tone(0.3), tone(0.5), tone(0.75), scheme.primary],
-      categories: [
+      // The first step has to stand out from a day without training.
+      ramp: [lift.raised, tone(0.45), tone(0.62), tone(0.8), scheme.primary],
+      shares: [
         scheme.primary,
-        lift.done,
-        lift.rest,
-        lift.record,
-        tone(0.45),
-        lift.muted,
+        tone(0.72),
+        tone(0.5),
+        tone(0.34),
+        lift.muted.withValues(alpha: 0.4),
       ],
     );
   }
 
   final Color line;
+
+  /// For a value below its target.
+  final Color weak;
   final Color grid;
 
   /// Scrub guide line.
@@ -74,6 +81,9 @@ class ChartStyle {
 
   /// Placeholder fill for empty bars and rest days.
   final Color empty;
+
+  /// The part of [empty] to aim for.
+  final Color band;
   final TextStyle label;
   final TextStyle tooltip;
   final Color tooltipColor;
@@ -81,10 +91,9 @@ class ChartStyle {
   /// Tonal steps from empty (0) to full (4).
   final List<Color> ramp;
 
-  /// Distinct colors for categories such as muscle groups.
-  final List<Color> categories;
-
-  Color category(int i) => categories[i % categories.length];
+  /// The parts of a whole, largest first; the last stands for all the rest.
+  /// Status colors stay out of it, as no share is better than another.
+  final List<Color> shares;
 
   @override
   bool operator ==(Object other) =>
@@ -101,15 +110,45 @@ class ChartStyle {
 
 /// One semantics node that describes the whole chart in words.
 class ChartSemantics extends StatelessWidget {
-  const ChartSemantics({super.key, required this.label, required this.child});
+  const ChartSemantics({
+    super.key,
+    required this.label,
+    this.points = 0,
+    this.at = 0,
+    this.describe,
+    this.onStep,
+    this.onOpen,
+    required this.child,
+  });
 
   final String label;
+
+  /// How many points there are to go through, oldest first, and the one it is
+  /// [at]. [describe] says what a point is and [onStep] goes to it.
+  final int points;
+  final int at;
+  final String Function(int)? describe;
+  final ValueChanged<int>? onStep;
+
+  /// Opens the point it is [at].
+  final VoidCallback? onOpen;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    label: label,
-    child: ExcludeSemantics(child: RepaintBoundary(child: child)),
-  );
+  Widget build(BuildContext context) {
+    final step = points == 0 || describe == null ? null : onStep;
+    String? say(int i) =>
+        step == null || i < 0 || i >= points ? null : describe!(i);
+    return Semantics(
+      container: true,
+      label: label,
+      value: say(at),
+      increasedValue: say(at + 1),
+      decreasedValue: say(at - 1),
+      onIncrease: say(at + 1) == null ? null : () => step!(at + 1),
+      onDecrease: say(at - 1) == null ? null : () => step!(at - 1),
+      onTap: onOpen,
+      child: ExcludeSemantics(child: RepaintBoundary(child: child)),
+    );
+  }
 }

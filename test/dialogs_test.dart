@@ -150,7 +150,7 @@ void main() {
       tester,
       (c) => askBalanceBand(c, min: 3, max: 6),
     );
-    await tester.tap(find.text('Reset'));
+    await tester.tap(find.text('Use default'));
     await tester.pumpAndSettle();
     expect(result.single, kBalanceDefault);
   });

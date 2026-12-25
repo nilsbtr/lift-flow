@@ -13,7 +13,7 @@ Future<MuscleGroup?> pickMainMuscle(
   Iterable<MuscleGroup> current = const [],
 }) => showAppSheet<MuscleGroup>(
   context,
-  (ctx) => PickerSheet(
+  (ctx) => AppSheet(
     title: 'Main muscle',
     message: 'The muscle that does most of the work.',
     children: _regions(
@@ -53,10 +53,10 @@ class _OtherMusclesSheetState extends State<_OtherMusclesSheet> {
   late var _now = widget.initial;
 
   @override
-  Widget build(BuildContext context) => PickerSheet(
+  Widget build(BuildContext context) => AppSheet(
     title: 'Also works',
     message: 'Muscles that help. Each counts as half a set in your stats.',
-    footer: PickerFooter(
+    footer: SheetFooter(
       label: 'Done',
       onPressed: () => Navigator.pop(context, _now),
     ),

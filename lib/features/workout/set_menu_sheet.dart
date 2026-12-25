@@ -101,20 +101,6 @@ void removeExerciseWithUndo(
   commit: () => editor.commitDelete(exerciseId: ex.id),
 );
 
-/// Says [message] with an Undo button that runs [undo].
-ScaffoldFeatureController<SnackBar, SnackBarClosedReason> offerUndo(
-  BuildContext context,
-  String message,
-  void Function() undo,
-) => (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(
-  SnackBar(
-    content: Text(message, maxLines: 2, overflow: TextOverflow.ellipsis),
-    duration: const Duration(seconds: 4),
-    persist: false,
-    action: SnackBarAction(label: 'Undo', onPressed: undo),
-  ),
-);
-
 /// The delete is written when the snackbar closes, or earlier if the workout
 /// is finished or left.
 void _offerUndo(
@@ -126,7 +112,7 @@ void _offerUndo(
 }) {
   final messenger = ScaffoldMessenger.of(context);
   var open = true;
-  final bar = offerUndo(context, message, editor.undoDelete);
+  final bar = toastUndo(context, message, onUndo: editor.undoDelete);
   unawaited(
     bar.closed.then((_) {
       open = false;
@@ -138,49 +124,6 @@ void _offerUndo(
     settled.then((_) {
       if (open && messenger.mounted) messenger.hideCurrentSnackBar();
     }),
-  );
-}
-
-/// Asks for a note. Returns null on cancel and '' to remove the note.
-Future<String?> askNote(
-  BuildContext context, {
-  required String title,
-  required String hint,
-  String initial = '',
-}) {
-  final ctrl = TextEditingController(text: initial);
-  return showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        maxLength: 200,
-        minLines: 1,
-        maxLines: 3,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: InputDecoration(hintText: hint, counterText: ''),
-      ),
-      actions: [
-        if (initial.isNotEmpty)
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, ''),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            child: const Text('Remove'),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-          child: const Text('Save'),
-        ),
-      ],
-    ),
   );
 }
 

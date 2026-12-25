@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show SynchronousFuture;
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
+
+import 'domain/dates.dart';
 
 /// Material’s own texts, with the app’s first day of the week and date format
 /// in the date picker.
@@ -14,8 +15,7 @@ class AppLocalizations extends DefaultMaterialLocalizations {
   int get firstDayOfWeekIndex => firstDayOfWeek % 7;
 
   @override
-  String formatMediumDate(DateTime date) =>
-      DateFormat('EEE d MMM').format(date);
+  String formatMediumDate(DateTime date) => fmtWeekday(date);
 }
 
 class AppLocalizationsDelegate

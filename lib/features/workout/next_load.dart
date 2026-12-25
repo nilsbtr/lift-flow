@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/bar_view.dart';
 import '../../widgets/common.dart';
+import '../../widgets/set_type.dart';
 import 'workout_controller.dart';
 
 /// Where the plates go, e.g. "Per side".
@@ -32,7 +33,12 @@ class NextLoad extends StatelessWidget {
   Widget build(BuildContext context) {
     final i = index;
     final kg = i == null ? null : exercise.loadAt(i);
-    if (i == null || kg == null) return const SizedBox.shrink();
+    return Reveal(
+      child: i == null || kg == null ? null : _picture(context, i, kg),
+    );
+  }
+
+  Widget _picture(BuildContext context, int i, double kg) {
     final text = CardText.of(context);
     final labels = setLabels(exercise.sets.map((s) => s.setType));
     final set = setSemantics(exercise.sets[i].setType, labels[i]);
@@ -78,36 +84,42 @@ class NextLoad extends StatelessWidget {
           Space.lg,
           Space.sm,
         ),
-        child: LayoutBuilder(
-          builder: (context, box) => Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.md,
-            runSpacing: Space.xs,
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('$next$set', style: text.caption),
-                  Text(detail, style: text.item),
-                  // Squeezed plates may be too narrow for their labels.
-                  if (BarView.widthOf(context, load, oneEnd: bar.oneEnd) >
-                      box.maxWidth)
-                    Text(plates, style: text.caption),
-                ],
-              ),
-              AnimatedSwitcher(
-                duration: Motion.of(context, Motion.medium),
-                child: BarView(
-                  key: ValueKey(load.perSide.join(' ')),
-                  load: load,
-                  unit: unit,
-                  oneEnd: bar.oneEnd,
-                  curved: bar.curved,
+        // The rows below move smoothly when the plates need another line.
+        child: AnimatedSize(
+          duration: Motion.of(context, Motion.medium),
+          curve: Motion.curve,
+          alignment: Alignment.topCenter,
+          child: LayoutBuilder(
+            builder: (context, box) => Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.md,
+              runSpacing: Space.xs,
+              children: [
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('$next$set', style: text.caption),
+                    Text(detail, style: text.item),
+                    // Squeezed plates may be too narrow for their labels.
+                    if (BarView.widthOf(context, load, oneEnd: bar.oneEnd) >
+                        box.maxWidth)
+                      Text(plates, style: text.caption),
+                  ],
                 ),
-              ),
-            ],
+                AnimatedSwitcher(
+                  duration: Motion.of(context, Motion.medium),
+                  child: BarView(
+                    key: ValueKey(load.perSide.join(' ')),
+                    load: load,
+                    unit: unit,
+                    oneEnd: bar.oneEnd,
+                    curved: bar.curved,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -3,155 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_icons.dart';
+import 'card_text.dart';
+import 'lift_colors.dart';
 import 'tokens.dart';
 
-/// App-specific semantic colors not covered by [ColorScheme].
-@immutable
-class LiftColors extends ThemeExtension<LiftColors> {
-  const LiftColors({
-    required this.done,
-    required this.rest,
-    required this.record,
-    required this.raised,
-    required this.muted,
-  });
-
-  final Color done;
-  final Color rest;
-  final Color record;
-  final Color raised;
-  final Color muted;
-
-  static LiftColors of(BuildContext context) =>
-      Theme.of(context).extension<LiftColors>()!;
-
-  @override
-  LiftColors copyWith({
-    Color? done,
-    Color? rest,
-    Color? record,
-    Color? raised,
-    Color? muted,
-  }) => LiftColors(
-    done: done ?? this.done,
-    rest: rest ?? this.rest,
-    record: record ?? this.record,
-    raised: raised ?? this.raised,
-    muted: muted ?? this.muted,
-  );
-
-  @override
-  LiftColors lerp(LiftColors? other, double t) {
-    if (other == null) return this;
-    return LiftColors(
-      done: Color.lerp(done, other.done, t)!,
-      rest: Color.lerp(rest, other.rest, t)!,
-      record: Color.lerp(record, other.record, t)!,
-      raised: Color.lerp(raised, other.raised, t)!,
-      muted: Color.lerp(muted, other.muted, t)!,
-    );
-  }
-}
-
-/// Text styles for what stands on a card, by role. Cards take their styles from
-/// here, so the same kind of text looks the same on every card.
-@immutable
-class CardText extends ThemeExtension<CardText> {
-  const CardText({
-    required this.title,
-    required this.stat,
-    required this.item,
-    required this.value,
-    required this.body,
-    required this.support,
-    required this.caption,
-    required this.label,
-    required this.tag,
-  });
-
-  CardText.from(TextTheme t, {required Color muted})
-    : this(
-        title: t.titleLarge!.copyWith(fontSize: 17, height: 22 / 17),
-        stat: t.headlineSmall!,
-        item: t.titleSmall!.copyWith(fontWeight: FontWeight.w600),
-        value: t.titleSmall!,
-        body: t.bodyMedium!,
-        support: t.bodyMedium!.copyWith(color: muted),
-        caption: t.bodySmall!.copyWith(color: muted),
-        label: t.labelSmall!.copyWith(color: muted),
-        tag: t.labelSmall!.copyWith(letterSpacing: 0),
-      );
-
-  /// Name of the card. One per card.
-  final TextStyle title;
-
-  /// The number a card is about.
-  final TextStyle stat;
-
-  /// Name of a row inside a card, or a logged set.
-  final TextStyle item;
-
-  /// Number at the end of a row.
-  final TextStyle value;
-
-  /// Running text.
-  final TextStyle body;
-
-  /// Line below the title: summaries, targets and notes.
-  final TextStyle support;
-
-  /// Smallest text: what belongs to a row or stat, and footnotes.
-  final TextStyle caption;
-
-  /// Uppercase column heads and weekdays.
-  final TextStyle label;
-
-  /// Badges, in sentence case. Has no color of its own.
-  final TextStyle tag;
-
-  static CardText of(BuildContext context) =>
-      Theme.of(context).extension<CardText>()!;
-
-  @override
-  CardText copyWith() => this;
-
-  @override
-  CardText lerp(CardText? other, double t) {
-    if (other == null) return this;
-    TextStyle mix(TextStyle a, TextStyle b) => TextStyle.lerp(a, b, t)!;
-    return CardText(
-      title: mix(title, other.title),
-      stat: mix(stat, other.stat),
-      item: mix(item, other.item),
-      value: mix(value, other.value),
-      body: mix(body, other.body),
-      support: mix(support, other.support),
-      caption: mix(caption, other.caption),
-      label: mix(label, other.label),
-      tag: mix(tag, other.tag),
-    );
-  }
-}
-
-/// Nudges [c] toward black or white until it reaches [min] contrast against
-/// every one of [backgrounds]. Colors that already do are returned as they are.
-Color ensureContrast(Color c, List<Color> backgrounds, {double min = 4.5}) {
-  double ratio(Color a, Color b) {
-    final la = a.computeLuminance();
-    final lb = b.computeLuminance();
-    return (la > lb ? la + 0.05 : lb + 0.05) /
-        (la > lb ? lb + 0.05 : la + 0.05);
-  }
-
-  final toward = backgrounds.first.computeLuminance() > 0.5
-      ? Colors.black
-      : Colors.white;
-  var out = c;
-  for (var i = 0; i < 20 && backgrounds.any((b) => ratio(out, b) < min); i++) {
-    out = Color.lerp(out, toward, 0.08)!;
-  }
-  return out;
-}
+export 'card_text.dart';
+export 'lift_colors.dart';
 
 abstract final class AppTheme {
   static ThemeData light() => _build(
@@ -200,11 +57,8 @@ abstract final class AppTheme {
     final raised = black
         ? tint(d.surfaceContainerHigh, 0.6)
         : d.surfaceContainerHigh;
-    Color semantic(Color palette) => ensureContrast(
-      palette.harmonizeWith(d.primary),
-      [surface, raised],
-      min: 3,
-    );
+    Color semantic(Color palette) =>
+        ensureContrast(palette.harmonizeWith(d.primary), [surface, raised]);
     return _build(
       brightness: d.brightness,
       background: background,
@@ -217,8 +71,9 @@ abstract final class AppTheme {
       green: semantic(dark ? Palette.darkGreen : Palette.lightGreen),
       yellow: semantic(dark ? Palette.darkYellow : Palette.lightYellow),
       violet: semantic(dark ? Palette.darkViolet : Palette.lightViolet),
-      red: ensureContrast(d.error, [surface, raised], min: 3),
+      red: ensureContrast(d.error, [surface, raised]),
       onAccent: d.onPrimary,
+      inverseAccent: d.inversePrimary,
     );
   }
 
@@ -236,6 +91,7 @@ abstract final class AppTheme {
     required Color violet,
     required Color red,
     Color? onAccent,
+    Color? inverseAccent,
   }) {
     final isDark = brightness == Brightness.dark;
     onAccent ??= isDark ? Palette.darkBackground : Colors.white;
@@ -371,7 +227,10 @@ abstract final class AppTheme {
         CardText.from(textTheme, muted: muted),
       ],
       appBarTheme: AppBarTheme(
-        backgroundColor: background,
+        // Takes the ground of the bottom bar once content scrolls below it.
+        backgroundColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.scrolledUnder) ? surface : background,
+        ),
         foregroundColor: text,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -387,8 +246,7 @@ abstract final class AppTheme {
         height: 64,
         indicatorColor: scheme.primaryContainer,
         indicatorShape: const StadiumBorder(),
-        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-        labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith(
           (s) => IconThemeData(
             size: IconSizes.md,
@@ -400,6 +258,18 @@ abstract final class AppTheme {
             color: s.contains(WidgetState.selected) ? blue : muted,
           ),
         ),
+      ),
+      // The bottom bar on its side.
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: surface,
+        elevation: 0,
+        labelType: NavigationRailLabelType.all,
+        indicatorColor: scheme.primaryContainer,
+        indicatorShape: const StadiumBorder(),
+        selectedIconTheme: IconThemeData(size: IconSizes.md, color: blue),
+        unselectedIconTheme: IconThemeData(size: IconSizes.md, color: muted),
+        selectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: blue),
+        unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: muted),
       ),
       cardTheme: CardThemeData(
         color: surface,
@@ -531,6 +401,10 @@ abstract final class AppTheme {
           borderRadius: Radii.smAll,
           borderSide: BorderSide(color: red, width: 1.5),
         ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: Radii.smAll,
+          borderSide: BorderSide(color: red, width: 1.5),
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: surface,
@@ -560,11 +434,30 @@ abstract final class AppTheme {
         elevation: 0,
         backgroundColor: text,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: background),
-        actionTextColor: isDark ? Palette.lightBlue : Palette.darkBlue,
+        actionTextColor:
+            inverseAccent ?? (isDark ? Palette.lightBlue : Palette.darkBlue),
         shape: shapeMd,
       ),
       switchTheme: SwitchThemeData(
-        trackOutlineColor: WidgetStatePropertyAll(outline),
+        thumbColor: WidgetStateProperty.resolveWith((s) {
+          final on = s.contains(WidgetState.selected);
+          if (s.contains(WidgetState.disabled)) return on ? surface : outline;
+          return on ? onAccent : muted;
+        }),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) => !s.contains(WidgetState.selected)
+              ? raised
+              : s.contains(WidgetState.disabled)
+              ? outline
+              : blue,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? Colors.transparent
+              : s.contains(WidgetState.disabled)
+              ? outline
+              : muted,
+        ),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: raised,

@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
@@ -20,6 +19,7 @@ import 'package:lift_flow/features/workout/workout_screen.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/services/notifications.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/widgets/format.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Rest persistence without a database.
@@ -547,7 +547,7 @@ void main() {
 
     testWidgets('ends at the last set', (tester) async {
       await pump(tester, ago: const Duration(hours: 6));
-      final clock = DateFormat('HH:mm').format(lastSet);
+      final clock = fmtTime(tester.element(find.byType(AlertDialog)), lastSet);
       await tester.tap(find.text('End at $clock'));
       await tester.pumpAndSettle();
       expect(find.text('home'), findsOneWidget);
@@ -596,7 +596,7 @@ void main() {
       expect(find.textContaining('1 / 2 sets'), findsOneWidget);
 
       await logAll();
-      final clock = DateFormat('HH:mm').format(lastSet);
+      final clock = fmtTime(tester.element(find.byType(AlertDialog)), lastSet);
       await tester.tap(find.text('End at $clock'));
       await tester.pumpAndSettle();
       expect(find.text('home'), findsOneWidget);
@@ -846,7 +846,7 @@ void main() {
       final id = await pump(tester, reps: [5], done: 1, saved: true);
       await tester.tap(find.byTooltip('Exercise options'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Remove'));
+      await tester.tap(find.text('Remove exercise'));
       await tester.pump();
       expect(find.text('Undo'), findsOneWidget);
       await back(tester);

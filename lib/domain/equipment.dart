@@ -48,3 +48,29 @@ double? settingsBarKg(Equipment equipment, UserSettings s) =>
     stepKg: own?.stepKg ?? loadStep(e.equipment, unit, plates, e.plateEntry),
   );
 }
+
+/// Muscle, equipment and type of an exercise in a picker, e.g.
+/// "Chest · Barbell".
+String exerciseDetail(Exercise e, [CustomEquipmentById custom = const {}]) =>
+    '${e.muscleGroup.label} · ${exerciseSubtitle(e, custom)}';
+
+/// Equipment and type for a list subtitle, e.g. "Barbell", "Bodyweight" or
+/// "Kettlebell · Distance + weight".
+String exerciseSubtitle(Exercise e, [CustomEquipmentById custom = const {}]) =>
+    [
+      if (e.equipment != Equipment.none) equipmentLabel(e, custom),
+      if (e.equipment == Equipment.none ||
+          e.trackingType != TrackingType.weights)
+        exerciseTypeLabel(e),
+    ].join(' · ');
+
+String exerciseTypeLabel(Exercise e) => switch ((e.trackingType, e.loadMode)) {
+  (TrackingType.weights, _) => 'Weights',
+  (TrackingType.duration, LoadMode.none) => 'Time',
+  (TrackingType.duration, _) => 'Time + weight',
+  (TrackingType.distance, LoadMode.none) => 'Distance',
+  (TrackingType.distance, _) => 'Distance + weight',
+  (_, LoadMode.none) => 'Bodyweight',
+  (_, LoadMode.added) => 'Bodyweight + weight',
+  (_, LoadMode.assisted) => 'Assisted bodyweight',
+};

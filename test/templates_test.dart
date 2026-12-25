@@ -13,8 +13,10 @@ import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/supersets.dart';
+import 'package:lift_flow/domain/template_sections.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/features/gym/gym_screen.dart';
+import 'package:lift_flow/features/gym/template_card.dart';
 import 'package:lift_flow/features/gym/template_editor_screen.dart';
 import 'package:lift_flow/features/gym/template_folders.dart';
 import 'package:lift_flow/providers.dart';
@@ -71,7 +73,11 @@ void expectRoundInk(WidgetTester tester) {
 /// The text field of a set in the editor, e.g. `field('Min reps', '2')`.
 Finder field(String what, String set) => find.descendant(
   of: find.byWidgetPredicate(
-    (w) => w is Semantics && w.properties.label == '$what, set $set',
+    (w) =>
+        w is Semantics &&
+        (w.properties.label ?? '').startsWith(
+          RegExp('$what( in [^,]+)?, ${set == 'A' ? 'AMRAP' : 'Set $set'}, '),
+        ),
   ),
   matching: find.byType(TextField),
 );
@@ -188,9 +194,9 @@ void main() {
     test('read like the set they ask for', () {
       String fmt(SetPlan p, Exercise e) => fmtPlan(p, e, WeightUnit.kg);
       const range = SetPlan(loadKg: 80, repsMin: 8, repsMax: 12);
-      expect(fmt(range, weights), '80 kg $kTimes 8-12');
+      expect(fmt(range, weights), '80 kg $kTimes 8–12');
       expect(fmt(const SetPlan(loadKg: 80), weights), '80 kg');
-      expect(fmt(const SetPlan(repsMin: 8, repsMax: 12), weights), '8-12 reps');
+      expect(fmt(const SetPlan(repsMin: 8, repsMax: 12), weights), '8–12 reps');
       expect(fmt(const SetPlan(repsMin: 1), weights), '1 rep');
       expect(
         fmt(const SetPlan(type: SetType.amrap, repsMin: 5), weights),
@@ -674,6 +680,13 @@ void main() {
       expect([for (final f in folders) f.name], ['Home gym', 'Upper']);
       expect([for (final f in folders) f.isCollapsed], [true, false]);
 
+      // Saving leaves the folder alone unless it is told to move.
+      await repo.save(id: t2, name: 'T2', items: const []);
+      expect((await repo.get(t2))!.template.folderId, upper);
+      await repo.save(id: t2, name: 'T2', items: const [], move: true);
+      expect((await repo.get(t2))!.template.folderId, isNull);
+      await repo.moveToFolder(t2, upper);
+
       await repo.moveToFolder(t2, null);
       await repo.deleteFolder(upper);
       s = groupTemplates(
@@ -884,8 +897,8 @@ void main() {
         await tester.ensureVisible(find.byTooltip('Hide sets'));
         await tester.tap(find.byTooltip('Hide sets'));
         await tester.pumpAndSettle();
-        expect(find.text('90 kg $kTimes 6-10'), findsOneWidget);
-        expect(find.text('70 kg $kTimes 6-10'), findsOneWidget);
+        expect(find.text('90 kg $kTimes 6–10'), findsOneWidget);
+        expect(find.text('70 kg $kTimes 6–10'), findsOneWidget);
         expect(find.text('70 kg $kTimes 6+'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
@@ -920,6 +933,281 @@ void main() {
         expect([for (final i in got) i.supersetGroup], [1, 1, null]);
       });
     }
+
+    testWidgets('undo brings an exercise back into its superset', (
+      tester,
+    ) async {
+      narrow(tester, height: 1600);
+      final items = (await tester.runAsync(() async {
+        repo = TemplateRepository(db);
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem.uniform(
+            exercise: await exercise(db, 'Bench press'),
+            targetSets: 1,
+            supersetGroup: 1,
+          ),
+          TemplateItem.uniform(
+            exercise: await exercise(db, 'Row'),
+            targetSets: 1,
+            supersetGroup: 1,
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('Edit sets').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Exercise options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove exercise'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bench press removed'), findsOneWidget);
+      expect(find.text('Bench press'), findsNothing);
+      expect(find.byType(SupersetLink), findsNothing);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bench press'), findsOneWidget);
+      expect(find.text('Superset · 1 of 2'), findsOneWidget);
+
+      // Saving without a name leads to the field.
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Give your template a name'), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+    });
+
+    testWidgets('a set keeps its fields when others come and go', (
+      tester,
+    ) async {
+      narrow(tester, height: 2400);
+      const plans = [
+        SetPlan(repsMin: 1),
+        SetPlan(repsMin: 2),
+        SetPlan(repsMin: 3),
+      ];
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem(exercise: await exercise(db, 'Squat'), sets: plans),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Squat'));
+      await tester.pumpAndSettle();
+
+      List<String> reps() => [
+        for (var i = 1; field('Min reps', '$i').evaluate().isNotEmpty; i++)
+          textOf(tester, field('Min reps', '$i')),
+      ];
+      Future<void> delete() async {
+        await tester.tap(find.byType(SetTypeButton).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete set'));
+        await tester.pumpAndSettle();
+      }
+
+      // A new set must not take the key of one that is still there.
+      await delete();
+      await tester.tap(find.text('Add set'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(reps(), ['2', '3', '3']);
+
+      // Undo brings the set back to its place.
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(reps(), ['1', '2', '3', '3']);
+
+      // Unless its place has been taken: a template holds only so many.
+      await delete();
+      while (reps().length < kMaxPlannedSets) {
+        await tester.tap(find.text('Add set'));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+    });
+
+    testWidgets('typing nonsense leaves the targets, clearing drops them', (
+      tester,
+    ) async {
+      narrow(tester, height: 1600);
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem(
+            exercise: await exercise(db, 'Squat'),
+            sets: List.filled(3, const SetPlan(loadKg: 82.5, repsMin: 5)),
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Squat'));
+      await tester.pumpAndSettle();
+      List<String> loads() => [
+        for (var i = 1; i <= 3; i++)
+          textOf(tester, field('Weight in kg', '$i')),
+      ];
+      Future<void> type(String text) async {
+        await tester.enterText(field('Weight in kg', '1'), text);
+        await tester.pump();
+      }
+
+      await tester.tap(field('Weight in kg', '1'));
+      await tester.pump();
+      await type('.');
+      expect(loads(), ['.', '82.5', '82.5']);
+      await type('85');
+      expect(loads(), ['85', '85', '85']);
+      // A second separator is never taken.
+      await type('85..5');
+      expect(loads(), ['85', '85', '85']);
+      await type('12345');
+      expect(loads(), ['85', '85', '85']);
+      await type('');
+      expect(loads(), ['', '', '']);
+    });
+
+    testWidgets('a range typed into one set takes no other set along', (
+      tester,
+    ) async {
+      narrow(tester, height: 1600);
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem(
+            exercise: await exercise(db, 'Squat'),
+            sets: const [
+              SetPlan(repsMin: 6, repsMax: 8),
+              SetPlan(repsMin: 6, repsMax: 8),
+              SetPlan(repsMin: 8, repsMax: 10),
+            ],
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Squat'));
+      await tester.pumpAndSettle();
+      final min = field('Min reps', '1');
+      final max = field('Max reps', '1');
+      await tester.tap(min);
+      await tester.pump();
+      // With the old max of 8 this is the 8–10 of the third set.
+      await tester.enterText(min, '10');
+      await tester.pump();
+      await tester.tap(max);
+      await tester.pump();
+      await tester.enterText(max, '12');
+      await tester.pump();
+      List<String> reps(String set) => [
+        textOf(tester, field('Min reps', set)),
+        textOf(tester, field('Max reps', set)),
+      ];
+      expect(reps('2'), ['10', '12']);
+      expect(reps('3'), ['8', '10']);
+    });
+
+    testWidgets('a zero clears a planned time like a load', (tester) async {
+      narrow(tester, height: 1600);
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem(
+            exercise: await exercise(
+              db,
+              'Plank',
+              type: TrackingType.duration,
+            ),
+            sets: List.filled(2, const SetPlan(seconds: 60)),
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Plank'));
+      await tester.pumpAndSettle();
+      expect(textOf(tester, field('Time', '2')), '1:00');
+      // The last digit would make it longer than a day, so it isn't taken.
+      for (final text in ['25000', '2:50:000', 'soon']) {
+        await tester.enterText(field('Time', '1'), text);
+        await tester.pump();
+        expect(textOf(tester, field('Time', '1')), '2:50:00');
+      }
+      expect(textOf(tester, field('Time', '2')), '2:50:00');
+      await tester.tap(field('Time', '1'));
+      await tester.pump();
+      await tester.enterText(field('Time', '1'), '0');
+      await tester.pump();
+      expect(textOf(tester, field('Time', '2')), '');
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pump();
+      expect(textOf(tester, field('Time', '1')), '');
+    });
+
+    testWidgets('undo for one exercise survives changes to a full one', (
+      tester,
+    ) async {
+      narrow(tester, height: 3200);
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        return [
+          TemplateItem(
+            exercise: await exercise(db, 'Squat'),
+            sets: const [SetPlan(repsMin: 1), SetPlan(repsMin: 2)],
+          ),
+          TemplateItem(
+            exercise: await exercise(db, 'Row'),
+            sets: List.filled(kMaxPlannedSets, const SetPlan(repsMin: 8)),
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Squat'));
+      await tester.tap(find.text('Row'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SetTypeButton).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete set'));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.enterText(field('Weight in kg', '7'), '60');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Undo'), findsOneWidget);
+    });
+
+    testWidgets('a template that is gone says so', (tester) async {
+      narrow(tester, height: 900);
+      settings = (await tester.runAsync(() => SettingsRepository(db).get()))!;
+      repo = TemplateRepository(db);
+      await tester.pumpWidget(app(const TemplateEditorScreen(templateId: 7)));
+      await settle(tester);
+      expect(find.text('Template not found'), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+    });
+
+    testWidgets('a double tap saves once', (tester) async {
+      narrow(tester, height: 1200);
+      settings = (await tester.runAsync(() => SettingsRepository(db).get()))!;
+      repo = TemplateRepository(db);
+      await tester.pumpWidget(app(const TemplateEditorScreen()));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Push');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      final saved = (await tester.runAsync(() => repo.watchAll().first))!;
+      expect(saved, hasLength(1));
+    });
 
     testWidgets('a single value has the whole reps box', (tester) async {
       narrow(tester, height: 900);
@@ -998,13 +1286,13 @@ void main() {
       await tester.pump();
       for (final label in [
         'Set 2',
-        'Weight, set 2',
-        'Min reps, set 2',
-        'Max reps, set 2',
+        'Weight in kg, Set 2',
+        'Min reps, Set 2',
+        'Max reps, Set 2',
       ]) {
         // A field’s hint is part of its label.
         expect(
-          find.bySemanticsLabel(RegExp('^$label' r'(\n|$)')),
+          find.bySemanticsLabel(RegExp('^$label' r'(,|$)')),
           findsOneWidget,
           reason: label,
         );
@@ -1110,13 +1398,13 @@ void main() {
     }
 
     for (final (type, mode, heads, values) in [
-      (TrackingType.duration, LoadMode.added, ['KG', 'TIME'], {'Weight': '15', 'Time': '15'}),
+      (TrackingType.duration, LoadMode.added, ['KG', 'TIME'], {'Added weight': '15', 'Time': '15'}),
       (TrackingType.distance, LoadMode.none, ['KM'], {'Distance': '15'}),
       (
         TrackingType.bodyweight,
         LoadMode.assisted,
         ['${kMinus}KG', 'REPS'],
-        {'Weight': '15', 'Min reps': '15', 'Max reps': '20'},
+        {'Assistance': '15', 'Min reps': '15', 'Max reps': '20'},
       ),
     ]) {
       testWidgets('${type.name} sets have their own fields', (tester) async {

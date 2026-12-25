@@ -353,6 +353,17 @@ final exerciseUsageProvider = StreamProvider<Map<int, ExerciseUsage>>(
   (ref) => ref.watch(workoutRepoProvider).watchExerciseUsage(),
 );
 
+/// Counts how often the data was replaced as a whole. What a screen remembers
+/// about the data, such as a search or a filter, watches it to start over.
+final dataResetProvider = NotifierProvider<DataReset, int>(DataReset.new);
+
+class DataReset extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
 final templatesProvider = StreamProvider<List<TemplateDetail>>(
   (ref) => ref.watch(templateRepoProvider).watchAll(),
 );

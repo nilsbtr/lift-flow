@@ -2,25 +2,27 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/template_repository.dart';
 import '../../domain/backup_nudge.dart';
+import '../../domain/dates.dart';
 import '../../domain/stats.dart';
 import '../../domain/supersets.dart';
-import '../../domain/units.dart';
+import '../../domain/template_sections.dart';
+
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/plan_list.dart';
-import '../gym/gym_screen.dart';
+import '../gym/template_card.dart';
 import '../gym/template_folders.dart';
-import '../history/history_screen.dart';
 import '../history/workout_day_sheet.dart';
+import '../history/workout_summary_card.dart';
 import '../settings/backup_actions.dart';
 import '../workout/workout_actions.dart';
 
@@ -237,10 +239,6 @@ class _WeekStrip extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final lift = LiftColors.of(context);
     final scheme = Theme.of(context).colorScheme;
-    // By weekday, Monday first.
-    const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
-    final dayFmt = DateFormat('EEEE d MMMM');
 
     void openDay(int i) => showWorkoutDaySheet(
       context,
@@ -259,7 +257,7 @@ class _WeekStrip extends StatelessWidget {
                 button: trained.contains(i),
                 onTap: trained.contains(i) ? () => openDay(i) : null,
                 label:
-                    '${dayFmt.format(days[i])}'
+                    '${fmtSpokenDay(days[i])}'
                     '${trained.contains(i) ? ', trained' : ''}',
                 excludeSemantics: true,
                 child: InkWell(
@@ -268,7 +266,7 @@ class _WeekStrip extends StatelessWidget {
                   child: Column(
                     children: [
                       Text(
-                        letters[days[i].weekday - 1],
+                        weekdayLetter(days[i].weekday),
                         style: t.labelSmall?.copyWith(color: lift.muted),
                       ),
                       const SizedBox(height: Space.xs),
@@ -341,7 +339,7 @@ class _WeekCaption extends ConsumerWidget {
                 child: Text(parts.join(' · '), textAlign: TextAlign.center),
               ),
               const SizedBox(width: Space.xs),
-              const AppIcon(AppIcons.chevronRight, size: IconSizes.sm),
+              const RowChevron(),
             ],
           ),
         ),
@@ -471,53 +469,22 @@ class _TemplatePreviewSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
-    final t = Theme.of(context).textTheme;
-    final lift = LiftColors.of(context);
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(detail.template.name, style: t.headlineSmall),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, 'edit'),
-                  child: const Text('Edit'),
-                ),
-              ],
-            ),
-            if (detail.items.isNotEmpty)
-              Text(
-                templateCounts(detail.items),
-                style: t.bodyMedium?.copyWith(color: lift.muted),
-              ),
-            const SizedBox(height: Space.sm),
-            if (detail.items.isEmpty)
-              Text(
-                'No exercises yet.',
-                style: t.bodyMedium?.copyWith(color: lift.muted),
-              ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: _rows(t, unit, Theme.of(context).colorScheme.primary),
-              ),
-            ),
-            const SizedBox(height: Space.lg),
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(context, 'start'),
-              icon: const AppIcon(AppIcons.playSolid),
-              label: Text('Start ${detail.template.name}'),
-            ),
-          ],
+    final theme = Theme.of(context);
+    return AppSheet(
+      title: detail.template.name,
+      message: detail.items.isEmpty
+          ? 'No exercises yet'
+          : templateCounts(detail.items),
+      inset: true,
+      footer: SheetFooter(
+        label: 'Start ${detail.template.name}',
+        onPressed: () => Navigator.pop(context, 'start'),
+        secondary: TextButton(
+          onPressed: () => Navigator.pop(context, 'edit'),
+          child: const Text('Edit template'),
         ),
       ),
+      children: _rows(theme.textTheme, unit, theme.colorScheme.primary),
     );
   }
 }

@@ -4,8 +4,15 @@ import 'dart:math' as math;
 class NiceScale {
   const NiceScale._(this.min, this.max, this.step);
 
-  /// Covers [lo]–[hi] with about [ticks] intervals. [zero] keeps 0 in range.
-  factory NiceScale(double lo, double hi, {int ticks = 4, bool zero = false}) {
+  /// Covers [lo]–[hi] with about [ticks] intervals. [zero] keeps 0 in range,
+  /// and [whole] keeps to whole numbers.
+  factory NiceScale(
+    double lo,
+    double hi, {
+    int ticks = 4,
+    bool zero = false,
+    bool whole = false,
+  }) {
     if (lo > hi) (lo, hi) = (hi, lo);
     if (zero) {
       lo = math.min(lo, 0);
@@ -32,7 +39,9 @@ class NiceScale {
         : f <= 5
         ? 5.0
         : 10.0;
-    final step = nice * mag;
+    var step = nice * mag;
+    // 2.5 is the only step above 1 that isn't whole.
+    if (whole && step % 1 != 0) step = step < 1 ? 1 : 5;
     return NiceScale._(
       (lo / step + 1e-9).floorToDouble() * step,
       (hi / step - 1e-9).ceilToDouble() * step,
