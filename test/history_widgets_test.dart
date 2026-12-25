@@ -170,6 +170,9 @@ void main() {
   testWidgets('times field shows and edits a past workout at 320 dp', (
     tester,
   ) async {
+    // Read again only when another value changes, so it goes first.
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+    addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
     narrow(tester, scale: 1.6);
     final today = DateTime.now();
     final day = DateTime(today.year, today.month, today.day - 3);
@@ -248,7 +251,7 @@ void main() {
     expect(find.text('Bench press, Dips'), findsOneWidget);
     expect(find.text('4 exercises'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('2 records')), findsOneWidget);
-    expect(find.textContaining('08:00 · 1 h'), findsOneWidget);
+    expect(find.textContaining('8:00 AM · 1 h'), findsOneWidget);
     expect(find.text('Tue, 13 Oct 2026'), findsOneWidget);
     expect(find.text('Push'), findsOneWidget);
     expect(find.textContaining('12 sets'), findsNWidgets(2));
