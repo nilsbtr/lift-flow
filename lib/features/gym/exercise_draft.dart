@@ -103,9 +103,6 @@ class ExerciseDraft {
   /// Whether the entered weight is that of each of two.
   bool get perDumbbell => asksPair && (pair ?? equipment == Equipment.dumbbell);
 
-  /// Whether volume counts the entered weight twice.
-  bool get doubleLoad => perDumbbell || entry == PlateEntry.oneSide;
-
   /// The unit distances are in unless the exercise has its own.
   DistanceUnit usualDistance(WeightUnit unit) =>
       DistanceUnit.of(unit, short: mode.forType(type) != LoadMode.none);
@@ -177,6 +174,41 @@ class ExerciseDraft {
     pair: pair ?? (hasWeights ? perDumbbell : null),
     takesPlates: takesPlates,
     entry: entry,
+    distanceUnit: distanceUnit,
+    entryOf: _entryOf,
+  );
+
+  /// With other muscles, or none yet.
+  ExerciseDraft withMuscles(MuscleGroup? group, Set<MuscleGroup> secondary) =>
+      ExerciseDraft._(
+        group: group,
+        secondary: secondary,
+        type: type,
+        mode: mode,
+        equipment: equipment,
+        customId: customId,
+        perSide: perSide,
+        pair: pair,
+        takesPlates: takesPlates,
+        entry: entry,
+        distanceUnit: distanceUnit,
+        entryOf: _entryOf,
+      );
+
+  /// Without an answer to what the weight counts, for another equipment. Lunges
+  /// still go one leg at a time, whatever is in the hands, but a row with both
+  /// needn’t go one arm at a time.
+  ExerciseDraft forgetWeight() => ExerciseDraft._(
+    group: group,
+    secondary: secondary,
+    type: type,
+    mode: mode,
+    equipment: equipment,
+    customId: customId,
+    perSide: perSide && (pair ?? true),
+    pair: null,
+    takesPlates: takesPlates,
+    entry: PlateEntry.total,
     distanceUnit: distanceUnit,
     entryOf: _entryOf,
   );

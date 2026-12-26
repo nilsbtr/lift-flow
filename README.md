@@ -25,7 +25,7 @@ A gym tracker for Android that keeps everything on the phone. There is no accoun
 
 - Weights, body weight with added or assisted load, reps only, time and distance. The sets of the last session are next to the new ones.
 - Warm-up, drop, failure and AMRAP sets, supersets and circuits, notes, and effort as RPE or RIR.
-- Common exercises are suggested, so a first workout needs no setup.
+- Common exercises are suggested, so a first workout needs no setup. Your own are set up in a few taps with pictures, and their name often answers the questions.
 - The next weight is suggested once every set reached the top of its rep range, and a picture of the bar shows which plates to load.
 - The rest timer starts by itself. Skip and +30 s also work from the lock screen.
 - Records show up while you log. A workout you forgot to finish can end at its last set.
@@ -84,7 +84,7 @@ lib/
   widgets/     shared widgets and charts
   providers.dart, router.dart, app.dart, main.dart
 android/       also holds the native code of the widget
-assets/        icons, fonts and the launcher icon
+assets/        icons, drawings, fonts and the launcher icon
 drift_schemas/ every version of the database, for the migration tests
 test/
 docs/          how to publish a release, settings of the repository

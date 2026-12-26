@@ -48,6 +48,9 @@ flutter:
     - path: assets/icons/
       transformers:
         - package: vector_graphics_compiler
+    - path: assets/drawings/
+      transformers:
+        - package: vector_graphics_compiler
   fonts:
     - family: Quicksand
       fonts:

@@ -109,5 +109,11 @@ class SegmentLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      FittedBox(fit: BoxFit.scaleDown, child: Text(text, softWrap: false));
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+          child: Text(text, softWrap: false),
+        ),
+      );
 }

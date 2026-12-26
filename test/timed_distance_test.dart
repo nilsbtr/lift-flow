@@ -17,7 +17,6 @@ import 'package:lift_flow/domain/records.dart';
 import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/stats.dart';
 import 'package:lift_flow/domain/units.dart';
-import 'package:lift_flow/features/gym/exercise_editor_sheet.dart';
 import 'package:lift_flow/features/workout/set_columns.dart';
 import 'package:lift_flow/features/workout/set_row.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
@@ -1339,45 +1338,6 @@ void main() {
       );
       expect(find.textContaining('5.25 km in 27:30'), findsOneWidget);
     });
-  });
-
-  testWidgets('the exercise editor offers what a time exercise can have', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          theme: AppTheme.light(),
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: FilledButton(
-                onPressed: () => showExerciseEditor(context),
-                child: const Text('Open'),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
-    expect(find.text('Unweighted'), findsNothing);
-    await tester.ensureVisible(find.text('Time'));
-    await tester.tap(find.text('Time'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(find.widgetWithText(ChoiceChip, 'Unweighted'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'Weighted'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'Assisted'), findsNothing);
-    expect(find.text('Time per side'), findsOneWidget);
-    expect(find.text('Distance in'), findsNothing);
-    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Dumbbell'));
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Dumbbell'));
-    await tester.pumpAndSettle();
-    expect(find.text('Each of two'), findsNothing, reason: 'no weight');
   });
 
   testWidgets('logging a plank with the keyboard and the stopwatch', (

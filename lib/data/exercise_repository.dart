@@ -3,6 +3,8 @@ import 'package:drift/drift.dart';
 import '../domain/equipment.dart';
 import '../domain/logged_sets.dart';
 import '../domain/records.dart';
+import '../domain/set_rewrite.dart';
+import '../domain/units.dart';
 import 'database.dart';
 
 class DuplicateNameException implements Exception {
@@ -48,7 +50,7 @@ class ExerciseRepository {
   Future<Exercise?> getById(int id) =>
       (_db.select(_t)..where((e) => e.id.equals(id))).getSingleOrNull();
 
-  Future<bool> _nameTaken(String name, {int? exceptId}) async {
+  Future<bool> isNameTaken(String name, {int? exceptId}) async {
     final q = _db.select(_t)
       ..where((e) {
         Expression<bool> c = e.name.lower().equals(name.toLowerCase());
@@ -81,7 +83,7 @@ class ExerciseRepository {
     if (n.isEmpty || n.length > 60) {
       throw ArgumentError.value(name, 'name');
     }
-    if (await _nameTaken(n)) throw DuplicateNameException(n);
+    if (await isNameTaken(n)) throw DuplicateNameException(n);
     final plates = _plates(trackingType, equipment, takesPlates, plateEntry);
     return _db
         .into(_t)
@@ -142,7 +144,8 @@ class ExerciseRepository {
   /// [secondaryMuscles], [takesPlates] and [plateEntry] keep the stored
   /// values. A type or load mode that the logged sets rule out does so too
   /// ([LoggedSets]). A change to what volume counts recalculates the volume of
-  /// the finished workouts that contain the exercise.
+  /// the finished workouts that contain the exercise. [rewrite] gives the
+  /// numbers entered so far, logged and planned, their new form.
   Future<void> update(
     int id, {
     required String name,
@@ -158,13 +161,14 @@ class ExerciseRepository {
     bool? takesPlates,
     PlateEntry? plateEntry,
     Value<DistanceUnit?> distanceUnit = const Value.absent(),
+    SetRewrite? rewrite,
   }) async {
     final n = normalizeName(name);
     if (n.isEmpty || n.length > 60) {
       throw ArgumentError.value(name, 'name');
     }
     return _db.transaction(() async {
-      if (await _nameTaken(n, exceptId: id)) throw DuplicateNameException(n);
+      if (await isNameTaken(n, exceptId: id)) throw DuplicateNameException(n);
       final current = await getById(id);
       if (current == null) return;
       final logged = await loggedSets(id);
@@ -213,11 +217,145 @@ class ExerciseRepository {
               ..where((s) => s.workoutExerciseId.isInQuery(rows)))
             .write(const WorkoutSetsCompanion(loadKg: Value(null)));
       }
+      if (rewrite != null) await _rewrite(id, rewrite);
       final saved = (await getById(id))!;
-      if (saved.trackingType != current.trackingType ||
+      if (rewrite != null ||
+          saved.trackingType != current.trackingType ||
           saved.perSide != current.perSide ||
           saved.doubleLoad != current.doubleLoad) {
         await _recomputeVolumes(id);
+      }
+    });
+  }
+
+  Selectable<WorkoutSet> _setsOf(int exerciseId) {
+    final we = _db.workoutExercises;
+    final s = _db.workoutSets;
+    final q =
+        _db.select(s).join([
+            innerJoin(
+              we,
+              we.id.equalsExp(s.workoutExerciseId),
+              useColumns: false,
+            ),
+            innerJoin(
+              _db.workouts,
+              _db.workouts.id.equalsExp(we.workoutId),
+              useColumns: false,
+            ),
+          ])
+          ..where(we.exerciseId.equals(exerciseId))
+          ..orderBy([
+            OrderingTerm(expression: _db.workouts.startedAt),
+            OrderingTerm(expression: we.position),
+            OrderingTerm(expression: s.position),
+          ]);
+    return q.map((r) => r.readTable(s));
+  }
+
+  Selectable<TemplateSet> _plansOf(int exerciseId) {
+    final te = _db.templateExercises;
+    final ts = _db.templateSets;
+    final q = _db.select(ts).join([
+      innerJoin(te, te.id.equalsExp(ts.templateExerciseId), useColumns: false),
+    ])..where(te.exerciseId.equals(exerciseId));
+    return q.map((r) => r.readTable(ts));
+  }
+
+  /// What [rewrite] would do to the numbers of an exercise.
+  Future<RewritePreview> previewRewrite(int id, SetRewrite rewrite) async {
+    final all = await _setsOf(id).get();
+    final plans = await _plansOf(id).get();
+    final sets = [
+      for (final s in all)
+        if (_logsNew(s, _rewrittenSet(s, rewrite))) s,
+    ];
+    return RewritePreview(
+      sets: sets.length,
+      // Those of an open workout have targets of their own.
+      targets:
+          plans.where((p) => _rewrittenPlan(p, rewrite) != p).length +
+          all.where((s) {
+            final now = _rewrittenSet(s, rewrite);
+            return now != s && !_logsNew(s, now);
+          }).length,
+      tooLight: [
+        for (final s in all)
+          if (!s.setType.isWarmup &&
+              [s.loadKg, s.targetLoadKg].any(rewrite.rulesOut))
+            s,
+        for (final p in plans)
+          if (!p.setType.isWarmup && rewrite.rulesOut(p.loadKg)) p,
+      ].length,
+      tooMuch:
+          all.where((s) => _isTooMuch(_rewrittenSet(s, rewrite))).length +
+          plans.where((p) => _isPlanTooMuch(_rewrittenPlan(p, rewrite))).length,
+      rounded: [
+        for (final s in all)
+          if ([
+            s.reps,
+            s.durationSeconds,
+            s.targetRepsMin,
+            s.targetRepsMax,
+            s.targetSeconds,
+          ].any(rewrite.rounds))
+            s,
+        for (final p in plans)
+          if ([p.repsMin, p.repsMax, p.durationSeconds].any(rewrite.rounds)) p,
+      ].length,
+      last:
+          sets.where((s) => !s.setType.isWarmup).lastOrNull ?? sets.lastOrNull,
+    );
+  }
+
+  static bool _isTooMuch(WorkoutSet s) =>
+      [s.loadKg, s.targetLoadKg].nonNulls.any((kg) => kg.abs() > kMaxSetKg) ||
+      (s.reps ?? 0) > kMaxSetReps ||
+      (s.targetRepsMax ?? s.targetRepsMin ?? 0) > kMaxPlannedReps ||
+      [
+        s.durationSeconds,
+        s.targetSeconds,
+      ].nonNulls.any((n) => n > kMaxSetSeconds);
+
+  static bool _isPlanTooMuch(TemplateSet p) =>
+      (p.loadKg ?? 0).abs() > kMaxSetKg ||
+      (p.repsMax ?? p.repsMin ?? 0) > kMaxPlannedReps ||
+      (p.durationSeconds ?? 0) > kMaxSetSeconds;
+
+  static WorkoutSet _rewrittenSet(WorkoutSet s, SetRewrite x) => s.copyWith(
+    loadKg: Value(x.load(s.loadKg)),
+    reps: Value(x.count(s.reps)),
+    durationSeconds: Value(x.count(s.durationSeconds)),
+    targetLoadKg: Value(x.load(s.targetLoadKg)),
+    targetRepsMin: Value(x.count(s.targetRepsMin)),
+    targetRepsMax: Value(x.count(s.targetRepsMax)),
+    targetSeconds: Value(x.count(s.targetSeconds)),
+  );
+
+  /// Whether [now] says something else about what was lifted than [s].
+  static bool _logsNew(WorkoutSet s, WorkoutSet now) =>
+      now.loadKg != s.loadKg ||
+      now.reps != s.reps ||
+      now.durationSeconds != s.durationSeconds;
+
+  static TemplateSet _rewrittenPlan(TemplateSet p, SetRewrite x) => p.copyWith(
+    loadKg: Value(x.load(p.loadKg)),
+    repsMin: Value(x.count(p.repsMin)),
+    repsMax: Value(x.count(p.repsMax)),
+    durationSeconds: Value(x.count(p.durationSeconds)),
+  );
+
+  Future<void> _rewrite(int id, SetRewrite rewrite) async {
+    final sets = await _setsOf(id).get();
+    final plans = await _plansOf(id).get();
+    await _db.batch((b) {
+      for (final s in sets) {
+        final now = _rewrittenSet(s, rewrite);
+        if (now != s) b.replace(_db.workoutSets, now);
+      }
+      for (final p in plans) {
+        final now = _rewrittenPlan(p, rewrite);
+        if (now != p) b.replace(_db.templateSets, now);
       }
     });
   }

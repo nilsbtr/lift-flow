@@ -10,7 +10,6 @@ import 'package:lift_flow/domain/exercise_catalog.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
 import 'package:lift_flow/features/gym/exercise_picker_sheet.dart';
 import 'package:lift_flow/features/gym/gym_screen.dart';
-import 'package:lift_flow/features/gym/muscle_picker_sheet.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
 import 'package:lift_flow/widgets/picker.dart';
@@ -58,10 +57,15 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final settings = db == null
+        ? null
+        : await tester.runAsync(SettingsRepository(db).get);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           if (db != null) databaseProvider.overrideWithValue(db),
+          if (settings != null)
+            initialSettingsProvider.overrideWithValue(settings),
           exercisesProvider.overrideWith((ref) => Stream.value(own ?? library)),
           archivedExercisesProvider.overrideWith(
             (ref) => Stream.value([
@@ -303,9 +307,11 @@ void main() {
       await search(tester, name);
       await tester.tap(find.text('Create “$name”'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Main muscle'));
+      await tester.tap(find.text('Barbell'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ListTile, 'Forearms'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Forearms'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Next'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Create'));
       await tester.runAsync(pumpEventQueue);
@@ -320,14 +326,50 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     await tester.tap(tile('Plank'));
-    await create('Farmer hold');
+    await create('Grip thing');
     expect(picked, isNull);
     await tester.tap(find.text('Add 2'));
     await tester.pumpAndSettle();
     expect(
       [for (final e in picked! as List<Exercise>) e.name],
-      ['Plank', 'Farmer hold'],
+      ['Plank', 'Grip thing'],
     );
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(db.close);
+  });
+
+  testWidgets('one created under the name of a chosen suggestion replaces it', (
+    tester,
+  ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    Object? picked;
+    await pump(
+      tester,
+      (c) => showExercisePicker(c),
+      db: db,
+      size: tall,
+      result: (r) => picked = r,
+    );
+    await search(tester, 'Overhead press');
+    await tester.tap(tile('Overhead press'));
+    await search(tester, 'Grip thing');
+    await tester.tap(find.text('Create “Grip thing”'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Barbell'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Shoulders'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Next'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Overhead press');
+    await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add 1'));
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+    final e = (picked! as List<Exercise>).single;
+    expect((e.name, e.isSuggestion), ('Overhead press', false));
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(db.close);
   });
@@ -409,58 +451,5 @@ void main() {
     expect(find.byType(SheetHeader), findsNothing);
     expect(find.byType(SheetFooter), findsNothing);
     expect(tester.testTextInput.isVisible, isTrue, reason: 'still focused');
-  });
-
-  testWidgets('other muscles apply on Done, and a dismissal keeps them', (
-    tester,
-  ) async {
-    Object? picked = 'open';
-    await pump(
-      tester,
-      (c) => pickOtherMuscles(
-        c,
-        main: MuscleGroup.quads,
-        selected: {MuscleGroup.glutes},
-      ),
-      result: (r) => picked = r,
-      size: tall,
-    );
-    expect(find.text('Also works'), findsOneWidget);
-    expect(tile('Quads'), findsNothing);
-    expect(tester.widget<ListTile>(tile('Glutes')).selected, isTrue);
-    await tester.tap(tile('Calves'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<ListTile>(tile('Calves')).selected, isTrue);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(picked, isNull);
-
-    await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<ListTile>(tile('Calves')).selected, isFalse);
-    await tester.tap(tile('Calves'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
-    expect(picked, {MuscleGroup.glutes, MuscleGroup.calves});
-  });
-
-  testWidgets('the main muscle marks the current one and applies at once', (
-    tester,
-  ) async {
-    Object? picked;
-    await pump(
-      tester,
-      (c) => pickMainMuscle(c, selected: MuscleGroup.chest),
-      result: (r) => picked = r,
-      size: tall,
-    );
-    expect(find.text('Main muscle'), findsOneWidget);
-    expect(tester.widget<ListTile>(tile('Chest')).selected, isTrue);
-    expect(tester.widget<ListTile>(tile('Back')).selected, isFalse);
-    expect(find.byType(SheetFooter), findsNothing);
-    await tester.tap(tile('Back'));
-    await tester.pumpAndSettle();
-    expect(picked, MuscleGroup.back);
   });
 }

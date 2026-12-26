@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -14,12 +13,8 @@ import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/domain/equipment.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
-import 'package:lift_flow/domain/muscles.dart';
-import 'package:lift_flow/features/gym/exercise_editor_sheet.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/providers.dart';
-import 'package:lift_flow/theme/app_theme.dart';
-import 'package:material_ui/material_ui.dart';
 
 void main() {
   late AppDatabase db;
@@ -40,12 +35,6 @@ void main() {
         equipment: q,
         customEquipmentId: customId,
       );
-
-  test('every muscle group is in exactly one region', () {
-    final all = [for (final (_, groups) in muscleRegions) ...groups];
-    expect(all.toSet(), MuscleGroup.values.toSet());
-    expect(all, hasLength(MuscleGroup.values.length));
-  });
 
   group('repository', () {
     setUp(open);
@@ -263,94 +252,5 @@ void main() {
       await own.delete(trap.id);
       expect(sub.read().requireValue.exercises.single.barKg, null);
     });
-  });
-
-  testWidgets('adding your own equipment in the exercise editor', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(411, 890);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    late UserSettings settings;
-    await tester.runAsync(() async {
-      open();
-      settings = await SettingsRepository(db).get();
-    });
-    Future<void> settle() async {
-      await tester.runAsync(pumpEventQueue);
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> tap(Finder f) async {
-      await tester.ensureVisible(f);
-      await tester.pumpAndSettle();
-      await tester.tap(f);
-      await settle();
-    }
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          databaseProvider.overrideWithValue(db),
-          initialSettingsProvider.overrideWithValue(settings),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.dark(),
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: FilledButton(
-                onPressed: () => unawaited(showExerciseEditor(context)),
-                child: const Text('Open'),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tap(find.text('Open'));
-    await tester.enterText(find.byType(TextField).first, 'Deadlift');
-    await tap(find.text('Main muscle'));
-    await tap(find.widgetWithText(ListTile, 'Back'));
-
-    // The EZ bar shows its weight and can be changed on the spot.
-    await tap(find.widgetWithText(ChoiceChip, 'EZ bar'));
-    await tap(find.text('Bar: 10 kg'));
-    await tester.enterText(find.byType(TextField).last, '7.5');
-    await tap(find.text('Save'));
-    expect(find.text('Bar: 7.5 kg'), findsOneWidget);
-
-    await tap(find.text('Add your own'));
-    await tap(find.text('Loaded with plates'));
-    await tap(find.text('Add'));
-    expect(find.text('Give it a name'), findsOneWidget);
-    expect(find.text('Enter a weight'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(1), 'Trap bar');
-    await tester.enterText(find.byType(TextField).last, '25');
-    await tap(find.text('Add'));
-    expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Trap bar'))
-          .selected,
-      isTrue,
-    );
-    expect(find.text('Trap bar: 25 kg'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'Other'), findsNothing);
-
-    await tap(find.text('Create'));
-    final e = (await tester.runAsync(
-      () => db.select(db.exercises).getSingle(),
-    ))!;
-    final q = (await tester.runAsync(
-      () => db.select(db.customEquipments).getSingle(),
-    ))!;
-    expect(
-      (e.name, e.equipment, e.customEquipmentId),
-      ('Deadlift', Equipment.other, q.id),
-    );
-    expect((q.name, q.barWeightKg), ('Trap bar', 25));
-
-    await tester.pumpWidget(const SizedBox());
-    await settle();
-    await tester.runAsync(db.close);
   });
 }

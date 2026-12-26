@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,12 +19,10 @@ import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/stats.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/features/gym/exercise_detail_screen.dart';
-import 'package:lift_flow/features/gym/exercise_editor_sheet.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
-import 'package:lift_flow/widgets/section_label.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _weights = TrackingType.weights;
@@ -437,7 +433,7 @@ void main() {
     );
   });
 
-  group('editor', () {
+  group('screens', () {
     late UserSettings settings;
     tearDown(() => db.close());
 
@@ -468,223 +464,6 @@ void main() {
       await tester.tap(f);
       await settle(tester);
     }
-
-    Finder chip(String label) => find.widgetWithText(ChoiceChip, label);
-
-    List<String> enabled(WidgetTester tester, List<String> labels) => [
-      for (final l in labels)
-        if (tester.widget<ChoiceChip>(chip(l)).onSelected != null) l,
-    ];
-
-    List<String> notices(WidgetTester tester) => [
-      for (final h in tester.widgetList<HintText>(find.byType(HintText)))
-        if (h.notice) h.text,
-    ];
-
-    /// Opens the editor of what [seed] creates.
-    Future<Exercise? Function()> open(
-      WidgetTester tester,
-      Future<Exercise?> Function() seed, {
-      double? bodyweightKg = 80,
-    }) async {
-      tester.view.physicalSize = const Size(411, 890);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      Exercise? existing;
-      var custom = <int, CustomEquipment>{};
-      await tester.runAsync(() async {
-        _open();
-        await SettingsRepository(db)
-            .write(AppSettingsCompanion(bodyweightKg: Value(bodyweightKg)));
-        settings = await SettingsRepository(db).get();
-        existing = await seed();
-        custom = await EquipmentRepository(db).all();
-      });
-      Exercise? saved;
-      await tester.pumpWidget(
-        app(
-          Builder(
-            builder: (context) => Scaffold(
-              body: FilledButton(
-                onPressed: () => unawaited(
-                  showExerciseEditor(
-                    context,
-                    existing: existing,
-                  ).then((e) => saved = e),
-                ),
-                child: const Text('Open'),
-              ),
-            ),
-          ),
-          custom: custom,
-        ),
-      );
-      await tap(tester, find.text('Open'));
-      return () => saved;
-    }
-
-    const types = ['Weights', 'Bodyweight', 'Reps only', 'Time', 'Distance'];
-    const modes = ['Unweighted', 'Weighted', 'Assisted'];
-
-    testWidgets('logged weights lock the type and the load', (tester) async {
-      await open(tester, () async {
-        final e = await _create(_body, mode: LoadMode.added);
-        await _log(e, [10]);
-        return e;
-      });
-      expect(enabled(tester, types), ['Bodyweight']);
-      expect(enabled(tester, modes), ['Weighted']);
-      expect(
-        find.text('The other types don’t fit your logged sets.'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('The others don’t fit your logged sets.'),
-        findsOneWidget,
-      );
-      expect(notices(tester), isEmpty);
-      await close(tester);
-    });
-
-    testWidgets('sets without a weight can drop the body weight', (
-      tester,
-    ) async {
-      final saved = await open(tester, () async {
-        final e = await _create(_body);
-        await _log(e, [null]);
-        return e;
-      });
-      expect(enabled(tester, types), ['Bodyweight', 'Reps only']);
-      expect(enabled(tester, modes), modes);
-      await tap(tester, chip('Reps only'));
-      expect(notices(tester), ['Past volume will be recalculated.']);
-      expect(find.text('Unweighted'), findsNothing);
-      await tap(tester, find.text('Save'));
-      expect(saved()?.trackingType, _reps);
-      await close(tester);
-    });
-
-    testWidgets('changes to how logged sets count are announced', (
-      tester,
-    ) async {
-      await open(tester, () async {
-        final e = await _create(
-          _weights,
-          equipment: Equipment.barbell,
-          entry: PlateEntry.oneSide,
-        );
-        await _log(e, [40]);
-        return e;
-      });
-      const reads =
-          'Weights entered so far keep their numbers and now count this way.';
-      const volume = 'Past volume will be recalculated.';
-      expect(notices(tester), isEmpty);
-      await tap(tester, chip('One end'));
-      expect(notices(tester), ['$reads $volume']);
-      await tap(tester, chip('Per side'));
-      expect(notices(tester), isEmpty);
-      await tap(tester, find.text('Reps per side'));
-      expect(notices(tester), [volume]);
-      await tap(tester, find.text('Reps per side'));
-      // So is what another equipment changes along the way.
-      await tap(tester, chip('Machine'));
-      expect(notices(tester), ['$reads $volume']);
-      await tap(tester, chip('Dumbbell'));
-      expect(notices(tester), ['$reads $volume']);
-      expect(
-        tester.widget<ChoiceChip>(chip('Total')).selected,
-        isTrue,
-        reason: 'logged weights are not made a pair',
-      );
-      await tap(tester, chip('Each of two'));
-      expect(notices(tester), [reads], reason: 'still counted twice');
-
-      // Back where it started, there is nothing to discard.
-      await tap(tester, chip('Barbell'));
-      expect(tester.widget<ChoiceChip>(chip('Per side')).selected, isTrue);
-      await tap(tester, find.byTooltip('Close'));
-      expect(find.text('Edit exercise'), findsNothing);
-      await close(tester);
-    });
-
-    testWidgets('a new exercise asks for what its type needs', (tester) async {
-      final saved = await open(tester, () async => null, bodyweightKg: null);
-      await tester.enterText(find.byType(TextField).first, 'Swim');
-      await tap(tester, find.text('Main muscle'));
-      await tap(tester, find.widgetWithText(ListTile, 'Back'));
-
-      // Bands mostly have no weight to enter.
-      expect(find.text('Use Reps only'), findsNothing);
-      await tap(tester, chip('Band'));
-      await tap(tester, find.text('Use Reps only'));
-      expect(tester.widget<ChoiceChip>(chip('Reps only')).selected, isTrue);
-      expect(find.text('Use Reps only'), findsNothing);
-
-      // Without a body weight there is a way to set it.
-      await tap(tester, chip('Bodyweight'));
-      expect(notices(tester), ['Volume and e1RM need your body weight.']);
-      await tap(tester, find.text('Set body weight'));
-      await tester.enterText(find.byType(TextField).last, '80');
-      await tap(
-        tester,
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Save'),
-        ),
-      );
-      expect(notices(tester), isEmpty);
-
-      await tap(tester, chip('Distance'));
-      expect(enabled(tester, modes.take(2).toList()), hasLength(2));
-      expect(chip('Assisted'), findsNothing);
-      expect(find.text('Reps per side'), findsNothing);
-      expect(tester.widget<ChoiceChip>(chip('Kilometers')).selected, isTrue);
-      await tap(tester, chip('Meters'));
-      await tap(tester, find.text('Create'));
-      final e = saved()!;
-      expect(
-        (e.trackingType, e.distanceUnit),
-        (TrackingType.distance, DistanceUnit.m),
-      );
-      expect(e.distanceIn(WeightUnit.kg), DistanceUnit.m);
-      await close(tester);
-    });
-
-    testWidgets('kettlebells, cables and carries can be a pair', (
-      tester,
-    ) async {
-      await open(tester, () async => null);
-      expect(find.text('Each of two'), findsNothing);
-      for (final q in ['Kettlebell', 'Cable']) {
-        await tap(tester, chip(q));
-        expect(tester.widget<ChoiceChip>(chip('Total')).selected, isTrue);
-        expect(
-          find.text('One ${q.toLowerCase()}, or two added up.'),
-          findsOneWidget,
-        );
-      }
-      await tap(tester, chip('Dumbbell'));
-      expect(
-        find.text('Enter the weight of one. Volume counts both.'),
-        findsOneWidget,
-      );
-      // Both at once count four times the weight.
-      expect(find.textContaining('split squat'), findsNothing);
-      await tap(tester, find.text('Reps per side'));
-      expect(find.textContaining('split squat'), findsOneWidget);
-      await tap(tester, chip('Total'));
-      expect(find.textContaining('split squat'), findsNothing);
-      // A carry has no volume to talk about.
-      await tap(tester, chip('Distance'));
-      expect(chip('Each of two'), findsNothing);
-      await tap(tester, chip('Weighted'));
-      await tap(tester, chip('Each of two'));
-      expect(find.text('Enter the weight of one.'), findsOneWidget);
-      expect(tester.widget<ChoiceChip>(chip('Meters')).selected, isTrue);
-      expect(tester.takeException(), isNull);
-      await close(tester);
-    });
 
     testWidgets('an archived exercise with sessions offers no delete', (
       tester,

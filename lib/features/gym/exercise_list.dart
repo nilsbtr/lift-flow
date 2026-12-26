@@ -16,7 +16,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../../widgets/picker.dart';
-import 'exercise_editor_sheet.dart';
+import 'exercise_editor_screen.dart';
 import 'exercise_picker_sheet.dart';
 
 /// Offers the suggestions and creating one. Picking stores them, so there is

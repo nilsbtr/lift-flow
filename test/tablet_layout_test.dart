@@ -358,10 +358,9 @@ void main() {
     await settle(tester);
     expect(find.text('No matching exercises'), findsOneWidget);
     await tap(tester, find.text('Create “Zottman”'));
-    expect(
-      find.widgetWithText(TextField, 'Zottman').hitTestable(),
-      findsOneWidget,
-    );
+    // It has its name already, so the next question is open.
+    expect(find.text('What do you use?').hitTestable(), findsOneWidget);
+    expect(find.text('Zottman').hitTestable(), findsOneWidget);
     await back(tester);
     await tap(tester, find.byTooltip('Close search'));
     expect(find.byType(TextField), findsNothing);

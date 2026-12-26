@@ -455,15 +455,15 @@ int? _restOrNull(Map<String, Object?> m) =>
 
 /// An assisted exercise has a negative target.
 double? _targetOrNull(Map<String, Object?> m, [String k = 'targetWeightKg']) =>
-    _numOrNull(m, k, min: -2000, max: 2000);
+    _numOrNull(m, k, min: -kMaxSetKg, max: kMaxSetKg);
 
 ({int? min, int? max}) _repsOrNull(
   Map<String, Object?> m,
   String minKey,
   String maxKey,
 ) {
-  final min = _intOrNull(m, minKey, min: 1, max: 100);
-  final max = _intOrNull(m, maxKey, min: 1, max: 100);
+  final min = _intOrNull(m, minKey, min: 1, max: kMaxPlannedReps);
+  final max = _intOrNull(m, maxKey, min: 1, max: kMaxPlannedReps);
   if (min != null && max != null && max < min) _fail('invalid reps range');
   return (min: min, max: max);
 }
@@ -796,7 +796,7 @@ ParsedBackup parseBackup(Uint8List bytes) {
       final sets = <WorkoutSetsCompanion>[];
       for (final rawSet in _list(e, 'sets')) {
         final st = _map(rawSet, 'set');
-        final load = _numOrNull(st, 'loadKg', min: -2000, max: 2000);
+        final load = _numOrNull(st, 'loadKg', min: -kMaxSetKg, max: kMaxSetKg);
         // Older versions let the load mode change after sets were logged, so
         // any sign is fine on top of the body weight.
         if (type == TrackingType.weights && load != null && load < 0) {
@@ -817,14 +817,14 @@ ParsedBackup parseBackup(Uint8List bytes) {
             workoutExerciseId: 0,
             position: _int(st, 'position', min: 0),
             loadKg: Value(load),
-            reps: Value(_intOrNull(st, 'reps', min: 0, max: 1000)),
+            reps: Value(_intOrNull(st, 'reps', min: 0, max: kMaxSetReps)),
             isCompleted: Value(_bool(st, 'isCompleted')),
             completedAt: Value(_dateOrNull(st, 'completedAt')),
             setType: Value(setType),
             rpe: Value(v3 ? _numOrNull(st, 'rpe', min: 1, max: 10) : null),
             note: Value(v3 ? _strOrNull(st, 'note', max: 500) : null),
             durationSeconds: Value(
-              v3 ? _intOrNull(st, 'durationSeconds', min: 0, max: 86400) : null,
+              v3 ? _intOrNull(st, 'durationSeconds', min: 0, max: kMaxSetSeconds) : null,
             ),
             distanceM: Value(
               v3 ? _numOrNull(st, 'distanceM', min: 0, max: 1000000) : null,

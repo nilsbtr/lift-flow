@@ -40,7 +40,7 @@ Future<void> main() async {
     WorkoutRepository(db).getLive(),
     RestRepository(db).get(),
     notifications.init(),
-    AppIcons.precache(),
+    precachePictures(),
     PackageInfo.fromPlatform(),
     // Drops a past workout abandoned by a killed app.
     WorkoutRepository(db).purgeEmpty(),

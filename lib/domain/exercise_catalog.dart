@@ -63,6 +63,9 @@ const _hams = MuscleGroup.hamstrings;
 const _glutes = MuscleGroup.glutes;
 const _calves = MuscleGroup.calves;
 
+const _fullBody = MuscleGroup.fullBody;
+const _other = MuscleGroup.other;
+
 const _none = Equipment.none;
 const _barbell = Equipment.barbell;
 const _szBar = Equipment.szBar;
@@ -223,6 +226,15 @@ final _entries = [
     perSide: true,
     pair: true,
   ),
+  _e('Wall sit', _quads, _none, also: [_glutes], type: _time),
+  _e(
+    'Sled push',
+    _quads,
+    _none,
+    also: [_glutes, _calves],
+    type: _distance,
+    load: _added,
+  ),
   _e(
     'Dumbbell lunge',
     _quads,
@@ -244,15 +256,17 @@ final _entries = [
   _e('Standing calf raise', _calves, _machine),
   _e('Seated calf raise', _calves, _machine, plates: true),
 
-  _e('Power clean', MuscleGroup.fullBody, _barbell),
+  _e('Power clean', _fullBody, _barbell),
+  _e('Burpee', _fullBody, _none, type: _reps),
   // Rowers count metres everywhere.
   _e(
     'Rowing machine',
-    MuscleGroup.fullBody,
+    _fullBody,
     _machine,
     type: _distance,
     unit: DistanceUnit.m,
   ),
-  _e('Running', MuscleGroup.other, _none, type: _distance),
-  _e('Cycling', MuscleGroup.other, _none, type: _distance),
+  _e('Running', _other, _none, type: _distance),
+  _e('Cycling', _other, _none, type: _distance),
+  _e('Stair climber', _other, _none, type: _time),
 ];

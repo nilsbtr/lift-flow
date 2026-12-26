@@ -11,7 +11,7 @@ import '../../providers.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/picker.dart';
-import 'exercise_editor_sheet.dart';
+import 'exercise_editor_screen.dart';
 
 /// Multi-select exercise picker. Returns the chosen exercises in tap order,
 /// or null when dismissed. It also offers the exercises of `exerciseCatalog`,
@@ -138,7 +138,11 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       return Navigator.pop(context, [created]);
     }
     setState(() {
-      _selected.add(created);
+      // It may have got the name of a chosen suggestion.
+      final key = exerciseKey(created.name);
+      _selected
+        ..removeWhere((e) => e.isSuggestion && exerciseKey(e.name) == key)
+        ..add(created);
       _query.clear();
     });
   }

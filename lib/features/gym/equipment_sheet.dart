@@ -9,7 +9,6 @@ import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
-import 'exercise_form.dart';
 
 /// Adds equipment, or edits or deletes [existing]. Returns what was saved.
 Future<CustomEquipment?> showEquipmentSheet(
@@ -192,9 +191,10 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
             ),
           ),
           const SizedBox(height: Space.sm),
-          FormSwitch(
-            title: 'Loaded with plates',
-            subtitle: 'Shows which plates to load on each side.',
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Loaded with plates'),
+            subtitle: const Text('Shows which plates to load on each side.'),
             value: _plates,
             onChanged: (v) => setState(() {
               _plates = v;

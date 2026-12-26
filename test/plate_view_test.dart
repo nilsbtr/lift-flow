@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -15,7 +14,6 @@ import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/domain/equipment.dart';
 import 'package:lift_flow/domain/loading.dart';
 import 'package:lift_flow/domain/units.dart';
-import 'package:lift_flow/features/gym/exercise_editor_sheet.dart';
 import 'package:lift_flow/features/workout/next_load.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';
@@ -502,66 +500,6 @@ void main() {
       await settle(tester);
       expect(find.byType(TextField), findsWidgets);
       expect(find.byType(BarView), findsNothing);
-      await close(tester);
-    });
-
-    testWidgets('the editor asks how plates are entered', (tester) async {
-      view(tester, const Size(320, 640));
-      await tester.runAsync(() async {
-        db = AppDatabase(NativeDatabase.memory());
-        settings = await SettingsRepository(db).get();
-      });
-      Exercise? saved;
-      await tester.pumpWidget(
-        app(
-          1,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: FilledButton(
-                onPressed: () => unawaited(
-                  showExerciseEditor(context).then((e) => saved = e),
-                ),
-                child: const Text('Open'),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
-      Future<void> tap(Finder f) async {
-        await tester.ensureVisible(f);
-        await tester.pumpAndSettle();
-        await tester.tap(f);
-        await tester.pumpAndSettle();
-      }
-
-      await tester.enterText(find.byType(TextField).first, 'Leg press');
-      await tap(find.text('Main muscle'));
-      await tap(find.widgetWithText(ListTile, 'Quads'));
-
-      final options = find.text('Weight you enter'.toUpperCase());
-      expect(options, findsNothing);
-      await tap(find.widgetWithText(ChoiceChip, 'Barbell'));
-      expect(options, findsOneWidget);
-      expect(find.text('The bar and all plates.'), findsOneWidget);
-      expect(find.text('Loaded with plates'), findsNothing);
-      await tap(find.widgetWithText(ChoiceChip, 'Machine'));
-      expect(options, findsNothing);
-      await tap(find.text('Loaded with plates'));
-      expect(find.text('All plates together.'), findsOneWidget);
-      await tap(find.widgetWithText(ChoiceChip, 'Per side'));
-      expect(
-        find.text('The plates on one side. Volume counts the plates of both.'),
-        findsOneWidget,
-      );
-      await tap(find.text('Create'));
-      await settle(tester);
-      expect(
-        (saved?.takesPlates, saved?.plateEntry),
-        (true, PlateEntry.oneSide),
-      );
-      expect(tester.takeException(), isNull);
       await close(tester);
     });
   });

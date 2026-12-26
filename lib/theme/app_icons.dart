@@ -14,14 +14,15 @@ class AppIconData {
 
 /// Streamline Flex free icons (CC BY 4.0, streamlinehq.com): line by default,
 /// solid for active states. plus, minus, close, chevron_right, arrow_left,
-/// more, drag, play_solid, sort, dumbbell(_solid) and trash are custom, drawn
-/// to match, since the free set lacks them.
+/// arrow_right, more, drag, play_solid, sort, dumbbell(_solid) and trash are
+/// custom, drawn to match, since the free set lacks them.
 abstract final class AppIcons {
   static const plus = AppIconData('plus');
   static const minus = AppIconData('minus');
   static const close = AppIconData('close');
   static const chevronRight = AppIconData('chevron_right');
   static const arrowLeft = AppIconData('arrow_left');
+  static const arrowRight = AppIconData('arrow_right');
   static const more = AppIconData('more');
   static const drag = AppIconData('drag');
   static const playSolid = AppIconData('play_solid');
@@ -60,21 +61,23 @@ abstract final class AppIcons {
   static const openExternal = AppIconData('open_external');
   static const addExercise = AppIconData('add_exercise');
 
-  static final _pictures = <String, PictureInfo>{};
+}
 
-  /// Decodes every icon up front so [AppIcon] paints on its first frame.
-  static Future<void> precache() async {
-    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-    final assets = manifest.listAssets().where(
-      (a) => a.startsWith('assets/icons/'),
-    );
-    await Future.wait([
-      for (final asset in assets)
+final _pictures = <String, PictureInfo>{};
+
+/// The decoded picture of an asset. Null until [precachePictures] is done.
+PictureInfo? pictureOf(String asset) => _pictures[asset];
+
+/// Decodes every icon and drawing up front, so they paint on their first frame.
+Future<void> precachePictures() async {
+  final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+  await Future.wait([
+    for (final asset in manifest.listAssets())
+      if (asset.endsWith('.svg'))
         vg.loadPicture(AssetBytesLoader(asset), null).then((p) {
           _pictures[asset] = p;
         }),
-    ]);
-  }
+  ]);
 }
 
 /// Drop-in replacement for [Icon] that renders an [AppIconData].
@@ -94,7 +97,7 @@ class AppIcon extends StatelessWidget {
     if (opacity != null && opacity < 1) {
       color = color.withValues(alpha: color.a * opacity);
     }
-    final picture = AppIcons._pictures[icon.asset];
+    final picture = pictureOf(icon.asset);
     // Center keeps the glyph at [size] when a parent forces larger constraints,
     // matching [Icon].
     return ExcludeSemantics(

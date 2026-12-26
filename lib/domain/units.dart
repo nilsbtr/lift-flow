@@ -175,6 +175,12 @@ String fmtClock(int seconds) {
 /// Longest time of a set in seconds, as backups accept it.
 const int kMaxSetSeconds = 86400;
 
+/// The most reps of a set, and of a planned one, and the most weight. A backup
+/// with more can’t be imported.
+const int kMaxSetReps = 1000;
+const int kMaxPlannedReps = 100;
+const double kMaxSetKg = 2000;
+
 /// Longest distance of a set in metres, as backups accept it.
 const double kMaxSetMetres = 1000000;
 
