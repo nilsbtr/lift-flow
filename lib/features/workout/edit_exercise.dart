@@ -8,7 +8,8 @@ import 'workout_controller.dart';
 
 /// Opens the editor of [exercise]. The live workout, and the one that is open
 /// with [workoutId], have their own copy of its sets: they store it first,
-/// because the editor may convert what is stored, and follow afterwards.
+/// because the editor may convert what is stored, and follow before it closes,
+/// so nobody types over a set that still has its old numbers.
 Future<void> editExercise(
   BuildContext context,
   WidgetRef ref,
@@ -25,9 +26,13 @@ Future<void> editExercise(
     await editor.writeOut();
   }
   if (!context.mounted) return;
-  final updated = await showExerciseEditor(context, existing: exercise);
-  if (updated == null) return;
-  for (final editor in open) {
-    await editor.refreshExercise(updated);
-  }
+  await showExerciseEditor(
+    context,
+    existing: exercise,
+    onSaved: (updated) async {
+      for (final editor in open) {
+        await editor.refreshExercise(updated);
+      }
+    },
+  );
 }

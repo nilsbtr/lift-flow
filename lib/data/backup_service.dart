@@ -457,14 +457,17 @@ int? _restOrNull(Map<String, Object?> m) =>
 double? _targetOrNull(Map<String, Object?> m, [String k = 'targetWeightKg']) =>
     _numOrNull(m, k, min: -kMaxSetKg, max: kMaxSetKg);
 
+/// Older versions could plan as many reps as had been logged. More than
+/// [kMaxPlannedReps] are no target.
 ({int? min, int? max}) _repsOrNull(
   Map<String, Object?> m,
   String minKey,
   String maxKey,
 ) {
-  final min = _intOrNull(m, minKey, min: 1, max: kMaxPlannedReps);
-  final max = _intOrNull(m, maxKey, min: 1, max: kMaxPlannedReps);
+  final min = _intOrNull(m, minKey, min: 1, max: kMaxSetReps);
+  final max = _intOrNull(m, maxKey, min: 1, max: kMaxSetReps);
   if (min != null && max != null && max < min) _fail('invalid reps range');
+  if ((max ?? min ?? 0) > kMaxPlannedReps) return (min: null, max: null);
   return (min: min, max: max);
 }
 
@@ -816,7 +819,8 @@ ParsedBackup parseBackup(Uint8List bytes) {
           WorkoutSetsCompanion.insert(
             workoutExerciseId: 0,
             position: _int(st, 'position', min: 0),
-            loadKg: Value(load),
+            // Reps only has none, and it wouldn’t show.
+            loadKg: Value(type == TrackingType.reps ? null : load),
             reps: Value(_intOrNull(st, 'reps', min: 0, max: kMaxSetReps)),
             isCompleted: Value(_bool(st, 'isCompleted')),
             completedAt: Value(_dateOrNull(st, 'completedAt')),

@@ -1450,17 +1450,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       final kg = reps ? null : s.loadKg;
       // Stored that way already, see [ExerciseRepository.update].
       if (s.isCompleted) return s.copyWith(loadKg: Value(kg));
-      final plan = s.plan.fitting(e);
-      final u = s.copyWith(
-        loadKg: Value(kg),
-        setType: setTypeFits(e, s.setType) ? s.setType : SetType.normal,
-        targetType: Value(s.targetType == null ? null : plan.type),
-        targetLoadKg: Value(plan.loadKg),
-        targetRepsMin: Value(plan.repsMin),
-        targetRepsMax: Value(plan.repsMax),
-        targetSeconds: Value(plan.seconds),
-        targetDistanceM: Value(plan.metres),
-      );
+      final u = s.copyWith(loadKg: Value(kg)).fitting(e);
       return u == s ? s : _dirty[s.id] = u;
     }
 

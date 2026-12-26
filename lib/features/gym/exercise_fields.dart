@@ -287,7 +287,7 @@ class EquipmentFields extends ConsumerWidget {
     final own = custom[draft.customId];
     final equipment = draft.equipment;
     final weights = draft.type == TrackingType.weights;
-    final ownNames = {for (final q in custom.values) q.name};
+    final ownNames = {for (final q in custom.values) q.name.toLowerCase()};
     final repsOnly = logged?.allowsType(saved.type, TrackingType.reps) ?? false;
 
     void use(Equipment q, {int? customId}) => onChanged(
@@ -312,7 +312,8 @@ class EquipmentFields extends ConsumerWidget {
             for (final q in Equipment.values)
               if (equipment == q && own == null ||
                   // Own equipment may have the name of a kind added later.
-                  q != Equipment.other && !ownNames.contains(q.label))
+                  q != Equipment.other &&
+                      !ownNames.contains(q.label.toLowerCase()))
                 ChoiceChip(
                   label: Text(q.label),
                   selected: equipment == q,
@@ -475,7 +476,7 @@ class LoggingFields extends ConsumerWidget {
                 'Volume counts all plates for each side. If each arm has its '
                     'own plates, choose One end.',
             }),
-          if ((rewrite?.changesCount ?? false) && (logged?.any ?? false))
+          if ((rewrite?.changesCount ?? false) && (logged?.hasCounts ?? false))
             _converts(type.hasReps ? 'reps' : 'times'),
         ],
       ],

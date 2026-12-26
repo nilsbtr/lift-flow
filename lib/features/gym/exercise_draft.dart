@@ -74,7 +74,7 @@ class ExerciseDraft {
         ? Equipment.machine
         : g.equipment;
     if (said != null && said != d.equipment) {
-      d = d._doneWith(said, customId: own?.id, helped: helped);
+      d = d._doneWith(said, own: own, helped: helped);
     }
     if (own == null && g.plateLoaded) d = d.copyWith(takesPlates: true);
     if (g.oneEnd && d.equipment.isBar) d = d.copyWith(entry: PlateEntry.oneEnd);
@@ -222,10 +222,11 @@ class ExerciseDraft {
 
   /// The same movement with another [equipment], logged the way that is usual
   /// for it. Lunges still go one leg at a time, whatever is in the hands, but a
-  /// row with both needn’t go one arm at a time.
+  /// row with both needn’t go one arm at a time. On a cable that isn’t due to
+  /// the equipment.
   ExerciseDraft _doneWith(
     Equipment equipment, {
-    required int? customId,
+    required CustomEquipment? own,
     required bool helped,
   }) {
     final timed =
@@ -240,6 +241,8 @@ class ExerciseDraft {
         LoadMode.assisted,
       ),
       Equipment.band || Equipment.machine when timed => (type, mode),
+      // Only a bar is sure to be a weight.
+      Equipment.other when timed && own?.barWeightKg == null => (type, mode),
       // It helps with a pull-up and makes a push-up harder.
       Equipment.band
           when type == TrackingType.bodyweight && mode != LoadMode.none =>
@@ -254,8 +257,9 @@ class ExerciseDraft {
       type: newType,
       mode: newMode,
       equipment: equipment,
-      customId: customId,
-      perSide: perSide && (pair ?? true),
+      customId: own?.id,
+      perSide: perSide && (pair != false || this.equipment == Equipment.cable),
+      distanceUnit: newType == TrackingType.distance ? distanceUnit : null,
     );
   }
 

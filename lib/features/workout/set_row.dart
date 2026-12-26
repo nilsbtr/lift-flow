@@ -310,8 +310,10 @@ class _SetRowState extends ConsumerState<SetRow> {
     final prev = ex.previousFor(widget.index);
     // While typing in a set on a bar, its plates show under the row.
     final plates = _typing && !done && !widget.pictured ? _plates() : null;
-    final target = widget.showTarget && !done && s.plan.hasTarget
-        ? 'Target ${fmtPlan(s.plan, ex.exercise, widget.unit)}'
+    final plan = fmtPlan(s.plan, ex.exercise, widget.unit);
+    final target =
+        widget.showTarget && !done && s.plan.hasTarget && plan.isNotEmpty
+        ? 'Target $plan'
         : null;
 
     final prevText = prev == null

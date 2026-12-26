@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 
 import '../data/database.dart';
@@ -138,6 +139,20 @@ extension PlannedSet on WorkoutSet {
     seconds: targetSeconds,
     metres: targetDistanceM,
   );
+
+  /// This open set without the type and the targets that [e] can't have.
+  WorkoutSet fitting(Exercise e) {
+    final p = plan.fitting(e);
+    return copyWith(
+      setType: setTypeFits(e, setType) ? setType : SetType.normal,
+      targetType: Value(targetType == null ? null : p.type),
+      targetLoadKg: Value(p.loadKg),
+      targetRepsMin: Value(p.repsMin),
+      targetRepsMax: Value(p.repsMax),
+      targetSeconds: Value(p.seconds),
+      targetDistanceM: Value(p.metres),
+    );
+  }
 }
 
 /// Reps from a min and a max field, whatever is in them: a lone max is the

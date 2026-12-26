@@ -44,7 +44,12 @@ class ExerciseGuess {
   bool get oneSide => oneArm || oneLeg;
 
   bool get isEmpty =>
-      like == null && equipment == null && mode == null && !oneSide;
+      like == null &&
+      equipment == null &&
+      mode == null &&
+      !oneSide &&
+      !oneEnd &&
+      !plateLoaded;
 }
 
 const _equipment = {
@@ -142,8 +147,9 @@ const _german = {
   'maschine': 'machine',
   'einarmig': 'single arm',
   'einbeinig': 'single leg',
-  'bankdrücken': 'bench press',
+  'schrägbankdrücken': 'incline bench press',
   'schrägbank': 'incline bench press',
+  'bankdrücken': 'bench press',
   'schulterdrücken': 'shoulder press',
   'seitheben': 'lateral raise',
   'frontheben': 'front raise',

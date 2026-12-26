@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../domain/equipment.dart';
 import '../domain/logged_sets.dart';
 import '../domain/records.dart';
+import '../domain/set_plan.dart';
 import '../domain/set_rewrite.dart';
 import '../domain/units.dart';
 import 'database.dart';
@@ -178,6 +179,10 @@ class ExerciseRepository {
       final mode = logged.allowsMode(current.loadMode, loadMode.forType(type))
           ? loadMode.forType(type)
           : current.loadMode;
+      final refit = type != current.trackingType || mode != current.loadMode;
+      // What it didn’t show so far must not come back with another meaning.
+      if (refit) await _refit(current);
+      final adds = type == TrackingType.weights || mode == LoadMode.added;
       final plates = _plates(
         type,
         equipment ?? current.equipment,
@@ -196,7 +201,10 @@ class ExerciseRepository {
               ? const Value.absent()
               : Value(equipment == Equipment.other ? customEquipmentId : null),
           perSide: Value.absentIfNull(perSide),
-          perDumbbell: Value.absentIfNull(perDumbbell),
+          // Weights from before it had none still count as they were entered.
+          perDumbbell: adds || !logged.added
+              ? Value.absentIfNull(perDumbbell)
+              : const Value.absent(),
           takesPlates: Value(plates.takesPlates),
           plateEntry: Value(plates.entry),
           distanceUnit: distanceUnit,
@@ -219,11 +227,37 @@ class ExerciseRepository {
       }
       if (rewrite != null) await _rewrite(id, rewrite);
       final saved = (await getById(id))!;
+      if (refit) await _refit(saved);
       if (rewrite != null ||
           saved.trackingType != current.trackingType ||
           saved.perSide != current.perSide ||
           saved.doubleLoad != current.doubleLoad) {
         await _recomputeVolumes(id);
+      }
+    });
+  }
+
+  /// Drops what [e] doesn’t record from its planned sets and from the plans of
+  /// its open ones.
+  Future<void> _refit(Exercise e) async {
+    final sets = await _setsOf(e.id).get();
+    final plans = await _plansOf(e.id).get();
+    await _db.batch((b) {
+      for (final s in sets) {
+        final now = s.isCompleted ? s : s.fitting(e);
+        if (now != s) b.replace(_db.workoutSets, now);
+      }
+      for (final p in plans) {
+        final plan = SetPlan.fromRow(p).fitting(e);
+        final now = p.copyWith(
+          setType: plan.type,
+          loadKg: Value(plan.loadKg),
+          repsMin: Value(plan.repsMin),
+          repsMax: Value(plan.repsMax),
+          durationSeconds: Value(plan.seconds),
+          distanceM: Value(plan.metres),
+        );
+        if (now != p) b.replace(_db.templateSets, now);
       }
     });
   }
@@ -281,8 +315,8 @@ class ExerciseRepository {
           }).length,
       tooLight: [
         for (final s in all)
-          if (!s.setType.isWarmup &&
-              [s.loadKg, s.targetLoadKg].any(rewrite.rulesOut))
+          if (!s.setType.isWarmup && rewrite.rulesOut(s.loadKg) ||
+              !s.plan.type.isWarmup && rewrite.rulesOut(s.targetLoadKg))
             s,
         for (final p in plans)
           if (!p.setType.isWarmup && rewrite.rulesOut(p.loadKg)) p,
@@ -322,15 +356,18 @@ class ExerciseRepository {
       (p.repsMax ?? p.repsMin ?? 0) > kMaxPlannedReps ||
       (p.durationSeconds ?? 0) > kMaxSetSeconds;
 
-  static WorkoutSet _rewrittenSet(WorkoutSet s, SetRewrite x) => s.copyWith(
-    loadKg: Value(x.load(s.loadKg)),
-    reps: Value(x.count(s.reps)),
-    durationSeconds: Value(x.count(s.durationSeconds)),
-    targetLoadKg: Value(x.load(s.targetLoadKg)),
-    targetRepsMin: Value(x.count(s.targetRepsMin)),
-    targetRepsMax: Value(x.count(s.targetRepsMax)),
-    targetSeconds: Value(x.count(s.targetSeconds)),
-  );
+  static WorkoutSet _rewrittenSet(WorkoutSet s, SetRewrite x) {
+    final target = x.range(s.targetRepsMin, s.targetRepsMax);
+    return s.copyWith(
+      loadKg: Value(x.load(s.loadKg)),
+      reps: Value(x.count(s.reps)),
+      durationSeconds: Value(x.count(s.durationSeconds)),
+      targetLoadKg: Value(x.load(s.targetLoadKg)),
+      targetRepsMin: Value(target.min),
+      targetRepsMax: Value(target.max),
+      targetSeconds: Value(x.count(s.targetSeconds)),
+    );
+  }
 
   /// Whether [now] says something else about what was lifted than [s].
   static bool _logsNew(WorkoutSet s, WorkoutSet now) =>
@@ -338,12 +375,15 @@ class ExerciseRepository {
       now.reps != s.reps ||
       now.durationSeconds != s.durationSeconds;
 
-  static TemplateSet _rewrittenPlan(TemplateSet p, SetRewrite x) => p.copyWith(
-    loadKg: Value(x.load(p.loadKg)),
-    repsMin: Value(x.count(p.repsMin)),
-    repsMax: Value(x.count(p.repsMax)),
-    durationSeconds: Value(x.count(p.durationSeconds)),
-  );
+  static TemplateSet _rewrittenPlan(TemplateSet p, SetRewrite x) {
+    final reps = x.range(p.repsMin, p.repsMax);
+    return p.copyWith(
+      loadKg: Value(x.load(p.loadKg)),
+      repsMin: Value(reps.min),
+      repsMax: Value(reps.max),
+      durationSeconds: Value(x.count(p.durationSeconds)),
+    );
+  }
 
   Future<void> _rewrite(int id, SetRewrite rewrite) async {
     final sets = await _setsOf(id).get();
@@ -406,7 +446,7 @@ class ExerciseRepository {
   }
 
   /// What its sets hold, including typed ones of a running workout, and
-  /// whether templates plan a weight.
+  /// what templates plan.
   Future<LoggedSets> loggedSets(int exerciseId) async {
     final we = _db.workoutExercises;
     final s = _db.workoutSets;
@@ -433,7 +473,11 @@ class ExerciseRepository {
             .getSingle();
     final ts = _db.templateSets;
     final te = _db.templateExercises;
-    final planned =
+    final weights = ts.id.count(filter: ts.loadKg.isBiggerThanValue(0));
+    final counts = ts.id.count(
+      filter: ts.repsMin.isNotNull() | ts.durationSeconds.isNotNull(),
+    );
+    final plans =
         await (_db.selectOnly(ts).join([
                 innerJoin(
                   te,
@@ -441,18 +485,15 @@ class ExerciseRepository {
                   useColumns: false,
                 ),
               ])
-              ..addColumns([ts.id])
-              ..where(
-                te.exerciseId.equals(exerciseId) &
-                    ts.loadKg.isBiggerThanValue(0),
-              )
-              ..limit(1))
-            .getSingleOrNull();
+              ..addColumns([weights, counts])
+              ..where(te.exerciseId.equals(exerciseId)))
+            .getSingle();
     return LoggedSets(
       any: row.read(any)! > 0,
       added: row.read(added)! > 0,
       assisted: row.read(assisted)! > 0,
-      planned: planned != null,
+      planned: plans.read(weights)! > 0,
+      plannedCounts: plans.read(counts)! > 0,
     );
   }
 

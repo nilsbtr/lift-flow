@@ -17,23 +17,35 @@ import 'exercise_draft.dart';
 import 'exercise_fields.dart';
 import 'rewrite_sheet.dart';
 
-/// Opens the create/edit exercise sheet. Returns the saved exercise.
+/// Opens the create/edit exercise sheet. Returns the saved exercise. The sheet
+/// stays open until [onSaved] is done.
 Future<Exercise?> showExerciseEditor(
   BuildContext context, {
   Exercise? existing,
   String? initialName,
+  Future<void> Function(Exercise)? onSaved,
 }) => showAppSheet<Exercise>(
   context,
   form: true,
-  (_) => ExerciseEditorSheet(existing: existing, initialName: initialName),
+  (_) => ExerciseEditorSheet(
+    existing: existing,
+    initialName: initialName,
+    onSaved: onSaved,
+  ),
 );
 
 const _maxName = 60;
 
 class ExerciseEditorSheet extends ConsumerStatefulWidget {
-  const ExerciseEditorSheet({super.key, this.existing, this.initialName});
+  const ExerciseEditorSheet({
+    super.key,
+    this.existing,
+    this.initialName,
+    this.onSaved,
+  });
   final Exercise? existing;
   final String? initialName;
+  final Future<void> Function(Exercise)? onSaved;
 
   @override
   ConsumerState<ExerciseEditorSheet> createState() =>
@@ -168,10 +180,12 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
     // Numbers that aren't used any more need no new meaning.
     bool loads(ExerciseDraft d) =>
         d.type == TrackingType.weights ||
-        d.mode.forType(d.type) != LoadMode.none;
-    final sameLoad = loads(old) && loads(draft);
+        d.mode.forType(d.type) == LoadMode.added;
+    // Older versions could take the load away from logged weights.
+    final sameLoad = loads(draft) && (loads(old) || (_logged?.added ?? false));
     final sameCount =
-        old.type == draft.type || old.type.hasReps && draft.type.hasReps;
+        draft.type != TrackingType.distance &&
+        (old.type == draft.type || old.type.hasReps && draft.type.hasReps);
     return SetRewrite.between(
       EntryRule.of(e, barKg: bar(old)),
       EntryRule(
@@ -180,7 +194,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
         pair: sameLoad ? draft.perDumbbell : e.perDumbbell,
         perSide: sameCount ? draft.perSide : e.perSide,
       ),
-      timed: !e.trackingType.hasReps,
+      type: e.trackingType,
     );
   }
 
@@ -260,7 +274,12 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
           distanceUnit: draft.distanceUnit,
         );
       }
-      if (mounted) Navigator.pop(context, saved);
+      try {
+        await widget.onSaved?.call(saved);
+      } finally {
+        // It is saved. Saving again would convert the sets twice.
+        if (mounted) Navigator.pop(context, saved);
+      }
     } on DuplicateNameException {
       if (mounted) _rejectName('You already have an exercise with this name');
     } on Exception {
@@ -273,6 +292,10 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final isNew = _isNew;
+    // The bar and the equipment can be edited from here, which [_fitted] and
+    // [_rewriteTo] go by.
+    ref.watch(customEquipmentProvider);
+    if (!isNew) ref.watch(settingsProvider);
     final rewrite = _rewriteTo(_fitted(_draft));
     return DiscardGuard(
       dirty: () => _dirty,

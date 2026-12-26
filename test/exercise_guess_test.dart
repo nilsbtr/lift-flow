@@ -32,6 +32,8 @@ void main() {
       'Kniebeugen': 'Back squat',
       'Klimmzüge': 'Pull-up',
       'Beinbeuger liegend': 'Lying leg curl',
+      'Bankdrücken': 'Bench press',
+      'Schrägbankdrücken': 'Incline bench press',
     };
     expect({for (final n in names.keys) n: like(n)}, names);
   });
@@ -41,6 +43,7 @@ void main() {
       expect(like(n), isNull, reason: n);
     }
     expect(guessExercise('Old blue thing').isEmpty, isTrue);
+    expect(guessExercise('Plate-loaded thing').isEmpty, isFalse);
   });
 
   test('every exercise of the catalogue finds itself', () {

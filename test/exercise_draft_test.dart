@@ -192,6 +192,7 @@ void main() {
         (TrackingType.bodyweight, LoadMode.assisted, Equipment.band),
       );
       expect(of('Banded pull-up').mode, LoadMode.assisted);
+      expect(of('Band Pallof press').perSide, isTrue);
     });
 
     test('can add a weight, help or a side', () {
@@ -215,6 +216,14 @@ void main() {
         (Equipment.other, 7, MuscleGroup.back),
       );
       expect(ExerciseDraft.fromName('Baggy squat', own).customId, isNull);
+      // Only a bar is sure to be a weight.
+      final row = ExerciseDraft.fromName('Bag rowing machine', own);
+      expect(
+        (row.customId, row.type, row.mode, row.distanceUnit),
+        (8, TrackingType.distance, LoadMode.none, DistanceUnit.m),
+      );
+      final hold = ExerciseDraft.fromName('Trap bar plank', own);
+      expect((hold.customId, hold.mode), (7, LoadMode.added));
     });
   });
 }

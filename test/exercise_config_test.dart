@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -88,6 +90,7 @@ Future<Exercise> _update(
   TrackingType? type,
   LoadMode? mode,
   Equipment? equipment,
+  bool? pair,
 }) async {
   await exercises.update(
     e.id,
@@ -96,6 +99,7 @@ Future<Exercise> _update(
     trackingType: type ?? e.trackingType,
     loadMode: mode ?? e.loadMode,
     equipment: equipment,
+    perDumbbell: pair,
   );
   return (await exercises.getById(e.id))!;
 }
@@ -209,6 +213,125 @@ void main() {
       await _log(e, [0]);
       await _update(e, type: _reps);
       expect((await db.select(db.workoutSets).getSingle()).loadKg, null);
+    });
+
+    test('weights it no longer takes still count as entered', () async {
+      final e = await _create(
+        _body,
+        mode: LoadMode.added,
+        equipment: Equipment.dumbbell,
+        pair: true,
+      );
+      final id = await _log(e, [10]);
+      Future<double> volume() async =>
+          (await workouts.load(id))!.workout.totalVolumeKg;
+      expect(await volume(), 1000);
+      // Older versions allowed this.
+      for (final m in [LoadMode.none, LoadMode.assisted]) {
+        await db
+            .update(db.exercises)
+            .write(ExercisesCompanion(loadMode: Value(m)));
+        // The editor doesn’t ask about pairs then.
+        final kept = await _update(e.copyWith(loadMode: m), pair: false);
+        expect((kept.perDumbbell, await volume()), (true, 1000));
+      }
+      final now = await _update(e, mode: LoadMode.added, pair: false);
+      expect((now.perDumbbell, await volume()), (false, 900));
+    });
+
+    test('a target it can’t have doesn’t come back', () async {
+      final e = await _create(
+        _body,
+        mode: LoadMode.added,
+        equipment: Equipment.dumbbell,
+        pair: true,
+      );
+      final templates = TemplateRepository(db);
+      final id = await templates.save(
+        name: 'Push',
+        items: [
+          TemplateItem(
+            exercise: e,
+            sets: const [SetPlan(loadKg: 10, repsMin: 5)],
+          ),
+        ],
+      );
+      Future<SetPlan> plan() async =>
+          (await templates.get(id))!.items.single.sets.single;
+      // Other edits leave it alone.
+      await _update(e);
+      expect(await plan(), const SetPlan(loadKg: 10, repsMin: 5));
+      final none = await _update(e, mode: LoadMode.none, pair: false);
+      await _update(none, mode: LoadMode.added, pair: false);
+      expect(await plan(), const SetPlan(repsMin: 5));
+
+      // Older versions left it in the template.
+      await db
+          .update(db.exercises)
+          .write(const ExercisesCompanion(loadMode: Value(LoadMode.none)));
+      await db
+          .update(db.templateSets)
+          .write(const TemplateSetsCompanion(loadKg: Value(10)));
+      await _update(none, mode: LoadMode.added);
+      expect(await plan(), const SetPlan(repsMin: 5));
+    });
+
+    test('knows whether templates plan reps or a time', () async {
+      final templates = TemplateRepository(db);
+      Future<(bool, bool)> planned(TrackingType type, SetPlan plan) async {
+        await db.delete(db.workoutTemplates).go();
+        await db.delete(db.exercises).go();
+        final e = await _create(type);
+        await templates.save(
+          name: 'A',
+          items: [
+            TemplateItem(exercise: e, sets: [plan]),
+          ],
+        );
+        final l = await exercises.loggedSets(e.id);
+        expect(l.any, isFalse);
+        return (l.hasWeights, l.hasCounts);
+      }
+
+      expect(await planned(_weights, const SetPlan()), (false, false));
+      expect(await planned(_weights, const SetPlan(loadKg: 40)), (true, false));
+      expect(await planned(_reps, const SetPlan(repsMin: 8)), (false, true));
+      expect(
+        await planned(TrackingType.duration, const SetPlan(seconds: 30)),
+        (false, true),
+      );
+    });
+
+    test('a backup of version 7 has no distance unit', () async {
+      await exercises.create(
+        name: 'Swim',
+        muscleGroup: MuscleGroup.fullBody,
+        trackingType: TrackingType.distance,
+        distanceUnit: DistanceUnit.m,
+      );
+      final bytes = await BackupService(db).export();
+      Uint8List file(int version, void Function(Map<String, Object?>) edit) {
+        final m = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
+        m['version'] = version;
+        edit((m['exercises']! as List<Object?>).single! as Map<String, Object?>);
+        return Uint8List.fromList(utf8.encode(jsonEncode(m)));
+      }
+
+      final old = parseBackup(file(7, (e) => e.remove('distanceUnit')));
+      expect(old.exercises.single.distanceUnit.value, null);
+      expect(
+        () => parseBackup(file(8, (e) => e['distanceUnit'] = 'ft')),
+        throwsA(isA<BackupFormatException>()),
+      );
+    });
+
+    test('a backup can’t give reps only a weight', () async {
+      final e = await _create(_reps);
+      await _log(e, [10]);
+      final backup = BackupService(db);
+      await backup.import(await backup.export());
+      final set = await db.select(db.workoutSets).getSingle();
+      expect((set.loadKg, set.reps), (null, 10));
     });
 
     test('a backup restores loads that no longer fit the exercise', () async {
@@ -358,6 +481,46 @@ void main() {
       expect((ex().bests?.mostReps, ex().bests?.e1rm), (10, null));
       await editor.refreshExercise(await _update(e, type: _body));
       expect(ex().bests?.e1rm, greaterThan(80));
+    });
+
+    test('follows a change of type made before it was opened', () async {
+      final e = await _create(_weights);
+      final id = await workouts.start();
+      final (_, sets) = await workouts.addExercise(id, e.id, position: 0);
+      await workouts.writeSets([
+        sets.single.copyWith(
+          setType: SetType.warmup,
+          targetType: const Value(SetType.warmup),
+          targetLoadKg: const Value(40),
+          targetRepsMin: const Value(10),
+        ),
+      ]);
+      await _update(e, type: TrackingType.duration);
+      final ex = await start(id);
+      final set = ex().sets.single;
+      expect((set.setType, set.targetType), (SetType.normal, SetType.normal));
+      expect(set.plan.hasTarget, isFalse);
+    });
+
+    test('drops the stopwatch and warm-ups after a change of type', () async {
+      final e = await _create(TrackingType.duration);
+      final id = await workouts.start();
+      await workouts.addExercise(id, e.id, position: 0);
+      final ex = await start(id);
+      final watch = setStopwatchProvider;
+      container.listen(watch, (_, _) {});
+      container.read(watch.notifier).start(ex().sets.single.id);
+      await editor.refreshExercise(await _update(e));
+      expect(container.read(watch), isNotNull);
+      final weights = await _update(e, type: _weights);
+      await editor.refreshExercise(weights);
+      expect(container.read(watch), isNull);
+
+      editor.setType(ex().id, ex().sets.single.id, SetType.warmup);
+      await editor.writeOut();
+      final timed = await _update(weights, type: TrackingType.duration);
+      await editor.refreshExercise(timed);
+      expect(ex().sets.single.setType, SetType.normal);
     });
 
     test('drops the stopwatch and set types that no longer fit', () async {
@@ -608,6 +771,58 @@ void main() {
       expect(tester.widget<ChoiceChip>(chip('Per side')).selected, isTrue);
       await tap(tester, find.byTooltip('Close'));
       expect(find.text('Edit exercise'), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('planned reps are announced without a logged set', (
+      tester,
+    ) async {
+      await open(tester, () async {
+        final e = await _create(_weights);
+        await TemplateRepository(db).save(
+          name: 'Push',
+          items: [
+            TemplateItem(exercise: e, sets: const [SetPlan(repsMin: 8)]),
+          ],
+        );
+        return e;
+      });
+      await tap(tester, find.text('Reps per side'));
+      expect(notices(tester), [
+        'When you save, you can convert the reps entered so far.',
+      ]);
+      await close(tester);
+    });
+
+    testWidgets('equipment edited from the form counts at once', (
+      tester,
+    ) async {
+      await open(tester, () async {
+        final trap = await EquipmentRepository(
+          db,
+        ).save(name: 'Trap bar', barWeightKg: 25);
+        final e = await _create(
+          _weights,
+          equipment: Equipment.other,
+          customId: trap.id,
+        );
+        await _log(e, [80]);
+        return e;
+      });
+      await tap(tester, chip('Per side'));
+      expect(notices(tester), hasLength(1));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ExerciseEditorSheet)),
+      );
+      final trap = container.read(customEquipmentProvider).values.single;
+      await tester.runAsync(
+        () => container
+            .read(customEquipmentProvider.notifier)
+            .save(id: trap.id, name: trap.name),
+      );
+      await settle(tester);
+      expect(chip('Per side'), findsNothing);
+      expect(notices(tester), isEmpty);
       await close(tester);
     });
 
@@ -964,6 +1179,63 @@ void main() {
         await tester.tapAt(Offset.zero);
         await settle(tester);
       }
+      await close(tester);
+    });
+
+    testWidgets('stays open until the open workouts have followed', (
+      tester,
+    ) async {
+      late Exercise e;
+      await tester.runAsync(() async {
+        _open();
+        settings = await SettingsRepository(db).get();
+        e = await _create(_weights);
+      });
+      final followed = Completer<void>();
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showExerciseEditor(
+                  context,
+                  existing: e,
+                  onSaved: (_) => followed.future,
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tap(tester, find.text('Open'));
+      await tap(tester, find.text('Save'));
+      final sheet = find.byType(ExerciseEditorSheet);
+      expect(sheet, findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(sheet, findsOneWidget, reason: 'nothing to type over yet');
+      followed.complete();
+      await settle(tester);
+      expect(sheet, findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('a kind the user added themselves shows once', (tester) async {
+      await tester.runAsync(() async {
+        _open();
+        settings = await SettingsRepository(db).get();
+      });
+      const band = CustomEquipment(id: 1, name: 'band');
+      await tester.pumpWidget(
+        app(
+          const Scaffold(body: ExerciseEditorSheet()),
+          custom: const {1: band},
+        ),
+      );
+      await settle(tester);
+      expect(find.widgetWithText(ChoiceChip, 'band'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Band'), findsNothing);
       await close(tester);
     });
 

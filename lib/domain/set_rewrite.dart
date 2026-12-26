@@ -43,24 +43,26 @@ class EntryRule {
 class SetRewrite {
   const SetRewrite._(this.from, this.to);
 
-  /// Null when the numbers mean the same either way. Those of a [timed]
-  /// exercise add up to a time, not to a volume.
+  /// Null when the numbers mean the same either way for an exercise that has
+  /// been of that [type].
   static SetRewrite? between(
     EntryRule from,
     EntryRule to, {
-    bool timed = false,
+    TrackingType type = TrackingType.weights,
   }) {
     final weight = from.entry != to.entry || from.pair != to.pair;
     final count = from.perSide != to.perSide;
     // One arm at a time instead of both together: 20 kg for 10 reps are still
-    // 20 kg for 10 reps, and as much volume.
+    // 20 kg for 10 reps, and as much volume. The body weight isn’t split
+    // between two hands, so on top of it they aren’t.
     final same =
+        (type == TrackingType.weights || !type.hasReps) &&
         from.entry == to.entry &&
         from._weights * from._sides == to._weights * to._sides;
     if (!weight && !count) return null;
     if (!same) return SetRewrite._(from, to);
     // The weight in one hand is the same, but the time of both sides isn’t.
-    return timed && count
+    return !type.hasReps && count
         ? SetRewrite._(
             EntryRule(
               entry: from.entry,
@@ -86,8 +88,8 @@ class SetRewrite {
       (from.entry == PlateEntry.total) != (to.entry == PlateEntry.total) &&
       barKg > 0;
 
-  /// The weight of that bar.
-  double get barKg => from.entry == PlateEntry.total ? to.barKg : from.barKg;
+  /// The weight of that bar: the one of the rule that counts it.
+  double get barKg => from.entry == PlateEntry.total ? from.barKg : to.barKg;
 
   double? load(double? kg) {
     // Assistance is no weight on a bar or in a hand.
@@ -110,6 +112,13 @@ class SetRewrite {
   /// Reps or seconds. Half a rep counts as one.
   int? count(int? n) =>
       n == null || !changesCount ? n : (n * from._sides / to._sides).ceil();
+
+  /// A range of reps. Null for a max that is no more than the min.
+  ({int? min, int? max}) range(int? min, int? max) {
+    final a = count(min);
+    final b = count(max);
+    return (min: a, max: changesCount && a == b ? null : b);
+  }
 
   /// Whether [n] can't be split between two sides.
   bool rounds(int? n) =>

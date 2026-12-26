@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lift_flow/data/backup_service.dart';
 import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
@@ -75,10 +76,17 @@ void main() {
 
     test('of a hold ask for the time when it was that of both sides', () {
       // 10 kg in each hand for 30 s, or in one hand after the other.
-      final x = SetRewrite.between(_pair, _oneArm, timed: true)!;
+      final x = SetRewrite.between(
+        _pair,
+        _oneArm,
+        type: TrackingType.duration,
+      )!;
       expect((x.changesLoad, x.load(10)), (false, 10));
       expect((x.changesCount, x.count(30)), (true, 15));
-      expect(SetRewrite.between(_pair, _pair, timed: true), null);
+      expect(
+        SetRewrite.between(_pair, _pair, type: TrackingType.duration),
+        null,
+      );
     });
 
     test('plates stay plates on another bar', () {
@@ -87,6 +95,37 @@ void main() {
       final x = rewrite(machine, _side);
       expect((x.load(30), x.usesBar, x.rulesOut(5)), (15, false, false));
       expect(rewrite(_side, machine).load(15), 30);
+    });
+
+    test('the bar is the one that the total counts', () {
+      const ezSide = EntryRule(entry: PlateEntry.oneSide, barKg: 10);
+      const sled = EntryRule(entry: PlateEntry.oneSide);
+      expect(rewrite(_total, ezSide).load(80), 30);
+      expect(rewrite(ezSide, _total).load(30), 80);
+      final x = rewrite(_total, sled);
+      expect((x.load(80), x.rulesOut(15), x.barKg), (30, true, 20));
+      expect(rewrite(sled, _total).load(30), 80);
+      expect(rewrite(_side, _both).load(30), 60);
+      expect(rewrite(_pair, _side).rulesOut(8), isFalse);
+    });
+
+    test('on top of the body weight, two hands are not two sides', () {
+      SetRewrite? body(EntryRule from, EntryRule to) =>
+          SetRewrite.between(from, to, type: TrackingType.bodyweight);
+      final x = body(_pair, _oneArm)!;
+      expect((x.load(10), x.count(10)), (20, 5));
+      final back = body(_oneArm, _pair)!;
+      expect((back.load(20), back.count(5)), (10, 10));
+      expect(body(_pair, _pair), null);
+    });
+
+    test('a range of reps can come down to one number', () {
+      final x = rewrite(_both, _oneArm);
+      expect(x.range(5, 6), (min: 3, max: null));
+      expect(x.range(8, 12), (min: 4, max: 6));
+      expect(x.range(7, null), (min: 4, max: null));
+      expect(x.range(null, null), (min: null, max: null));
+      expect(rewrite(_total, _side).range(5, 8), (min: 5, max: 8));
     });
   });
 
@@ -255,6 +294,48 @@ void main() {
         rewrite(_oneArm, _both),
       );
       expect((many.tooMuch, many.isPossible), (1, false));
+    });
+
+    test('a planned warm-up done as a working set rules nothing out', () async {
+      final e = await bench();
+      final id = await log(e, [(40, 5, working)]);
+      final set = (await workouts.load(id))!.exercises.single.sets.single;
+      Future<int> tooLight(SetType planned, SetType done) async {
+        await workouts.writeSets([
+          set.copyWith(
+            setType: done,
+            targetType: Value(planned),
+            targetLoadKg: const Value(15),
+          ),
+        ]);
+        final x = rewrite(_total, _side);
+        return (await exercises.previewRewrite(e.id, x)).tooLight;
+      }
+
+      expect(await tooLight(warmup, working), 0);
+      expect(await tooLight(working, warmup), 1);
+    });
+
+    test('more reps than can be planned are no target', () async {
+      final e = await bench();
+      await save(e, entry: PlateEntry.total, perSide: true);
+      final id = await log(e, [(20, 60, working)]);
+      await save(e, entry: PlateEntry.total, rewrite: rewrite(_oneArm, _both));
+      expect(await stored(), [(20, 120)]);
+      final templates = TemplateRepository(db);
+      final items = await templates.itemsFromWorkout(id);
+      expect(items.single.sets.single, const SetPlan());
+      final template = await templates.save(name: 'Pump', items: items);
+
+      // Older versions saved them.
+      await db
+          .update(db.templateSets)
+          .write(const TemplateSetsCompanion(repsMin: Value(120)));
+      final backup = BackupService(db);
+      await backup.import(await backup.export());
+      final plan = (await templates.get(template))!.items.single.sets.single;
+      expect(plan, const SetPlan());
+      expect(await stored(), [(20, 120)]);
     });
 
     test('an empty bar and the targets of an open workout count too', () async {

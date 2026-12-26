@@ -396,7 +396,7 @@ class _PlanRowState extends State<PlanRow> {
         children: [
           Expanded(
             child: _field(
-              _amrap ? 'Reps' : 'Min reps',
+              '${_amrap ? 'Reps' : 'Min reps'}${widget.exercise.countPart}',
               _min,
               _minFocus,
               _onReps,
@@ -414,7 +414,7 @@ class _PlanRowState extends State<PlanRow> {
             sign('–', padding: Space.sm),
             Expanded(
               child: _field(
-                'Max reps',
+                'Max reps${widget.exercise.countPart}',
                 _max,
                 _maxFocus,
                 _onReps,
@@ -466,7 +466,9 @@ class _PlanRowState extends State<PlanRow> {
         value: _type.hasReps
             ? _reps()
             : _field(
-                distance ? 'Distance in ${_du.label}' : 'Time',
+                distance
+                    ? 'Distance in ${_du.label}'
+                    : 'Time${widget.exercise.countPart}',
                 _value,
                 _valueFocus,
                 _onValue,
