@@ -53,6 +53,17 @@ void main() {
     }
   });
 
+  test('a weight of any kind stays one with a time or a distance', () {
+    const any = ExerciseDraft(group: MuscleGroup.core);
+    for (final d in [any, any.withKit(Kit.other)]) {
+      expect(d.fitted(null).equipment, Equipment.other);
+      for (final o in d.countOptions) {
+        expect(o.draft.kit, Kit.other, reason: o.title);
+        expect(o.draft.loadText(null).$1, 'Weight', reason: o.title);
+      }
+    }
+  });
+
   test('the movement says which weight and which reps are entered', () {
     final d = const ExerciseDraft().withKit(Kit.dumbbell, fresh: true);
     ({bool pair, bool side}) of(String title) {

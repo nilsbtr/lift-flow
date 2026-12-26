@@ -116,7 +116,10 @@ class ExerciseDraft {
     secondary: secondary,
     type: type,
     mode: mode.forType(type),
-    equipment: equipment,
+    // Only a weight of no particular kind is left without equipment.
+    equipment: type == TrackingType.weights && equipment == Equipment.none
+        ? Equipment.other
+        : equipment,
     // The equipment may have been deleted while the editor was open.
     customId: own?.id,
     perSide: perSide && type != TrackingType.distance,

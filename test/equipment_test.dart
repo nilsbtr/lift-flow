@@ -128,7 +128,7 @@ void main() {
       expect(loadingOf(machine, s, custom), (barKg: null, stepKg: 2.5));
 
       expect(exerciseSubtitle(onTrap, custom), 'Trap bar');
-      expect(exerciseSubtitle(onTrap), 'Other');
+      expect(exerciseSubtitle(onTrap), 'Weights');
       expect(exerciseSubtitle(sz), 'EZ bar');
       List<String> find(String q) => [
         for (final e in rankExercises(

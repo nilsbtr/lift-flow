@@ -453,6 +453,10 @@ extension ExerciseSetup on ExerciseDraft {
 
   /// Reps, time or distance, with or without a weight like now.
   List<SetupOption> get countOptions {
+    // Without equipment, a time or distance would be one with the body weight.
+    if (kit == Kit.other && equipment == Equipment.none) {
+      return withEquipment(Equipment.other).countOptions;
+    }
     final bare = switch (kit) {
       Kit.bodyweight || Kit.cardio || Kit.band || Kit.machine => true,
       _ => false,

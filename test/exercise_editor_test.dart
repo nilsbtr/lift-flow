@@ -422,6 +422,26 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('keeps its weight of any kind when it is timed', (
+      tester,
+    ) async {
+      final saved = await open(tester, name: 'Sandbag thing');
+      await tap(tester, tile('Other weight'));
+      await tap(tester, chip('Core'));
+      await tap(tester, button('Next'));
+      await tap(tester, half('Reps'));
+      await tap(tester, tile('Time'));
+      await tap(tester, button('Done'));
+      expect(half('Weight'), findsOneWidget);
+      expect(half('Bodyweight'), findsNothing);
+      await tap(tester, button('Create'));
+      expect(
+        (saved()?.equipment, saved()?.trackingType, saved()?.loadMode),
+        (Equipment.other, TrackingType.duration, LoadMode.added),
+      );
+      await close(tester);
+    });
+
     testWidgets('can’t have a name too long for a backup', (tester) async {
       await open(tester);
       await name(tester, '${'a' * 58}💪💪');
