@@ -77,6 +77,13 @@ abstract final class AppTheme {
     );
   }
 
+  /// App bars have the color of the [page] and take the [surface] of the bottom
+  /// bar once content scrolls below them.
+  static Color barColor({required Color page, required Color surface}) =>
+      WidgetStateColor.resolveWith(
+        (s) => s.contains(WidgetState.scrolledUnder) ? surface : page,
+      );
+
   static ThemeData _build({
     required Brightness brightness,
     required Color background,
@@ -227,10 +234,7 @@ abstract final class AppTheme {
         CardText.from(textTheme, muted: muted),
       ],
       appBarTheme: AppBarTheme(
-        // Takes the ground of the bottom bar once content scrolls below it.
-        backgroundColor: WidgetStateColor.resolveWith(
-          (s) => s.contains(WidgetState.scrolledUnder) ? surface : background,
-        ),
+        backgroundColor: barColor(page: background, surface: surface),
         foregroundColor: text,
         surfaceTintColor: Colors.transparent,
         elevation: 0,

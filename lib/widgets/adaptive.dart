@@ -73,6 +73,9 @@ class ReadableWidth extends StatelessWidget {
 /// wider than their pane and would stand out from the ground beside it once
 /// something scrolls below. Goes above the navigator, because sheets, dialogs
 /// and menus hold on to any theme they find below it.
+///
+/// On a narrow one it sets their color again: while the app fades from one
+/// theme to another, only the color for a page that isn’t scrolled is left.
 class AdaptiveTheme extends StatelessWidget {
   const AdaptiveTheme({super.key, required this.child});
   final Widget child;
@@ -80,14 +83,18 @@ class AdaptiveTheme extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final page = theme.scaffoldBackgroundColor;
     return Theme(
-      data: WindowSize.of(context) == WindowSize.compact
-          ? theme
-          : theme.copyWith(
-              appBarTheme: theme.appBarTheme.copyWith(
-                backgroundColor: theme.scaffoldBackgroundColor,
-              ),
-            ),
+      data: theme.copyWith(
+        appBarTheme: theme.appBarTheme.copyWith(
+          backgroundColor: WindowSize.of(context) == WindowSize.compact
+              ? AppTheme.barColor(
+                  page: page,
+                  surface: theme.colorScheme.surface,
+                )
+              : page,
+        ),
+      ),
       child: child,
     );
   }
