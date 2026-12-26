@@ -94,12 +94,7 @@ class _BodyweightDialogState extends State<_BodyweightDialog> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _date,
-      firstDate: DateTime(2000),
-      lastDate: _today,
-    );
+    final picked = await pickDate(context, initial: _date, last: _today);
     if (picked != null && mounted) setState(() => _date = dayOf(picked));
   }
 

@@ -36,12 +36,11 @@ class WorkoutTimesField extends ConsumerWidget {
       await ref.read(workoutEditorProvider(workoutId).notifier).setTimes(s, e);
     }
 
-    Future<TimeOfDay?> pickTime(DateTime initial, String help) =>
-        showTimePicker(
-          context: context,
-          initialTime: TimeOfDay.fromDateTime(initial),
-          helpText: help,
-        );
+    Future<TimeOfDay?> pick(DateTime initial, String help) => pickTime(
+      context,
+      initial: TimeOfDay.fromDateTime(initial),
+      helpText: help,
+    );
 
     final nextDay = dayOf(end) != dayOf(start);
     final date = _TimeTile(
@@ -49,11 +48,10 @@ class WorkoutTimesField extends ConsumerWidget {
       value: fmtRecentDay(start),
       onTap: () async {
         final now = DateTime.now();
-        final d = await showDatePicker(
-          context: context,
-          initialDate: start,
-          firstDate: DateTime(2000),
-          lastDate: now.isAfter(start) ? now : start,
+        final d = await pickDate(
+          context,
+          initial: start,
+          last: now.isAfter(start) ? now : start,
         );
         if (d == null || !context.mounted) return;
         final s = DateTime(d.year, d.month, d.day, start.hour, start.minute);
@@ -64,7 +62,7 @@ class WorkoutTimesField extends ConsumerWidget {
       label: 'Start',
       value: fmtTime(context, start),
       onTap: () async {
-        final t = await pickTime(start, 'Start time');
+        final t = await pick(start, 'Start time');
         if (t == null || !context.mounted) return;
         final s = DateTime(
           start.year,
@@ -80,7 +78,7 @@ class WorkoutTimesField extends ConsumerWidget {
       label: nextDay ? 'End, next day' : 'End',
       value: fmtTime(context, end),
       onTap: () async {
-        final t = await pickTime(end, 'End time');
+        final t = await pick(end, 'End time');
         if (t == null || !context.mounted) return;
         await save(start, endAtClock(start, t.hour, t.minute));
       },

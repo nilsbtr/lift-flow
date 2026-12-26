@@ -49,6 +49,44 @@ void main() {
     ),
   );
 
+  testWidgets('the pickers switch modes with the icons of the app', (
+    tester,
+  ) async {
+    Finder icon(AppIconData data) =>
+        find.byWidgetPredicate((w) => w is AppIcon && w.icon == data);
+
+    await pump(
+      tester,
+      opener(
+        (context) => pickDate(
+          context,
+          initial: DateTime(2026, 5, 4),
+          last: DateTime(2026, 5, 9),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(icon(AppIcons.edit));
+    await tester.pumpAndSettle();
+    expect(icon(AppIcons.calendar), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await pump(
+      tester,
+      opener(
+        (context) =>
+            pickTime(context, initial: const TimeOfDay(hour: 7, minute: 30)),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(icon(AppIcons.keyboard));
+    await tester.pumpAndSettle();
+    expect(icon(AppIcons.history), findsOneWidget);
+  });
+
   testWidgets('the rest stepper stops at its limits', (tester) async {
     Future<void> start(int seconds) => pump(
       tester,
@@ -231,7 +269,10 @@ void main() {
 
     await pump(tester, sheet(), size: const Size(400, 260));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 4000));
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, 4000),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Done').hitTestable(), findsNothing);
   });
@@ -278,11 +319,7 @@ void main() {
       // Too long for equal thirds, but not for one row.
       await pump(
         tester,
-        const StatTiles([
-          ('1234567', 'A'),
-          ('1', 'B'),
-          ('12', 'C'),
-        ]),
+        const StatTiles([('1234567', 'A'), ('1', 'B'), ('12', 'C')]),
       );
       r = tiles(tester);
       expect({for (final t in r) t.top}, hasLength(1));
@@ -394,8 +431,7 @@ void main() {
     await pump(
       tester,
       opener(
-        (c) async =>
-            toastUndo(c, 'Exercise removed', onUndo: () => undone++),
+        (c) async => toastUndo(c, 'Exercise removed', onUndo: () => undone++),
       ),
     );
     await tester.tap(find.text('open'));
