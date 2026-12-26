@@ -148,16 +148,18 @@ class _ExercisePage extends ConsumerWidget {
             tooltip: 'Exercise options',
             actions: [
               MenuAction(
-                exercise.isArchived ? 'Restore' : 'Archive',
+                exercise.isArchived ? 'Restore exercise' : 'Archive exercise',
                 () => ref
                     .read(exerciseRepoProvider)
                     .setArchived(exercise.id, !exercise.isArchived),
               ),
-              MenuAction(
-                'Delete exercise',
-                () => _delete(context, ref, exercise),
-                danger: true,
-              ),
+              // One with sessions could only be archived, which it is.
+              if (!exercise.isArchived || sessions.isEmpty)
+                MenuAction(
+                  'Delete exercise',
+                  () => _delete(context, ref, exercise),
+                  danger: true,
+                ),
             ],
           ),
         ],
@@ -213,10 +215,11 @@ class _About extends ConsumerWidget {
           [
             e.muscleGroup.label,
             exerciseSubtitle(e, custom),
-            if (e.perSide) 'One side at a time',
-            if (e.perDumbbell) 'Two dumbbells',
+            if (e.perSide)
+              e.trackingType.hasReps ? 'Reps per side' : 'Time per side',
+            if (e.perDumbbell) 'Weight per ${e.equipment.label.toLowerCase()}',
             if (e.plateEntry == PlateEntry.oneSide) 'Weight per side',
-            if (e.plateEntry == PlateEntry.oneEnd) 'Loaded at one end',
+            if (e.plateEntry == PlateEntry.oneEnd) 'Weight on one end',
             if (e.isArchived) 'Archived',
           ].join(' · '),
           style: text.support,
@@ -258,14 +261,17 @@ Future<void> _edit(BuildContext context, WidgetRef ref, Exercise e) async {
   if (live == null) return;
   final editor = workoutEditorProvider(live.id);
   if (ref.exists(editor) && ref.read(editor).hasValue) {
-    ref.read(editor.notifier).refreshExercise(updated);
+    await ref.read(editor.notifier).refreshExercise(updated);
   }
 }
 
 Future<void> _delete(BuildContext context, WidgetRef ref, Exercise e) async {
   final repo = ref.read(exerciseRepoProvider);
-  if (await repo.hasLoggedSets(e.id)) {
+  if (await repo.isUsed(e.id)) {
     if (!context.mounted) return;
+    if (e.isArchived) {
+      return toast(context, 'It’s in a workout, so it can’t be deleted');
+    }
     final ok = await confirm(
       context,
       title: 'Archive instead?',

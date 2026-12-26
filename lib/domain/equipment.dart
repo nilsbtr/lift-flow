@@ -1,5 +1,6 @@
 import '../data/database.dart';
 import 'loading.dart';
+import 'units.dart';
 
 /// The equipment the user added, by id.
 typedef CustomEquipmentById = Map<int, CustomEquipment>;
@@ -11,7 +12,42 @@ extension ExerciseLoad on Exercise {
   /// Whether volume counts the entered load twice: it is that of one of two
   /// dumbbells, or of one side of the bar.
   bool get doubleLoad => perDumbbell || plateEntry == PlateEntry.oneSide;
+
+  /// Which part of the weight is entered, as in "Weight in kg per side".
+  String get loadPart => switch (plateEntry) {
+    PlateEntry.oneSide => ' per side',
+    PlateEntry.oneEnd => ' on one end',
+    PlateEntry.total => perDumbbell ? ' each' : '',
+  };
+
+  /// The same for the reps or the time.
+  String get countPart => perSide ? ' per side' : '';
+
+  /// The unit its distances are logged and shown in: its own, or km (mi) for
+  /// runs and m (yd) for what is done with a load, like carries.
+  DistanceUnit distanceIn(WeightUnit unit) =>
+      distanceUnit ?? DistanceUnit.of(unit, short: loadMode != LoadMode.none);
 }
+
+/// The heading of a load column: "KG", "+KG", "KG / SIDE", "KG / END"
+/// or "KG EACH".
+String loadHeader(Exercise e, WeightUnit unit) {
+  final sign = switch (e.loadMode) {
+    _ when e.trackingType != TrackingType.bodyweight => '',
+    LoadMode.assisted => kMinus,
+    _ => '+',
+  };
+  final part = switch (e.plateEntry) {
+    PlateEntry.oneSide => ' / SIDE',
+    PlateEntry.oneEnd => ' / END',
+    PlateEntry.total => e.perDumbbell ? ' EACH' : '',
+  };
+  return '$sign${unit.label.toUpperCase()}$part';
+}
+
+/// The heading of the reps or time column: "REPS", "TIME / SIDE".
+String countHeader(Exercise e) =>
+    (e.trackingType.hasReps ? 'REPS' : 'TIME') + (e.perSide ? ' / SIDE' : '');
 
 /// The bar weight of [equipment] in the settings. Null when it has no bar.
 double? settingsBarKg(Equipment equipment, UserSettings s) =>
@@ -66,6 +102,7 @@ String exerciseSubtitle(Exercise e, [CustomEquipmentById custom = const {}]) =>
 
 String exerciseTypeLabel(Exercise e) => switch ((e.trackingType, e.loadMode)) {
   (TrackingType.weights, _) => 'Weights',
+  (TrackingType.reps, _) => 'Reps only',
   (TrackingType.duration, LoadMode.none) => 'Time',
   (TrackingType.duration, _) => 'Time + weight',
   (TrackingType.distance, LoadMode.none) => 'Distance',

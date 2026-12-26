@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/equipment.dart';
 import '../../domain/stats.dart';
 import '../../providers.dart';
 import '../../theme/tokens.dart';
@@ -20,7 +21,7 @@ class TopLiftsCard extends ConsumerWidget {
     if (lifts == null || lifts.isEmpty) return const SizedBox.shrink();
 
     Widget row(TopLift l) {
-      final mode = l.exercise.loadMode;
+      final distance = l.exercise.distanceIn(unit);
       final last = l.series.last.value;
       final change = last - l.series.first.value;
       return MetricRow(
@@ -29,10 +30,10 @@ class TopLiftsCard extends ConsumerWidget {
         chart: l.series.length > 1
             ? Sparkline([for (final p in l.series) p.value])
             : null,
-        value: fmtMetric(l.metric, last, unit, mode: mode),
+        value: fmtMetric(l.metric, last, unit, distance: distance),
         valueCaption: change.abs() < 1e-6
             ? null
-            : fmtMetricDelta(l.metric, change, unit, mode: mode),
+            : fmtMetricDelta(l.metric, change, unit, distance: distance),
         onTap: () => context.go('/progress/exercise/${l.exercise.id}'),
       );
     }

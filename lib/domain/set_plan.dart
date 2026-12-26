@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/database.dart';
+import 'equipment.dart';
 import 'units.dart';
 
 /// Most sets one exercise of a template can have.
@@ -72,11 +73,12 @@ class SetPlan {
     metres: metres != null ? metres() : this.metres,
   );
 
-  /// This plan without what [e] doesn't record, or a load it can't have.
+  /// This plan without what [e] doesn't record, or a type or load it can't
+  /// have.
   SetPlan fitting(Exercise e) {
     final t = e.trackingType;
     return SetPlan(
-      type: type,
+      type: setTypeFits(e, type) ? type : SetType.normal,
       loadKg: fitsLoad(e, loadKg) ? loadKg : null,
       repsMin: t.hasReps ? repsMin : null,
       repsMax: t.hasReps && type != SetType.amrap ? repsMax : null,
@@ -190,7 +192,7 @@ String fmtPlan(SetPlan p, Exercise e, WeightUnit unit) {
   final load = kg == null
       ? null
       : '$sign${fmtWeight(kg.abs(), unit)} ${unit.label}';
-  final du = DistanceUnit.of(unit, e.loadMode);
+  final du = e.distanceIn(unit);
   final value = switch (e.trackingType) {
     TrackingType.duration => p.seconds == null ? '' : fmtHms(p.seconds!),
     TrackingType.distance =>

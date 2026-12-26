@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/equipment.dart';
+import '../../domain/logged_sets.dart';
 import '../../domain/muscles.dart';
-import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/bodyweight_dialog.dart';
 import '../../widgets/common.dart';
 import 'equipment_sheet.dart';
 import 'exercise_draft.dart';
@@ -111,97 +115,151 @@ class MuscleFields extends StatelessWidget {
   }
 }
 
-/// What a set of the exercise records, and whether load comes on top.
+/// The notice under a choice that changes how logged sets are read.
+String _countsAnew(String what) => 'Past $what will be recalculated.';
+
+/// What a set of the exercise records, and whether a weight comes on top.
 class TypeFields extends ConsumerWidget {
   const TypeFields({
     super.key,
     required this.draft,
     required this.onChanged,
+    required this.saved,
     required this.logged,
   });
   final ExerciseDraft draft;
   final ValueChanged<ExerciseDraft> onChanged;
 
-  /// Whether it has logged sets, which keep the type as it is. Null while that
-  /// isn't known.
-  final bool? logged;
+  /// The exercise as it was opened.
+  final ExerciseDraft saved;
+
+  /// What its sets hold, which rules out some choices. Null while that isn't
+  /// known.
+  final LoggedSets? logged;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => FormSection(
-    'Type',
-    children: [
-      ChipWrap(
-        children: [
-          for (final v in TrackingType.values)
-            ChoiceChip(
-              label: Text(v.label),
-              // Tight enough for one line on a phone.
-              labelPadding: const EdgeInsets.symmetric(horizontal: Space.xs),
-              selected: draft.type == v,
-              onSelected: (logged ?? true) && v != draft.type
-                  ? null
-                  : (_) => onChanged(draft.copyWith(type: v)),
-            ),
-        ],
-      ),
-      if (logged ?? false)
-        const HintText('Type is locked because this exercise has logged sets.'),
-      Reveal(
-        child: draft.type == TrackingType.weights ? null : _load(context, ref),
-      ),
-    ],
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final type = draft.type;
+    bool fits(TrackingType t) =>
+        logged?.allowsType(saved.type, t) ?? t == saved.type;
+    return FormSection(
+      'Type',
+      children: [
+        ChipWrap(
+          children: [
+            for (final v in TrackingType.values)
+              ChoiceChip(
+                label: Text(v.label),
+                selected: type == v,
+                onSelected: fits(v)
+                    ? (_) => onChanged(draft.copyWith(type: v))
+                    : null,
+              ),
+          ],
+        ),
+        HintText(switch (type) {
+          TrackingType.weights => 'Weight and reps, e.g. bench press.',
+          TrackingType.bodyweight =>
+            'Your body weight counts as the load, e.g. pull-ups.',
+          TrackingType.reps => 'Reps without a weight, e.g. bands or crunches.',
+          TrackingType.duration => 'E.g. planks and hangs.',
+          TrackingType.distance =>
+            'With a time if you like, e.g. runs, rows and carries.',
+        }),
+        if (logged != null && !TrackingType.values.every(fits))
+          const HintText('The other types don’t fit your logged sets.'),
+        if ((logged?.any ?? false) && type != saved.type)
+          HintText(_countsAnew('volume'), notice: true),
+        Reveal(child: type.hasLoadMode ? _load(context, ref) : null),
+      ],
+    );
+  }
 
   Widget _load(BuildContext context, WidgetRef ref) {
     final type = draft.type;
     final mode = draft.mode.forType(type);
-    final distanceUnit = type != TrackingType.distance
-        ? null
-        : DistanceUnit.of(
-            ref.watch(settingsProvider.select((s) => s.weightUnit)),
-            mode,
-          ).label;
+    final modes = [
+      for (final m in LoadMode.values)
+        if (m.forType(type) == m) m,
+    ];
+    bool fits(LoadMode m) => logged?.allowsMode(saved.mode, m) ?? m == mode;
     final missingBodyweight =
         type == TrackingType.bodyweight &&
         ref.watch(settingsProvider.select((s) => s.bodyweightKg)) == null;
-    return FormSection(
-      'Load',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ChipWrap(
+        if (missingBodyweight) ...[
+          const HintText(
+            'Volume and e1RM need your body weight.',
+            notice: true,
+          ),
+          LinkButton(
+            'Set body weight',
+            icon: AppIcons.plus,
+            onPressed: () {
+              _unfocus();
+              unawaited(logBodyweight(context, ref));
+            },
+          ),
+        ],
+        FormSection(
+          'Weight',
           children: [
-            for (final m in LoadMode.values)
-              if (m.forType(type) == m)
-                ChoiceChip(
-                  label: Text(
-                    m == LoadMode.none && !type.hasReps ? 'No weight' : m.label,
+            ChipWrap(
+              children: [
+                for (final m in modes)
+                  ChoiceChip(
+                    label: Text(m.label),
+                    selected: mode == m,
+                    onSelected: fits(m)
+                        ? (_) => onChanged(draft.copyWith(mode: m))
+                        : null,
                   ),
-                  selected: mode == m,
-                  onSelected: (_) => onChanged(draft.copyWith(mode: m)),
+              ],
+            ),
+            if (switch ((type, mode)) {
+                  (_, LoadMode.none) => null,
+                  (_, LoadMode.assisted) =>
+                    'Enter how much the machine or band takes off you.',
+                  (TrackingType.duration, _) => 'E.g. a weighted plank.',
+                  (TrackingType.distance, _) => 'E.g. a carry or a sled push.',
+                  _ => 'E.g. a dip belt or a vest. Enter 0 for none.',
+                }
+                case final hint?)
+              HintText(hint),
+            if (logged != null)
+              if ([
+                    for (final m in modes)
+                      if (!fits(m)) m.label,
+                  ]
+                  case [final first, ...final more])
+                HintText(
+                  '${more.isEmpty ? '$first doesn’t' : 'The others don’t'} fit '
+                  'your logged sets.',
                 ),
           ],
         ),
-        HintText(switch ((type, mode)) {
-          (TrackingType.duration, LoadMode.none) =>
-            'Track time only, e.g. a plank or a hang.',
-          (TrackingType.duration, _) =>
-            'Log the weight too, e.g. a weighted plank or hold.',
-          (TrackingType.distance, LoadMode.none) =>
-            'Track distance in $distanceUnit, with a time if you like, e.g. '
-                'a run or a row.',
-          (TrackingType.distance, _) =>
-            'Log the weight too, e.g. a carry or a sled push. Distance is in '
-                '$distanceUnit.',
-          (_, LoadMode.none) => 'Track reps only.',
-          (_, LoadMode.added) => 'Log extra weight, e.g. a dip belt or vest.',
-          (_, LoadMode.assisted) =>
-            'Log assistance, e.g. a band or assisted machine.',
-        }),
-        if (missingBodyweight)
-          const HintText(
-            'Tip: set your body weight in Settings to get volume and e1RM for '
-            'bodyweight exercises.',
-            notice: true,
+        if (type == TrackingType.distance) _distanceUnit(ref),
+      ],
+    );
+  }
+
+  Widget _distanceUnit(WidgetRef ref) {
+    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
+    return FormSection(
+      'Distance in',
+      children: [
+        ChipChoice(
+          values: DistanceUnit.values,
+          selected: draft.distanceIn(unit),
+          label: (v) => v.title,
+          onSelected: (v) => onChanged(
+            draft.copyWith(
+              distanceUnit: () => v == draft.usualDistance(unit) ? null : v,
+            ),
           ),
+        ),
       ],
     );
   }
@@ -213,9 +271,13 @@ class EquipmentFields extends ConsumerWidget {
     super.key,
     required this.draft,
     required this.onChanged,
+    required this.saved,
+    required this.logged,
   });
   final ExerciseDraft draft;
   final ValueChanged<ExerciseDraft> onChanged;
+  final ExerciseDraft saved;
+  final LoggedSets? logged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -223,12 +285,21 @@ class EquipmentFields extends ConsumerWidget {
     final own = custom[draft.customId];
     final equipment = draft.equipment;
     final weights = draft.type == TrackingType.weights;
+    final ownNames = {for (final q in custom.values) q.name};
+    final repsOnly = logged?.allowsType(saved.type, TrackingType.reps) ?? false;
+
+    void use(Equipment q, {int? customId}) => onChanged(
+      draft.withEquipment(
+        q,
+        customId: customId,
+        hasWeights: logged?.hasWeights ?? true,
+      ),
+    );
 
     Future<void> add() async {
       _unfocus();
       final added = await showEquipmentSheet(context);
-      if (added == null) return;
-      onChanged(draft.withEquipment(Equipment.other, customId: added.id));
+      if (added != null) use(Equipment.other, customId: added.id);
     }
 
     return FormSection(
@@ -237,19 +308,19 @@ class EquipmentFields extends ConsumerWidget {
         ChipWrap(
           children: [
             for (final q in Equipment.values)
-              if (q != Equipment.other || (equipment == q && own == null))
+              if (equipment == q && own == null ||
+                  // Own equipment may have the name of a kind added later.
+                  q != Equipment.other && !ownNames.contains(q.label))
                 ChoiceChip(
                   label: Text(q.label),
                   selected: equipment == q,
-                  onSelected: (_) => onChanged(draft.withEquipment(q)),
+                  onSelected: (_) => use(q),
                 ),
             for (final q in custom.values)
               ChoiceChip(
                 label: Text(q.name),
                 selected: draft.customId == q.id,
-                onSelected: (_) => onChanged(
-                  draft.withEquipment(Equipment.other, customId: q.id),
-                ),
+                onSelected: (_) => use(Equipment.other, customId: q.id),
               ),
             ActionChip(
               avatar: AppIcon(
@@ -263,11 +334,7 @@ class EquipmentFields extends ConsumerWidget {
           ],
         ),
         if (own != null)
-          LinkButton(
-            'Edit ${own.name}',
-            icon: AppIcons.edit,
-            onPressed: () => showEquipmentSheet(context, existing: own),
-          )
+          EquipmentButton(own)
         else if (equipment.isBar && weights)
           BarWeightButton(equipment),
         if (equipment == Equipment.machine && weights)
@@ -277,9 +344,47 @@ class EquipmentFields extends ConsumerWidget {
             value: draft.takesPlates,
             onChanged: (v) => onChanged(draft.copyWith(takesPlates: v)),
           ),
+        if (equipment == Equipment.band && weights && repsOnly) ...[
+          const HintText('No weight to enter?'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ActionChip(
+              label: const Text('Use Reps only'),
+              onPressed: () =>
+                  onChanged(draft.copyWith(type: TrackingType.reps)),
+            ),
+          ),
+        ],
+        // Without a choice of what the weight counts, there is no better place.
+        if (!draft.asksPair && !draft.asksEntry(own))
+          ?_weightNotice(saved, draft, logged, custom),
       ],
     );
   }
+}
+
+/// Says that weights entered so far will count differently, if they will.
+Widget? _weightNotice(
+  ExerciseDraft saved,
+  ExerciseDraft draft,
+  LoggedSets? logged,
+  CustomEquipmentById custom,
+) {
+  final old = saved.fitted(custom[saved.customId]);
+  final now = draft.fitted(custom[draft.customId]);
+  if (!(logged?.hasWeights ?? false) ||
+      old.entry == now.entry && old.perDumbbell == now.perDumbbell) {
+    return null;
+  }
+  final volume =
+      logged!.added && now.type.hasReps && old.doubleLoad != now.doubleLoad;
+  return HintText(
+    [
+      'Weights entered so far keep their numbers and now count this way.',
+      if (volume) _countsAnew('volume'),
+    ].join(' '),
+    notice: true,
+  );
 }
 
 /// What the entered weight, reps and time stand for.
@@ -288,126 +393,109 @@ class LoggingFields extends ConsumerWidget {
     super.key,
     required this.draft,
     required this.onChanged,
+    required this.saved,
     required this.logged,
   });
   final ExerciseDraft draft;
   final ValueChanged<ExerciseDraft> onChanged;
-
-  /// The saved choices of an exercise with logged sets, which a change here
-  /// reads differently.
-  final ExerciseDraft? logged;
+  final ExerciseDraft saved;
+  final LoggedSets? logged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final own = ref.watch(customEquipmentProvider)[draft.customId];
-    final machine = draft.equipment == Equipment.machine;
-    final loadsPlates = draft.loadsPlates(own);
-    final entry = loadsPlates ? draft.entry : PlateEntry.total;
-    final old = logged;
+    final custom = ref.watch(customEquipmentProvider);
+    final own = custom[draft.customId];
+    final type = draft.type;
+    final plates = draft.asksEntry(own);
+    final now = draft.fitted(own);
+    final one = draft.equipment.label.toLowerCase();
+    // Machines and some custom equipment have no bar to count.
+    final bar = draft.equipment.isBar || (own?.barWeightKg ?? 0) > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (loadsPlates)
+        if (plates || draft.asksPair)
           FormSection(
             'Weight you enter',
             children: [
-              RadioGroup<PlateEntry>(
-                groupValue: draft.entry,
-                onChanged: (v) => onChanged(draft.copyWith(entry: v)),
-                child: Column(
-                  children: [
-                    FormOption(
-                      value: PlateEntry.total,
-                      title: 'Total',
-                      subtitle: machine
-                          ? 'The plates of both sides.'
-                          : 'The bar and the plates of both sides.',
-                    ),
-                    FormOption(
-                      value: PlateEntry.oneSide,
-                      title: 'One side',
-                      subtitle: machine
-                          ? 'The plates on one side. Volume counts both.'
-                          : 'The plates on one side, without the bar. '
-                                'Volume counts both sides.',
-                    ),
-                    FormOption(
-                      value: PlateEntry.oneEnd,
-                      title: 'Loaded at one end',
-                      subtitle: machine
-                          ? 'E.g. a T-bar row. The plates on that end.'
-                          : 'E.g. a landmine press. The plates on that end, '
-                                'without the bar.',
-                    ),
-                  ],
+              if (plates) ...[
+                ChipChoice(
+                  values: PlateEntry.values,
+                  selected: draft.entry,
+                  label: (v) => v.label,
+                  onSelected: (v) => onChanged(draft.copyWith(entry: v)),
                 ),
-              ),
+                HintText(switch (draft.entry) {
+                  PlateEntry.total =>
+                    bar ? 'The bar and all plates.' : 'All plates together.',
+                  PlateEntry.oneSide =>
+                    'The plates on one side${bar ? ', without the bar' : ''}. '
+                        'Volume counts the plates of both.',
+                  PlateEntry.oneEnd =>
+                    bar
+                        ? 'The plates on the loaded end, without the bar, e.g. '
+                              'a landmine press.'
+                        : 'The plates on the only loaded end, e.g. a T-bar '
+                              'row.',
+                }),
+              ] else ...[
+                ChipChoice<bool>(
+                  values: const [false, true],
+                  selected: draft.perDumbbell,
+                  label: (pair) => pair ? 'Each of two' : 'Total',
+                  onSelected: (v) => onChanged(draft.copyWith(pair: v)),
+                ),
+                HintText(
+                  !draft.perDumbbell
+                      ? 'One $one, or two added up.'
+                      : type.hasReps
+                      ? 'Enter the weight of one. Volume counts both.'
+                      : 'Enter the weight of one.',
+                ),
+              ],
+              ?_weightNotice(saved, draft, logged, custom),
             ],
           ),
-        if (draft.equipment == Equipment.dumbbell && draft.type.hasReps)
-          FormSection(
-            'How you log it',
-            children: [
-              // (per dumbbell, per side)
-              RadioGroup<(bool, bool)>(
-                groupValue: (draft.perDumbbell, draft.perSide),
-                onChanged: (v) => onChanged(
-                  draft.copyWith(perDumbbell: v!.$1, perSide: v.$2),
-                ),
-                child: const Column(
-                  children: [
-                    FormOption(
-                      value: (false, false),
-                      title: 'One dumbbell',
-                      subtitle: 'E.g. goblet squat. Or enter the total of two.',
-                    ),
-                    FormOption(
-                      value: (true, false),
-                      title: 'Two dumbbells',
-                      subtitle:
-                          'E.g. bench press. Enter the weight of one, and '
-                          'volume counts both.',
-                    ),
-                    FormOption(
-                      value: (false, true),
-                      title: 'One dumbbell, one side at a time',
-                      subtitle:
-                          'E.g. one-arm row. Enter the reps of one side, and '
-                          'volume counts both.',
-                    ),
-                    FormOption(
-                      value: (true, true),
-                      title: 'Two dumbbells, one side at a time',
-                      subtitle:
-                          'E.g. split squat. Enter the weight of one and the '
-                          'reps of one side.',
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          )
-        else if (draft.type != TrackingType.distance) ...[
+        if (type != TrackingType.distance) ...[
           const SizedBox(height: Space.sm),
           FormSwitch(
-            title: 'One side at a time',
-            subtitle: draft.type.hasReps
-                ? 'Enter the reps of one side, and volume counts both.'
-                : 'Enter the time of one side, and total time counts both.',
+            title: type.hasReps ? 'Reps per side' : 'Time per side',
+            subtitle: switch (type) {
+              TrackingType.duration =>
+                'For one side at a time, e.g. a side plank. '
+                    'Total time counts both.',
+              TrackingType.reps => 'For one arm or leg at a time.',
+              _ => 'For one arm or leg at a time. Volume counts both sides.',
+            },
             value: draft.perSide,
             onChanged: (v) => onChanged(draft.copyWith(perSide: v)),
           ),
+          // Both together count four times the weight, which is easy to miss.
+          if (now.perSide && now.doubleLoad && type.hasReps)
+            HintText(switch (draft.equipment) {
+              Equipment.dumbbell || Equipment.kettlebell =>
+                'Volume counts both ${one}s for each side, as in a split '
+                    'squat. For one-arm rows or alternating curls, choose '
+                    'Total.',
+              Equipment.cable =>
+                'Volume counts both cables for each side. For one arm or leg '
+                    'at a time, choose Total.',
+              _ when bar =>
+                'Volume counts all plates for each side, as in a lunge.',
+              _ =>
+                'Volume counts all plates for each side. If each arm has its '
+                    'own plates, choose One end.',
+            }),
+          if ((logged?.any ?? false) &&
+              saved.perSide != draft.perSide &&
+              type != TrackingType.reps)
+            HintText(
+              _countsAnew(
+                type == TrackingType.duration ? 'total time' : 'volume',
+              ),
+              notice: true,
+            ),
         ],
-        if (old != null && loadsPlates && old.entry != entry)
-          const HintText(
-            'Logged weights keep their numbers and now count this way.',
-          ),
-        if (old != null &&
-            (old.perSide != draft.perSide ||
-                old.perDumbbell != draft.perDumbbell ||
-                (old.entry == PlateEntry.oneSide) !=
-                    (entry == PlateEntry.oneSide)))
-          const HintText('Volume of past workouts will be recalculated.'),
       ],
     );
   }

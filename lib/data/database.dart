@@ -92,6 +92,9 @@ class Exercises extends Table {
   BoolColumn get takesPlates => boolean().withDefault(const Constant(false))();
   TextColumn get plateEntry =>
       textEnum<PlateEntry>().withDefault(Constant(PlateEntry.total.name))();
+
+  /// Null goes by the weight unit and the load, see `distanceIn`.
+  TextColumn get distanceUnit => textEnum<DistanceUnit>().nullable()();
 }
 
 @DataClassName('TemplateFolder')
@@ -289,7 +292,7 @@ class AppSettings extends Table {
   BoolColumn get setMenuHintSeen =>
       boolean().withDefault(const Constant(false))();
 
-  /// Null uses the default SZ bar for the current unit.
+  /// Null uses the default EZ bar for the current unit.
   RealColumn get szBarWeightKg => real().nullable()();
 
   /// How the exercise list in Gym is shown.
@@ -352,7 +355,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -579,6 +582,9 @@ class AppDatabase extends _$AppDatabase {
         final a = schema.appSettings;
         await m.addColumn(a, a.exerciseGrouping);
         await m.addColumn(a, a.exerciseSort);
+      },
+      from8To9: (m, schema) async {
+        await m.addColumn(schema.exercises, schema.exercises.distanceUnit);
       },
     ),
     beforeOpen: (details) async {

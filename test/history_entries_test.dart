@@ -71,38 +71,37 @@ void main() {
   test('setParts splits off the load and gives weights their unit', () {
     SetParts parts(
       TrackingType type,
-      LoadMode mode,
       double? load,
       int? reps, {
       int? seconds,
       double? metres,
     }) => setParts(
       type: type,
-      mode: mode,
       loadKg: load,
       reps: reps,
       durationSeconds: seconds,
       distanceM: metres,
+      distanceUnit: DistanceUnit.m,
       unit: WeightUnit.kg,
     );
     const weights = TrackingType.weights;
     const body = TrackingType.bodyweight;
     SetParts of(String? load, String? unit, String value) =>
         (load: load, loadUnit: unit, value: value);
-    expect(parts(weights, LoadMode.none, 80, 8), of('80', 'kg', '8'));
-    expect(parts(weights, LoadMode.none, null, 8), of('–', null, '8'));
-    expect(parts(body, LoadMode.added, null, 12), of('BW', null, '12'));
-    expect(parts(body, LoadMode.added, 10, 6), of('+10', 'kg', '6'));
+    expect(parts(weights, 80, 8), of('80', 'kg', '8'));
+    expect(parts(weights, null, 8), of('–', null, '8'));
+    expect(parts(body, null, 12), of('BW', null, '12'));
+    expect(parts(body, 10, 6), of('+10', 'kg', '6'));
     expect(
-      parts(body, LoadMode.assisted, -20, 6),
+      parts(body, -20, 6),
       of('${kMinus}20', 'kg', '6'),
     );
     expect(
-      parts(TrackingType.duration, LoadMode.none, null, null, seconds: 90),
+      parts(TrackingType.duration, null, null, seconds: 90),
       of(null, null, '1:30'),
     );
     expect(
-      parts(TrackingType.distance, LoadMode.added, 40, null, metres: 30),
+      parts(TrackingType.distance, 40, null, metres: 30),
       of('40', 'kg', '30 m'),
     );
   });

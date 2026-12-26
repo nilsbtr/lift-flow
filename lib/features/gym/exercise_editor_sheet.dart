@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/exercise_repository.dart';
+import '../../domain/logged_sets.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
@@ -48,8 +50,10 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
   late var _draft = _initialDraft;
   late bool _showNotes = _initialNotes.isNotEmpty;
 
-  /// Null until it is known. The type can't be changed before that.
-  late bool? _hasSets = widget.existing == null ? false : null;
+  /// Null until it is known. What it could rule out can't be changed before.
+  late LoggedSets? _logged = widget.existing == null
+      ? const LoggedSets()
+      : null;
   bool _saving = false;
   bool _groupMissing = false;
   String? _nameError;
@@ -58,18 +62,17 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
   void initState() {
     super.initState();
     if (widget.existing case final e?) {
-      unawaited(_lockType(e.id));
+      unawaited(_loadLogged(e.id));
     }
   }
 
-  Future<void> _lockType(int id) async {
-    var used = true;
+  Future<void> _loadLogged(int id) async {
+    // Stays locked when in doubt.
+    var logged = const LoggedSets(any: true, added: true, assisted: true);
     try {
-      used = await ref.read(exerciseRepoProvider).hasLoggedSets(id);
-    } on Exception {
-      // Stays locked when in doubt.
-    }
-    if (mounted) setState(() => _hasSets = used);
+      logged = await ref.read(exerciseRepoProvider).loggedSets(id);
+    } on Exception catch (_) {}
+    if (mounted) setState(() => _logged = logged);
   }
 
   @override
@@ -81,8 +84,11 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
     super.dispose();
   }
 
+  ExerciseDraft _fitted(ExerciseDraft d) =>
+      d.fitted(ref.read(customEquipmentProvider)[d.customId]);
+
   bool get _dirty =>
-      _draft != _initialDraft ||
+      _fitted(_draft) != _fitted(_initialDraft) ||
       _name.text != _initialName ||
       _notes.text != _initialNotes;
 
@@ -107,9 +113,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
   Future<void> _save() async {
     if (_saving) return;
     final name = ExerciseRepository.normalizeName(_name.text);
-    final draft = _draft.fitted(
-      ref.read(customEquipmentProvider)[_draft.customId],
-    );
+    final draft = _fitted(_draft);
     final group = draft.group;
     setState(() => _groupMissing = group == null);
     if (name.isEmpty) return _rejectName('Give it a name');
@@ -133,6 +137,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
           customEquipmentId: draft.customId,
           takesPlates: draft.takesPlates,
           plateEntry: draft.entry,
+          distanceUnit: Value(draft.distanceUnit),
         );
         saved = (await repo.getById(e.id))!;
       } else {
@@ -149,6 +154,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
           customEquipmentId: draft.customId,
           takesPlates: draft.takesPlates,
           plateEntry: draft.entry,
+          distanceUnit: draft.distanceUnit,
         );
       }
       if (mounted) Navigator.pop(context, saved);
@@ -185,7 +191,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
               controller: _name,
               focusNode: _nameFocus,
               autofocus: isNew && widget.initialName == null,
-              textCapitalization: TextCapitalization.words,
+              textCapitalization: TextCapitalization.sentences,
               maxLength: 60,
               decoration: InputDecoration(
                 hintText: 'Name, e.g. Bench press',
@@ -193,7 +199,6 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                 counterText: '',
               ),
               onChanged: (_) => setState(() => _nameError = null),
-              onSubmitted: (_) => _save(),
             ),
           ),
           MuscleFields(
@@ -204,17 +209,28 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
             current: _initialDraft.group,
             missing: _groupMissing,
           ),
-          TypeFields(draft: _draft, onChanged: _change, logged: _hasSets),
-          EquipmentFields(draft: _draft, onChanged: _change),
+          TypeFields(
+            draft: _draft,
+            onChanged: _change,
+            saved: _initialDraft,
+            logged: _logged,
+          ),
+          EquipmentFields(
+            draft: _draft,
+            onChanged: _change,
+            saved: _initialDraft,
+            logged: _logged,
+          ),
           LoggingFields(
             draft: _draft,
             onChanged: _change,
-            logged: _hasSets ?? false ? _initialDraft : null,
+            saved: _initialDraft,
+            logged: _logged,
           ),
           const SizedBox(height: Space.lg),
           if (_showNotes)
             Semantics(
-              label: 'Notes',
+              label: 'Note',
               child: TextField(
                 controller: _notes,
                 focusNode: _notesFocus,
@@ -223,7 +239,7 @@ class _ExerciseEditorSheetState extends ConsumerState<ExerciseEditorSheet> {
                 maxLength: 500,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
-                  hintText: 'Notes (seat height, grip, …)',
+                  hintText: 'Shown in every workout, e.g. seat height',
                   counterText: '',
                 ),
               ),

@@ -9,7 +9,7 @@ import '../providers.dart';
 import 'dialogs.dart';
 import 'fields.dart';
 
-/// Asks for the weight of the barbell or SZ bar and stores it.
+/// Asks for the weight of the barbell or EZ bar and stores it.
 Future<void> editBarWeight(
   BuildContext context,
   WidgetRef ref,
@@ -17,19 +17,21 @@ Future<void> editBarWeight(
 ) async {
   final s = ref.read(settingsProvider);
   final settings = ref.read(settingsProvider.notifier);
-  final sz = equipment == Equipment.szBar;
+  final ez = equipment == Equipment.szBar;
   final result = await showDialog<({double? kg})>(
     context: context,
     builder: (_) => _BarWeightDialog(
-      title: sz ? 'SZ bar weight' : 'Bar weight',
+      title: ez ? 'EZ bar weight' : 'Barbell weight',
+      message:
+          'Used for all exercises with ${ez ? 'an EZ bar' : 'a barbell'}.',
       unit: s.weightUnit,
       barKg: settingsBarKg(equipment, s)!,
-      custom: (sz ? s.szBarWeightKg : s.barWeightKg) != null,
+      custom: (ez ? s.szBarWeightKg : s.barWeightKg) != null,
     ),
   );
   if (result == null) return;
   await settings.update(
-    sz
+    ez
         ? AppSettingsCompanion(szBarWeightKg: Value(result.kg))
         : AppSettingsCompanion(barWeightKg: Value(result.kg)),
   );
@@ -39,11 +41,13 @@ Future<void> editBarWeight(
 class _BarWeightDialog extends StatefulWidget {
   const _BarWeightDialog({
     required this.title,
+    required this.message,
     required this.unit,
     required this.barKg,
     required this.custom,
   });
   final String title;
+  final String message;
   final WeightUnit unit;
   final double barKg;
 
@@ -79,6 +83,7 @@ class _BarWeightDialogState extends State<_BarWeightDialog> {
   @override
   Widget build(BuildContext context) => InputDialog(
     title: widget.title,
+    message: widget.message,
     onSubmit: _submit,
     reset: widget.custom
         ? DialogAction(

@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/equipment.dart';
 import '../../data/workout_repository.dart';
 import '../../domain/dates.dart';
 import '../../domain/records.dart';
@@ -80,7 +81,6 @@ class _ExerciseChartsState extends State<ExerciseCharts> {
       final first = sets![i].first;
       final set = fmtSet(
         type: e.trackingType,
-        mode: e.loadMode,
         loadKg: first.loadKg,
         reps: first.reps,
         unit: unit,
@@ -194,9 +194,10 @@ class _TrendState extends State<_Trend> {
   @override
   Widget build(BuildContext context) {
     final _Trend(:metric, :series, :shown, :unit, :hasRanges) = widget;
-    final mode = widget.exercise.loadMode;
-    String fmt(double v) => fmtMetric(metric, v, unit, mode: mode);
-    double display(double v) => metricDisplay(metric, v, unit, mode: mode);
+    final distance = widget.exercise.distanceIn(unit);
+    String fmt(double v) => fmtMetric(metric, v, unit, distance: distance);
+    double display(double v) =>
+        metricDisplay(metric, v, unit, distance: distance);
     final hasChart = shown.length >= 2;
 
     final (headline, sub) = switch (_selected) {
@@ -207,7 +208,7 @@ class _TrendState extends State<_Trend> {
       _ when shown.isEmpty => ('–', 'No sessions in this range'),
       _ when hasChart => (
         fmt(shown.last.value),
-        '${fmtMetricDelta(metric, shown.last.value - shown.first.value, unit, mode: mode)} '
+        '${fmtMetricDelta(metric, shown.last.value - shown.first.value, unit, distance: distance)} '
             'since ${fmtRecentDate(shown.first.date)}',
       ),
       _ => (fmt(shown.last.value), fmtRecentDate(shown.last.date)),
@@ -233,7 +234,7 @@ class _TrendState extends State<_Trend> {
                 ),
             ],
             wholeTicks: metric.isWhole,
-            yLabel: (v) => fmtMetricAxis(metric, v, unit, mode: mode),
+            yLabel: (v) => fmtMetricAxis(metric, v, unit, distance: distance),
             semanticLabel:
                 '${metric.label}, ${fmtCount(shown.length, 'session')}. '
                 'Best ${fmt(series.map((p) => p.value).max)}.',

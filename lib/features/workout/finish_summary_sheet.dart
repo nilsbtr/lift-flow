@@ -6,6 +6,7 @@ import '../../data/database.dart';
 import '../../data/template_repository.dart';
 import '../../data/workout_repository.dart';
 import '../../domain/dates.dart';
+import '../../domain/equipment.dart';
 import '../../domain/records.dart';
 import '../../domain/stats.dart';
 import '../../domain/template_update.dart';
@@ -260,7 +261,9 @@ String? _changed(String delta) => delta.startsWith('±') ? null : delta;
 
 String? _liftDelta(Exercise e, LiftInsight l, WeightUnit unit) =>
     switch (l.delta) {
-      final d? => _changed(fmtMetricDelta(l.metric, d, unit, mode: e.loadMode)),
+      final d? => _changed(
+        fmtMetricDelta(l.metric, d, unit, distance: e.distanceIn(unit)),
+      ),
       null => null,
     };
 
@@ -341,7 +344,12 @@ class _LiftRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                fmtMetric(m, insight.value, unit, mode: exercise.loadMode),
+                fmtMetric(
+                  m,
+                  insight.value,
+                  unit,
+                  distance: exercise.distanceIn(unit),
+                ),
                 style: text.value,
               ),
               if (delta != null)

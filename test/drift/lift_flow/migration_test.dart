@@ -14,6 +14,7 @@ import 'generated/schema_v5.dart' as v5;
 import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
 import 'generated/schema_v8.dart' as v8;
+import 'generated/schema_v9.dart' as v9;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -588,6 +589,33 @@ void main() {
         final s = await newDb.select(newDb.appSettings).getSingle();
         expect((s.weightUnit, s.weeklyGoal), ('lb', 4));
         expect((s.exerciseGrouping, s.exerciseSort), ('muscle', 'name'));
+      },
+    );
+  });
+
+  test('v8 to v9 leaves the distance unit to the load', () async {
+    await verifier.testWithDataIntegrity(
+      oldVersion: 8,
+      newVersion: 9,
+      createOld: v8.DatabaseAtV8.new,
+      createNew: v9.DatabaseAtV9.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: (batch, oldDb) {
+        batch.insert(
+          oldDb.exercises,
+          v8.ExercisesCompanion.insert(
+            name: 'Farmer’s carry',
+            muscleGroup: 'forearms',
+            trackingType: 'distance',
+            loadMode: const Value('added'),
+            createdAt: 0,
+          ),
+        );
+      },
+      validateItems: (newDb) async {
+        final e = await newDb.select(newDb.exercises).getSingle();
+        expect((e.name, e.loadMode), ('Farmer’s carry', 'added'));
+        expect(e.distanceUnit, null);
       },
     );
   });

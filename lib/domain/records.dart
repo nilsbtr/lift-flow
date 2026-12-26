@@ -7,14 +7,14 @@ import '../data/enums.dart';
 const double _eps = 1e-6;
 
 /// Load actually moved in kg. For bodyweight exercises this requires a known
-/// body weight: body weight + signed load.
+/// body weight: body weight + signed load. Reps only have none.
 double? effectiveLoad({
   required TrackingType type,
   required double? loadKg,
   required double? bodyweightKg,
 }) {
   if (type == TrackingType.weights) return loadKg;
-  if (bodyweightKg == null) return null;
+  if (type == TrackingType.reps || bodyweightKg == null) return null;
   return bodyweightKg + (loadKg ?? 0);
 }
 
@@ -32,12 +32,16 @@ double setVolume({
   if (!type.hasReps || reps == null || reps <= 0) return 0;
   final eff = effectiveLoad(
     type: type,
-    loadKg: doubleLoad && loadKg != null && loadKg > 0 ? loadKg * 2 : loadKg,
+    loadKg: _bothLoads(loadKg, doubleLoad: doubleLoad),
     bodyweightKg: bodyweightKg,
   );
   if (eff == null || eff <= 0) return 0;
   return eff * (perSide ? reps * 2 : reps);
 }
+
+/// The weight of both where [loadKg] is that of one. Assistance is never split.
+double? _bothLoads(double? loadKg, {required bool doubleLoad}) =>
+    doubleLoad && loadKg != null && loadKg > 0 ? loadKg * 2 : loadKg;
 
 /// Epley estimated 1RM; only meaningful for 1–12 reps.
 double? estimateOneRm(double load, int reps) {
@@ -108,6 +112,16 @@ class SetFact {
     final t = durationSeconds ?? 0;
     return type == TrackingType.distance && d > 0 && t > 0 ? d / t : null;
   }
+
+  /// What an estimated max goes by: the entered weight, or the body weight with
+  /// all that was added to it.
+  double? get strengthLoad => effectiveLoad(
+    type: type,
+    loadKg: type == TrackingType.bodyweight
+        ? _bothLoads(loadKg, doubleLoad: doubleLoad)
+        : loadKg,
+    bodyweightKg: bodyweightKg,
+  );
 
   double get volume => setVolume(
     type: type,
@@ -192,11 +206,7 @@ class ExerciseBests {
     if (load >= -_eps) {
       mostReps = mostReps == null || reps > mostReps! ? reps : mostReps;
     }
-    final eff = effectiveLoad(
-      type: f.type,
-      loadKg: f.loadKg,
-      bodyweightKg: f.bodyweightKg,
-    );
+    final eff = f.strengthLoad;
     if (eff != null) {
       final e = estimateOneRm(eff, reps);
       if (e != null) e1rm = _max(e1rm, e);

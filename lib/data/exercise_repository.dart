@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../domain/equipment.dart';
+import '../domain/logged_sets.dart';
 import '../domain/records.dart';
 import 'database.dart';
 
@@ -74,19 +75,14 @@ class ExerciseRepository {
     int? customEquipmentId,
     bool takesPlates = false,
     PlateEntry plateEntry = PlateEntry.total,
+    DistanceUnit? distanceUnit,
   }) async {
     final n = normalizeName(name);
     if (n.isEmpty || n.length > 60) {
       throw ArgumentError.value(name, 'name');
     }
     if (await _nameTaken(n)) throw DuplicateNameException(n);
-    final plates = _plates(
-      trackingType,
-      equipment,
-      customEquipmentId,
-      takesPlates,
-      plateEntry,
-    );
+    final plates = _plates(trackingType, equipment, takesPlates, plateEntry);
     return _db
         .into(_t)
         .insertReturning(
@@ -106,6 +102,7 @@ class ExerciseRepository {
             secondaryMuscles: Value(_secondary(secondaryMuscles, muscleGroup)),
             takesPlates: Value(plates.takesPlates),
             plateEntry: Value(plates.entry),
+            distanceUnit: Value(distanceUnit),
           ),
         );
   }
@@ -122,26 +119,29 @@ class ExerciseRepository {
     secondaryMuscles: e.secondaryMuscles,
     takesPlates: e.takesPlates,
     plateEntry: e.plateEntry,
+    distanceUnit: e.distanceUnit,
   );
 
-  /// The plate settings that [type] and [equipment] can have.
+  /// The plate settings that [type] and [equipment] can have. Custom equipment
+  /// keeps the entry even when it was deleted or no longer takes plates, or
+  /// logged weights would count differently.
   static ({bool takesPlates, PlateEntry entry}) _plates(
     TrackingType type,
     Equipment equipment,
-    int? customId,
     bool takesPlates,
     PlateEntry entry,
   ) {
     final weights = type == TrackingType.weights;
     final machine = weights && equipment == Equipment.machine && takesPlates;
-    final own = equipment == Equipment.other && customId != null;
+    final own = equipment == Equipment.other;
     final any = weights && (equipment.isBar || machine || own);
     return (takesPlates: machine, entry: any ? entry : PlateEntry.total);
   }
 
   /// Null [equipment] (with [customEquipmentId]), [perSide], [perDumbbell],
   /// [secondaryMuscles], [takesPlates] and [plateEntry] keep the stored
-  /// values. A change to what volume counts twice recalculates the volume of
+  /// values. A type or load mode that the logged sets rule out does so too
+  /// ([LoggedSets]). A change to what volume counts recalculates the volume of
   /// the finished workouts that contain the exercise.
   Future<void> update(
     int id, {
@@ -157,6 +157,7 @@ class ExerciseRepository {
     int? customEquipmentId,
     bool? takesPlates,
     PlateEntry? plateEntry,
+    Value<DistanceUnit?> distanceUnit = const Value.absent(),
   }) async {
     final n = normalizeName(name);
     if (n.isEmpty || n.length > 60) {
@@ -166,14 +167,16 @@ class ExerciseRepository {
       if (await _nameTaken(n, exceptId: id)) throw DuplicateNameException(n);
       final current = await getById(id);
       if (current == null) return;
-      var type = trackingType;
-      if (type != current.trackingType && await hasLoggedSets(id)) {
-        type = current.trackingType;
-      }
+      final logged = await loggedSets(id);
+      final type = logged.allowsType(current.trackingType, trackingType)
+          ? trackingType
+          : current.trackingType;
+      final mode = logged.allowsMode(current.loadMode, loadMode.forType(type))
+          ? loadMode.forType(type)
+          : current.loadMode;
       final plates = _plates(
         type,
         equipment ?? current.equipment,
-        equipment == null ? current.customEquipmentId : customEquipmentId,
         takesPlates ?? current.takesPlates,
         plateEntry ?? current.plateEntry,
       );
@@ -182,7 +185,7 @@ class ExerciseRepository {
           name: Value(n),
           muscleGroup: Value(muscleGroup),
           trackingType: Value(type),
-          loadMode: Value(loadMode.forType(type)),
+          loadMode: Value(mode),
           notes: Value(_cleanNotes(notes)),
           equipment: Value.absentIfNull(equipment),
           customEquipmentId: equipment == null
@@ -192,6 +195,7 @@ class ExerciseRepository {
           perDumbbell: Value.absentIfNull(perDumbbell),
           takesPlates: Value(plates.takesPlates),
           plateEntry: Value(plates.entry),
+          distanceUnit: distanceUnit,
           secondaryMuscles: Value(
             _secondary(
               secondaryMuscles ?? current.secondaryMuscles,
@@ -200,8 +204,18 @@ class ExerciseRepository {
           ),
         ),
       );
+      // Without a load, “no extra weight” is no weight at all.
+      if (type == TrackingType.reps && type != current.trackingType) {
+        final rows = _db.selectOnly(_db.workoutExercises)
+          ..addColumns([_db.workoutExercises.id])
+          ..where(_db.workoutExercises.exerciseId.equals(id));
+        await (_db.update(_db.workoutSets)
+              ..where((s) => s.workoutExerciseId.isInQuery(rows)))
+            .write(const WorkoutSetsCompanion(loadKg: Value(null)));
+      }
       final saved = (await getById(id))!;
-      if (saved.perSide != current.perSide ||
+      if (saved.trackingType != current.trackingType ||
+          saved.perSide != current.perSide ||
           saved.doubleLoad != current.doubleLoad) {
         await _recomputeVolumes(id);
       }
@@ -253,7 +267,60 @@ class ExerciseRepository {
     }
   }
 
-  Future<bool> hasLoggedSets(int exerciseId) async {
+  /// What its sets hold, including typed ones of a running workout, and
+  /// whether templates plan a weight.
+  Future<LoggedSets> loggedSets(int exerciseId) async {
+    final we = _db.workoutExercises;
+    final s = _db.workoutSets;
+    final any = s.id.count(
+      filter:
+          s.isCompleted |
+          s.loadKg.isNotNull() |
+          s.reps.isNotNull() |
+          s.durationSeconds.isNotNull() |
+          s.distanceM.isNotNull(),
+    );
+    final added = s.id.count(filter: s.loadKg.isBiggerThanValue(0));
+    final assisted = s.id.count(filter: s.loadKg.isSmallerThanValue(0));
+    final row =
+        await (_db.selectOnly(s).join([
+                innerJoin(
+                  we,
+                  we.id.equalsExp(s.workoutExerciseId),
+                  useColumns: false,
+                ),
+              ])
+              ..addColumns([any, added, assisted])
+              ..where(we.exerciseId.equals(exerciseId)))
+            .getSingle();
+    final ts = _db.templateSets;
+    final te = _db.templateExercises;
+    final planned =
+        await (_db.selectOnly(ts).join([
+                innerJoin(
+                  te,
+                  te.id.equalsExp(ts.templateExerciseId),
+                  useColumns: false,
+                ),
+              ])
+              ..addColumns([ts.id])
+              ..where(
+                te.exerciseId.equals(exerciseId) &
+                    ts.loadKg.isBiggerThanValue(0),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    return LoggedSets(
+      any: row.read(any)! > 0,
+      added: row.read(added)! > 0,
+      assisted: row.read(assisted)! > 0,
+      planned: planned != null,
+    );
+  }
+
+  /// Whether it is part of a workout, even without a set. It can't be deleted
+  /// then.
+  Future<bool> isUsed(int exerciseId) async {
     final we = _db.workoutExercises;
     final q = _db.selectOnly(we)
       ..addColumns([we.id])
@@ -270,7 +337,7 @@ class ExerciseRepository {
   /// Deletes an exercise that has never been used in a workout. Also removes
   /// it from any templates.
   Future<void> delete(int id) => _db.transaction(() async {
-    if (await hasLoggedSets(id)) throw const ExerciseInUseException();
+    if (await isUsed(id)) throw const ExerciseInUseException();
     await (_db.delete(
       _db.templateExercises,
     )..where((t) => t.exerciseId.equals(id))).go();

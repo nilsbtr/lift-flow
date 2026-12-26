@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
-import '../../domain/units.dart';
+import '../../domain/equipment.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/set_type.dart';
@@ -115,17 +115,6 @@ class SetWidths {
   final double inputScale;
 }
 
-String loadHeader(DraftExercise ex, WeightUnit unit) {
-  final u = unit.label.toUpperCase();
-  if (ex.exercise.plateEntry == PlateEntry.oneSide) return '$u / SIDE';
-  if (ex.type != TrackingType.bodyweight) return u;
-  return switch (ex.mode) {
-    LoadMode.none => '',
-    LoadMode.added => '+$u',
-    LoadMode.assisted => '$kMinus$u',
-  };
-}
-
 class SetHeader extends StatelessWidget {
   const SetHeader({
     super.key,
@@ -166,25 +155,24 @@ class SetHeader extends StatelessWidget {
               Expanded(
                 child: w.previous < SetCols.minPrevious
                     ? const SizedBox.shrink()
-                    : Text(
-                        'PREVIOUS',
-                        style: style,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text('PREVIOUS', style: style, maxLines: 1),
                       ),
               ),
               if (exercise.hasLoad) ...[
-                cell(w.load, loadHeader(exercise, unit)),
+                cell(w.load, loadHeader(exercise.exercise, unit)),
                 const SizedBox(width: SetCols.gap),
               ],
               if (exercise.type == TrackingType.distance) ...[
                 cell(
                   w.distance,
-                  DistanceUnit.of(unit, exercise.mode).label.toUpperCase(),
+                  exercise.exercise.distanceIn(unit).label.toUpperCase(),
                 ),
                 const SizedBox(width: SetCols.gap),
               ],
-              cell(w.reps, exercise.type.hasReps ? 'REPS' : 'TIME'),
+              cell(w.reps, countHeader(exercise.exercise)),
               if (exercise.type == TrackingType.duration)
                 const SizedBox(width: SetCols.gap + SetCols.timer),
               if (hasEffort) ...[

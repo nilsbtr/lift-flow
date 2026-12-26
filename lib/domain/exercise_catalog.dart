@@ -33,6 +33,7 @@ Exercise _e(
   bool pair = false,
   bool plates = false,
   PlateEntry entry = PlateEntry.total,
+  DistanceUnit? unit,
 }) => Exercise(
   id: 0,
   name: name,
@@ -47,6 +48,7 @@ Exercise _e(
   secondaryMuscles: also,
   takesPlates: plates,
   plateEntry: entry,
+  distanceUnit: unit,
 );
 
 const _chest = MuscleGroup.chest;
@@ -67,8 +69,10 @@ const _szBar = Equipment.szBar;
 const _dumbbell = Equipment.dumbbell;
 const _machine = Equipment.machine;
 const _cable = Equipment.cable;
+const _band = Equipment.band;
 
 const _bodyweight = TrackingType.bodyweight;
+const _reps = TrackingType.reps;
 const _time = TrackingType.duration;
 const _distance = TrackingType.distance;
 const _added = LoadMode.added;
@@ -91,7 +95,7 @@ final _entries = [
     pair: true,
   ),
   _e('Dumbbell fly', _chest, _dumbbell, pair: true),
-  _e('Cable fly', _chest, _cable),
+  _e('Cable fly', _chest, _cable, pair: true),
   _e('Pec deck', _chest, _machine),
   _e('Chest press', _chest, _machine, also: [_triceps, _shoulders]),
   _e('Push-up', _chest, _none, also: [_triceps, _core], type: _bodyweight),
@@ -102,6 +106,14 @@ final _entries = [
     also: [_triceps, _shoulders],
     type: _bodyweight,
     load: _added,
+  ),
+  _e(
+    'Assisted dip',
+    _chest,
+    _machine,
+    also: [_triceps, _shoulders],
+    type: _bodyweight,
+    load: LoadMode.assisted,
   ),
 
   _e('Deadlift', _back, _barbell, also: [_glutes, _hams]),
@@ -147,18 +159,27 @@ final _entries = [
     also: [_triceps],
     pair: true,
   ),
+  _e(
+    'Landmine press',
+    _shoulders,
+    _barbell,
+    also: [_chest, _triceps],
+    perSide: true,
+    entry: PlateEntry.oneEnd,
+  ),
   _e('Machine shoulder press', _shoulders, _machine, also: [_triceps]),
   _e('Lateral raise', _shoulders, _dumbbell, pair: true),
   _e('Cable lateral raise', _shoulders, _cable, perSide: true),
   _e('Reverse fly', _shoulders, _dumbbell, also: [_back], pair: true),
   _e('Reverse pec deck', _shoulders, _machine, also: [_back]),
   _e('Face pull', _shoulders, _cable, also: [_back]),
+  _e('Band pull-apart', _shoulders, _band, also: [_back], type: _reps),
 
   _e('Dumbbell curl', _biceps, _dumbbell, also: [_forearms], pair: true),
   _e('Incline dumbbell curl', _biceps, _dumbbell, pair: true),
   _e('Hammer curl', _biceps, _dumbbell, also: [_forearms], pair: true),
   _e('Barbell curl', _biceps, _barbell, also: [_forearms]),
-  _e('SZ bar curl', _biceps, _szBar, also: [_forearms]),
+  _e('EZ bar curl', _biceps, _szBar, also: [_forearms]),
   _e('Preacher curl', _biceps, _szBar),
   _e('Cable curl', _biceps, _cable),
 
@@ -176,15 +197,17 @@ final _entries = [
     also: [_core],
     type: _distance,
     load: _added,
+    pair: true,
   ),
 
   _e('Plank', _core, _none, type: _time),
   _e('Side plank', _core, _none, type: _time, perSide: true),
-  _e('Crunch', _core, _none, type: _bodyweight),
-  _e('Sit-up', _core, _none, type: _bodyweight),
+  _e('Crunch', _core, _none, type: _reps),
+  _e('Sit-up', _core, _none, type: _reps),
   _e('Cable crunch', _core, _cable),
-  _e('Hanging leg raise', _core, _none, type: _bodyweight),
-  _e('Ab wheel rollout', _core, _none, type: _bodyweight),
+  _e('Pallof press', _core, _cable, perSide: true),
+  _e('Hanging leg raise', _core, _none, type: _reps),
+  _e('Ab wheel rollout', _core, _none, type: _reps),
 
   _e('Back squat', _quads, _barbell, also: [_glutes, _hams]),
   _e('Front squat', _quads, _barbell, also: [_glutes, _core]),
@@ -219,10 +242,17 @@ final _entries = [
   _e('Kettlebell swing', _glutes, Equipment.kettlebell, also: [_hams, _back]),
 
   _e('Standing calf raise', _calves, _machine),
-  _e('Seated calf raise', _calves, _machine),
+  _e('Seated calf raise', _calves, _machine, plates: true),
 
   _e('Power clean', MuscleGroup.fullBody, _barbell),
-  _e('Rowing machine', MuscleGroup.fullBody, _machine, type: _distance),
+  // Rowers count metres everywhere.
+  _e(
+    'Rowing machine',
+    MuscleGroup.fullBody,
+    _machine,
+    type: _distance,
+    unit: DistanceUnit.m,
+  ),
   _e('Running', MuscleGroup.other, _none, type: _distance),
   _e('Cycling', MuscleGroup.other, _none, type: _distance),
 ];

@@ -61,27 +61,6 @@ class BarWeightButton extends ConsumerWidget {
   }
 }
 
-/// One of several choices that need explaining.
-class FormOption<T extends Object> extends StatelessWidget {
-  const FormOption({
-    super.key,
-    required this.value,
-    required this.title,
-    required this.subtitle,
-  });
-  final T value;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) => RadioListTile<T>(
-    contentPadding: EdgeInsets.zero,
-    value: value,
-    title: Text(title),
-    subtitle: Text(subtitle),
-  );
-}
-
 /// A switch of a form, in line with its fields.
 class FormSwitch extends StatelessWidget {
   const FormSwitch({

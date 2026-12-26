@@ -84,13 +84,16 @@ void main() {
     expect(find.text('Hamstrings, Glutes'), findsNothing);
     expect(find.text('Hamstrings'), findsOneWidget);
 
-    // One question about sides, whatever the equipment.
-    expect(find.text('Two dumbbells'), findsNothing);
-    expect(find.text('One side at a time'), findsOneWidget);
+    // The questions about pairs and sides are separate.
+    expect(find.text('Each of two'), findsNothing);
+    expect(find.text('Reps per side'), findsOneWidget);
     await tap(find.widgetWithText(ChoiceChip, 'Dumbbell'));
-    expect(find.text('One side at a time'), findsNothing);
-    expect(find.byType(RadioListTile<(bool, bool)>), findsNWidgets(4));
-    await tap(find.text('Two dumbbells'));
+    expect(find.text('Reps per side'), findsOneWidget);
+    ChoiceChip chip(String label) =>
+        tester.widget(find.widgetWithText(ChoiceChip, label));
+    expect(chip('Each of two').selected, isTrue, reason: 'the usual way');
+    await tap(find.widgetWithText(ChoiceChip, 'Total'));
+    expect(find.text('One dumbbell, or two added up.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

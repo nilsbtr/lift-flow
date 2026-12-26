@@ -13,7 +13,7 @@ import 'package:lift_flow/domain/loading.dart';
 import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/supersets.dart';
 import 'package:lift_flow/domain/units.dart';
-import 'package:lift_flow/features/settings/barbell_settings.dart';
+import 'package:lift_flow/features/settings/equipment_settings.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';
 import 'package:lift_flow/providers.dart';
@@ -1724,20 +1724,22 @@ void main() {
       await seed(tester);
       await tester.pumpWidget(
         app(
-          const Scaffold(body: SingleChildScrollView(child: BarbellSettings())),
+          const Scaffold(
+            body: SingleChildScrollView(child: EquipmentSettings()),
+          ),
         ),
       );
       await settle(tester);
       expect(find.text('20 kg'), findsOneWidget);
       expect(find.text('25, 20, 15, 10, 5, 2.5, 1.25 kg'), findsOneWidget);
 
-      await tester.tap(find.text('Bar weight'));
+      await tester.tap(find.text('Barbell weight'));
       await settle(tester);
       await tester.enterText(find.byType(TextField), '15');
       await tester.tap(find.text('Save'));
       await settle(tester);
       expect(find.text('15 kg'), findsOneWidget);
-      expect(find.text('Default'), findsOneWidget, reason: 'the SZ bar');
+      expect(find.text('Default'), findsOneWidget, reason: 'the EZ bar');
 
       await tester.tap(find.text('Plates'));
       await settle(tester);
