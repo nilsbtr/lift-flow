@@ -12,6 +12,7 @@ import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/features/gym/exercise_editor_screen.dart';
+import 'package:lift_flow/features/gym/exercise_setup.dart';
 import 'package:lift_flow/features/gym/exercise_summary.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';
 import 'package:lift_flow/providers.dart';
@@ -418,6 +419,30 @@ void main() {
       expect(
         (saved()?.equipment, saved()?.trackingType, saved()?.loadMode),
         (Equipment.other, TrackingType.distance, LoadMode.added),
+      );
+      await close(tester);
+    });
+
+    testWidgets('that sounds like cardio can be done with the body', (
+      tester,
+    ) async {
+      final saved = await open(tester, name: 'Stair hop');
+      await tap(tester, half('Cardio'));
+      await tap(tester, find.text('Change equipment'));
+      expect(
+        enabled(tester),
+        containsAll([for (final k in Kit.values) k.label]),
+      );
+      await tap(tester, tile('Bodyweight'));
+      await tap(tester, tile('Bodyweight'));
+      // Cardio says nothing about the main muscle.
+      await tap(tester, find.text('Pick a muscle'));
+      await tap(tester, chip('Quads'));
+      await tap(tester, button('Done'));
+      await tap(tester, button('Create'));
+      expect(
+        (saved()?.trackingType, saved()?.muscleGroup),
+        (TrackingType.bodyweight, MuscleGroup.quads),
       );
       await close(tester);
     });

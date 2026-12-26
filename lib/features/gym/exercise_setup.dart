@@ -97,10 +97,11 @@ extension ExerciseSetup on ExerciseDraft {
         type == TrackingType.weights ||
         _timed.contains(type) && _mode == LoadMode.added;
     final (newType, newMode) = switch (kit) {
-      Kit.bodyweight when type != TrackingType.weights && !_isRun => (
-        type,
-        mode,
-      ),
+      Kit.bodyweight
+          when type == TrackingType.reps ||
+              hold && group != MuscleGroup.other =>
+        (type, mode),
+      // A distance or a time without a muscle is cardio.
       Kit.bodyweight => (TrackingType.bodyweight, mode),
       Kit.cardio when _timed.contains(type) => (type, mode),
       Kit.cardio => (TrackingType.distance, LoadMode.none),
@@ -139,9 +140,6 @@ extension ExerciseSetup on ExerciseDraft {
     MuscleGroup.other,
     {?group, ...secondary}.difference({MuscleGroup.other}),
   );
-
-  bool get _isRun =>
-      type == TrackingType.distance && equipment == Equipment.none;
 
   /// Whether both change what the numbers of the exercise stand for in the
   /// same way.

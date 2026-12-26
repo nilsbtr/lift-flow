@@ -282,7 +282,10 @@ class _ExerciseEditorScreenState extends ConsumerState<ExerciseEditorScreen> {
         // Cardio trains no muscle in particular.
         if (kit != Kit.cardio) {
           if (!asked) {
-            _draft = next.withMuscles(guess.group, guess.secondary);
+            _draft = next.withMuscles(
+              guess.isPureCardio ? null : guess.group,
+              guess.secondary,
+            );
           }
         } else if (asked) {
           _draft = next.withoutMain();

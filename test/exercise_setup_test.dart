@@ -129,6 +129,15 @@ void main() {
       );
     });
 
+    test('can be anything as long as nothing is logged', () {
+      for (final e in exerciseCatalog) {
+        for (final kit in Kit.values) {
+          final d = to(ExerciseDraft.of(e), kit, logged: const LoggedSets());
+          expect(d, isNotNull, reason: '${e.name}: ${kit.label}');
+        }
+      }
+    });
+
     test('keeps help, weights on a band and the time of a hold', () {
       final pullUp = pushUp.copyWith(mode: LoadMode.assisted);
       const helped = LoggedSets(any: true, assisted: true);
