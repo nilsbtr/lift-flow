@@ -1290,6 +1290,14 @@ void main() {
       expect(endAtClock(morning, 9, 0), DateTime(2026, 10, 13, 9));
 
       final now = DateTime(2026, 10, 14, 12);
+      // A start past the end takes the end along, but not into the future.
+      final eleven = DateTime(2026, 10, 13, 11);
+      DateTime end(DateTime moved) =>
+          endAfterStart(morning, eleven, moved, now);
+      expect(end(DateTime(2026, 10, 13, 10, 30)), eleven);
+      expect(end(eleven), DateTime(2026, 10, 13, 12));
+      expect(end(DateTime(2026, 10, 13, 18)), DateTime(2026, 10, 13, 19));
+      expect(end(DateTime(2026, 10, 14, 11, 30)), now);
       const after = 'End must be after start.';
       const future = 'That’s in the future.';
       // Logged later: the hour before now, always on the chosen day.

@@ -217,6 +217,30 @@ void main() {
     expect(tester.widget<ListTile>(tile('Barbell row')).trailing, isNull);
   });
 
+  testWidgets('a replacement starts with the same muscle', (tester) async {
+    await pump(
+      tester,
+      (c) => pickExercise(c, exclude: {2}, group: MuscleGroup.hamstrings),
+      usage: {4: ExerciseUsage(3, DateTime.now())},
+    );
+    final chip = find.widgetWithText(ChoiceChip, 'Hamstrings');
+    expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+    expect(tester.getRect(chip).right, lessThanOrEqualTo(400));
+    expect(tile('Romanian deadlift'), findsOneWidget);
+    expect(tile('Barbell row'), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    // A search looks through all of them, unless a muscle was tapped.
+    await search(tester, 'row');
+    expect(tile('Barbell row'), findsOneWidget);
+    await search(tester, '');
+    expect(tile('Barbell row'), findsNothing);
+    await tester.tap(chip);
+    await search(tester, 'barbell row');
+    expect(tile('Barbell row'), findsNothing);
+    expect(find.textContaining('in another muscle group'), findsOneWidget);
+  });
+
   testWidgets('a new user picks from the suggestions', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     Object? picked;

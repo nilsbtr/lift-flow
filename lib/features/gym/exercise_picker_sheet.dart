@@ -25,14 +25,21 @@ Future<List<Exercise>?> showExercisePicker(
   (_) => ExercisePickerSheet(exclude: exclude, title: title),
 );
 
-/// Picks one exercise: a tap chooses it and closes the sheet.
+/// Picks one exercise: a tap chooses it and closes the sheet. It starts with
+/// those of [group].
 Future<Exercise?> pickExercise(
   BuildContext context, {
   Set<int> exclude = const {},
   String title = 'Choose exercise',
+  MuscleGroup? group,
 }) async => (await showAppSheet<List<Exercise>>(
   context,
-  (_) => ExercisePickerSheet(exclude: exclude, title: title, single: true),
+  (_) => ExercisePickerSheet(
+    exclude: exclude,
+    title: title,
+    single: true,
+    group: group,
+  ),
 ))?.firstOrNull;
 
 class ExercisePickerSheet extends ConsumerStatefulWidget {
@@ -41,6 +48,7 @@ class ExercisePickerSheet extends ConsumerStatefulWidget {
     this.exclude = const {},
     this.title = 'Add exercises',
     this.single = false,
+    this.group,
   });
 
   /// Already in the workout or template: shown for a search, but not offered.
@@ -49,6 +57,9 @@ class ExercisePickerSheet extends ConsumerStatefulWidget {
 
   /// A tap picks the exercise instead of ticking it.
   final bool single;
+
+  /// The muscle shown first. A search looks through all of them.
+  final MuscleGroup? group;
 
   @override
   ConsumerState<ExercisePickerSheet> createState() =>
@@ -60,7 +71,11 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
   final _focus = FocusNode();
   final _scroll = ScrollController();
   final List<Exercise> _selected = [];
-  MuscleGroup? _group;
+  final _chip = GlobalKey();
+  late MuscleGroup? _group = widget.group;
+
+  /// Whether a chip was tapped, which a search respects.
+  bool _filtered = false;
   bool _focusDecided = false;
   bool _closing = false;
 
@@ -72,6 +87,11 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
     super.dispose();
   }
 
+  void _filter(MuscleGroup? group) => setState(() {
+    _group = group;
+    _filtered = true;
+  });
+
   void _search(String _) {
     setState(() {});
     // The best matches are at the top.
@@ -82,11 +102,17 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
   Future<void> _choose(List<Exercise> chosen) async {
     if (_closing) return;
     _closing = true;
-    final stored = [
-      for (final e in chosen)
-        e.isSuggestion ? await ref.read(exerciseRepoProvider).adopt(e) : e,
-    ];
-    if (mounted) Navigator.pop(context, stored);
+    try {
+      final stored = [
+        for (final e in chosen)
+          e.isSuggestion ? await ref.read(exerciseRepoProvider).adopt(e) : e,
+      ];
+      if (mounted) Navigator.pop(context, stored);
+    } on Object {
+      // Another tap can try again.
+      _closing = false;
+      rethrow;
+    }
   }
 
   void _toggle(Exercise e) {
@@ -136,7 +162,9 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       for (final e in [...available, ...suggested]) e.muscleGroup,
     };
     // A filter whose exercises are all gone no longer applies.
-    final group = groups.contains(_group) ? _group : null;
+    final group = groups.contains(_group) && (_filtered || q.isEmpty)
+        ? _group
+        : null;
     final ranked = rankExercises(
       available,
       query: q,
@@ -175,7 +203,14 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
     // The keyboard would cover the recent exercises, which are one tap away.
     if (!_focusDecided && all != null && usage != null) {
       _focusDecided = true;
-      if (available.isNotEmpty && ranked.recent == 0) {
+      if (group != null) {
+        // Its chip may be off to the side.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_chip.currentContext case final chip?) {
+            unawaited(Scrollable.ensureVisible(chip, alignment: 0.5));
+          }
+        });
+      } else if (available.isNotEmpty && ranked.recent == 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _focus.requestFocus();
         });
@@ -218,14 +253,15 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
                   ChoiceChip(
                     label: const Text('All'),
                     selected: group == null,
-                    onSelected: (_) => setState(() => _group = null),
+                    onSelected: (_) => _filter(null),
                   ),
                   for (final g in MuscleGroup.values)
                     if (groups.contains(g))
                       ChoiceChip(
+                        key: g == widget.group ? _chip : null,
                         label: Text(g.label),
                         selected: group == g,
-                        onSelected: (_) => setState(() => _group = g),
+                        onSelected: (_) => _filter(g),
                       ),
                 ],
               ),
@@ -258,7 +294,7 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
                       ? '1 more in another muscle group'
                       : '$hidden more in other muscle groups',
                   action: TextButton(
-                    onPressed: () => setState(() => _group = null),
+                    onPressed: () => _filter(null),
                     child: const Text('Show all'),
                   ),
                 )

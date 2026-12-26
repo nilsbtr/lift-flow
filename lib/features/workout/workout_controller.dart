@@ -198,10 +198,10 @@ class DraftExercise {
   /// Placeholder values for a set. The load is its target until that is
   /// [_reached], then that of the previous session → set above. Equal loads
   /// follow what was entered above, so a change carries down. The reps are
-  /// those of the previous session if they suit the target → set above →
-  /// bottom of the target. With [increaseKg], working sets get the last load
-  /// plus that step and the bottom of the rep range instead, flagged as
-  /// `increase`.
+  /// those of the previous session if they suit the target or fell short of it
+  /// at that load → set above → bottom of the target. With [increaseKg],
+  /// working sets get the last load plus that step and the bottom of the rep
+  /// range instead, flagged as `increase`.
   ({double? load, int? reps, bool increase}) hintFor(int index) {
     final plan = sets[index].plan;
     final prev = previousFor(index);
@@ -230,7 +230,12 @@ class DraftExercise {
         load = prev.loadKg! + (step ?? 0);
       }
       final last = prev.reps;
-      if (last != null && (plan.covers(last) || plan.sameReps(prev.plan))) {
+      // Fewer than the target asks for were all there was at that load, so more
+      // would be a set nobody has done.
+      final short =
+          last != null && last < (plan.repsMin ?? 0) && load == prev.loadKg;
+      if (last != null &&
+          (short || plan.covers(last) || plan.sameReps(prev.plan))) {
         reps = last;
       }
       if (step != null && load != null && load > prev.loadKg!) {
@@ -281,6 +286,14 @@ class DraftExercise {
         ? (seconds: null, metres: value?.toDouble())
         : (seconds: value?.toInt(), metres: null);
   }
+
+  /// Whether [s] has the numbers its ✓ stands for.
+  bool isFilled(WorkoutSet s) => switch (type) {
+    TrackingType.weights => s.loadKg != null && (s.reps ?? 0) > 0,
+    TrackingType.bodyweight => (s.reps ?? 0) > 0,
+    TrackingType.duration => (s.durationSeconds ?? 0) > 0,
+    TrackingType.distance => (s.distanceM ?? 0) > 0,
+  };
 
   /// The load of the set at [index], entered or hinted.
   double? loadAt(int index) => sets[index].loadKg ?? hintFor(index).load;
@@ -379,8 +392,8 @@ class DraftExercise {
 
   /// What ✓ stores for the set at [index]: `set` is the set with its empty
   /// fields filled from their hints, not yet marked done. Any result but
-  /// [CompleteResult.ok] names the field with nothing to fill in, and `set`
-  /// is unchanged. This is the one rule for [WorkoutEditor.toggleDone] and
+  /// [CompleteResult.ok] names the first field with nothing to fill in, and
+  /// `set` is unchanged. This is the one rule for [WorkoutEditor.toggleDone] and
   /// [WorkoutEditor.markAllDone].
   ///
   /// Reps exercises need reps, and weights a weight too. A time exercise
@@ -395,8 +408,7 @@ class DraftExercise {
     final metres = s.distanceM ?? timed.metres;
     double? load = hasLoad ? (s.loadKg ?? hint.load) : null;
     final missing = switch (type) {
-      TrackingType.weights when (reps ?? 0) > 0 && load == null =>
-        CompleteResult.needsWeight,
+      TrackingType.weights when load == null => CompleteResult.needsWeight,
       TrackingType.weights || TrackingType.bodyweight =>
         (reps ?? 0) > 0 ? null : CompleteResult.needsReps,
       TrackingType.duration =>
@@ -663,6 +675,9 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
   Timer? _debounce;
   final Map<int, WorkoutSet> _dirty = {};
 
+  /// Done sets that lost a number while typing, by id.
+  final _erased = <int>{};
+
   /// The set or exercise removed last, which [undoDelete] can still bring back.
   ({
     int? setId,
@@ -817,15 +832,40 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
   }
 
   /// With a new number, a set that lost its ✓ counts as typed again. Erasing
-  /// one takes that back, whatever was left on the way (60, 6, nothing).
-  void _type(int exerciseId, WorkoutSet s, num? number) => _edit(
-    exerciseId,
-    s.isCompleted
-        ? s
-        : number == null
-        ? _reopened(s)
-        : s.copyWith(completedAt: const Value(null)),
-  );
+  /// one takes that back, whatever was left on the way (60, 6, nothing). A done
+  /// set may be empty while its new number is typed ([reopenErased]).
+  void _type(int exerciseId, WorkoutSet s, num? number) {
+    if (s.isCompleted && !_draft.byId(exerciseId)!.isFilled(s)) {
+      _erased.add(s.id);
+    } else {
+      _erased.remove(s.id);
+    }
+    _edit(
+      exerciseId,
+      s.isCompleted
+          ? s
+          : number == null
+          ? _reopened(s)
+          : s.copyWith(completedAt: const Value(null)),
+    );
+  }
+
+  /// Takes the ✓ off done sets whose number was erased and not typed again. For
+  /// when typing ends.
+  void reopenErased() {
+    if (_erased.isEmpty) return;
+    for (final e in _draft.exercises) {
+      for (final s in e.sets) {
+        if (!_erased.contains(s.id) || !s.isCompleted || e.isFilled(s)) {
+          continue;
+        }
+        final u = _reopened(s);
+        _replaceSet(e.id, u);
+        _dirty[u.id] = u;
+      }
+    }
+    _erased.clear();
+  }
 
   void _edit(int exerciseId, WorkoutSet updated) {
     _replaceSet(exerciseId, updated);
@@ -1027,7 +1067,8 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
         w.id,
         w.startedAt,
       );
-      final count = previous.isEmpty ? 3 : previous.length.clamp(1, 10);
+      final working = previous.where((s) => !s.setType.isWarmup).length;
+      final count = working == 0 ? 3 : math.min(working, 10);
       final (row, sets) = await _repo.addExercise(
         w.id,
         e.id,
@@ -1098,7 +1139,8 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     final same =
         old.type == e.trackingType &&
         (weights
-            ? old.exercise.plateEntry == e.plateEntry
+            ? old.exercise.plateEntry == e.plateEntry &&
+                  old.exercise.perDumbbell == e.perDumbbell
             : old.mode == e.loadMode);
     // A typed set takes its suggested numbers along: they depend on its place
     // and on the exercise.
@@ -1420,6 +1462,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
 
   /// Leaving the app: a delete can't wait for its snackbar any longer.
   void _settle() {
+    if (state.hasValue) reopenErased();
     unawaited(commitDelete());
     flush();
   }
@@ -1483,6 +1526,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
   Future<bool> finish({DateTime? endedAt}) async {
     _debounce?.cancel();
     _cancelStopwatch();
+    reopenErased();
     await commitDelete();
     _markDone(enteredOnly: true);
     await _writeDirty();

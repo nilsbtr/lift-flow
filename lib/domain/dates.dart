@@ -1,7 +1,7 @@
 import 'package:intl/intl.dart';
 
 final _day = DateFormat('EEE, d MMM y');
-final _weekday = DateFormat('EEE d MMM');
+final _typed = DateFormat('dd/MM/y');
 final _dayOfYear = DateFormat('EEE, d MMM');
 final _date = DateFormat('d MMM y');
 final _short = DateFormat('d MMM');
@@ -19,8 +19,11 @@ String fmtDay(DateTime d) => _day.format(d);
 String fmtRecentDay(DateTime d, [DateTime? now]) =>
     d.year == (now ?? DateTime.now()).year ? _dayOfYear.format(d) : fmtDay(d);
 
-/// "Thu 24 Dec".
-String fmtWeekday(DateTime d) => _weekday.format(d);
+/// "24/12/2026", to type in a date picker.
+String fmtTypedDate(DateTime d) => _typed.format(d);
+
+/// The day of a typed "24/12/2026", or null.
+DateTime? parseTypedDate(String text) => _typed.tryParseStrict(text.trim());
 
 /// "24 Dec 2026".
 String fmtDate(DateTime d) => _date.format(d);

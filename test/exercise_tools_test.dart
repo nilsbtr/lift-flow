@@ -439,6 +439,26 @@ void main() {
       expect([for (var i = 0; i < 3; i++) ex.hintFor(i).reps], [8, 9, 6]);
     });
 
+    test('a hint never asks for more reps than its load was lifted for', () {
+      const six = SetPlan(repsMin: 6, repsMax: 8);
+      final previous = [set(10, kg: 130, reps: 3), set(11, kg: 130, reps: 4)];
+      final ex = draft([
+        set(1, plan: six),
+        set(2, plan: six),
+        set(3, plan: six),
+      ], previous: previous);
+      expect(ex.hintFor(0), (load: 130.0, reps: 3, increase: false));
+      expect(ex.hintFor(1), (load: 130.0, reps: 4, increase: false));
+      expect(ex.hintFor(2).load, 130);
+      expect(ex.hintFor(2).reps, 4);
+      // With a lighter weight typed above, the target counts again.
+      final lighter = draft([
+        set(1, kg: 100, reps: 7, plan: six),
+        set(2, plan: six),
+      ], previous: previous);
+      expect(lighter.hintFor(1), (load: 100.0, reps: 7, increase: false));
+    });
+
     test('suggest an increase once each set topped its own range', () {
       List<WorkoutSet> last(int topReps, int backReps) => [
         set(10, kg: 100, reps: topReps, plan: top),
@@ -907,6 +927,71 @@ void main() {
         (0.0, true),
         (null, false),
       ]);
+    });
+
+    test('a load for both hands is not one per dumbbell', () async {
+      final dumbbells = await exercises.create(
+        name: 'Dumbbell bench press',
+        muscleGroup: MuscleGroup.chest,
+        trackingType: TrackingType.weights,
+        equipment: Equipment.dumbbell,
+        perDumbbell: true,
+      );
+      final (id, editor) = await open([bench]);
+      final a = drafts(id).single;
+      log(editor, a, 0, 80);
+      final result = await editor.replaceExercise(a.id, dumbbells);
+      expect(result!.cleared, isTrue);
+      final s = drafts(id).single.sets.first;
+      expect((s.loadKg, s.reps, s.isCompleted), (null, 8, false));
+      await result.undo();
+      expect(drafts(id).single.sets.first.isCompleted, isTrue);
+    });
+
+    test('a done set whose number was erased is open again', () async {
+      final (id, editor) = await open([bench], sets: 3);
+      final a = drafts(id).single;
+      for (var i = 0; i < 3; i++) {
+        log(editor, a, i, 60);
+      }
+      List<bool> done() => [
+        for (final s in drafts(id).single.sets) s.isCompleted,
+      ];
+
+      // Typing over a number leaves the ✓ alone.
+      editor
+        ..setLoad(a.id, a.sets[0].id, null)
+        ..setLoad(a.id, a.sets[0].id, 62.5)
+        ..reopenErased();
+      expect(done(), [true, true, true]);
+
+      editor.setReps(a.id, a.sets[1].id, null);
+      expect(done(), [true, true, true], reason: 'still typing');
+      editor.reopenErased();
+      expect(done(), [true, false, true]);
+
+      // Finishing with the cursor still in the field doesn’t keep it either.
+      editor.setLoad(a.id, a.sets[2].id, null);
+      await finish(editor, id, 1);
+      expect(
+        [for (final s in (await stored(id)).single.sets) (s.loadKg, s.reps)],
+        [(62.5, 8)],
+      );
+    });
+
+    test('an added exercise gets the working sets of last time', () async {
+      final (first, before) = await open([row], sets: 3);
+      final a = drafts(first).single;
+      before.setLoad(a.id, a.sets[0].id, 60);
+      before.setReps(a.id, a.sets[0].id, 8);
+      await before.addWarmups(a.id);
+      expect(drafts(first).single.sets.length, greaterThan(3));
+      before.markAllDone();
+      await finish(before, first, 1);
+
+      final (id, editor) = await open([bench]);
+      await editor.addExercises([row]);
+      expect(drafts(id).last.sets, hasLength(3));
     });
 
     test('replacing only the open sets keeps what was lifted', () async {

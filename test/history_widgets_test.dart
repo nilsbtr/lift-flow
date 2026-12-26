@@ -1,10 +1,10 @@
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
+import 'package:lift_flow/domain/dates.dart';
 import 'package:lift_flow/features/history/history_screen.dart';
 import 'package:lift_flow/features/history/month_calendar.dart';
 import 'package:lift_flow/features/history/workout_day_sheet.dart';
@@ -199,7 +199,7 @@ void main() {
     narrow(tester, scale: 1.6);
     final today = DateTime.now();
     final day = DateTime(today.year, today.month, today.day - 3);
-    final label = DateFormat('EEE d MMM').format(day);
+    final label = fmtRecentDay(day);
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final (settings, id) = (await tester.runAsync(() async {

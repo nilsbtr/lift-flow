@@ -41,6 +41,19 @@ DateTime endAtClock(DateTime start, int hour, int minute) {
       : sameDay;
 }
 
+/// The end once a workout from [start] to [end] starts at [moved]: the same
+/// if it is still later. Otherwise the workout keeps its length, up to [now].
+DateTime endAfterStart(
+  DateTime start,
+  DateTime end,
+  DateTime moved,
+  DateTime now,
+) {
+  if (end.isAfter(moved)) return end;
+  final shifted = moved.add(end.difference(start));
+  return shifted.isAfter(now) && now.isAfter(moved) ? now : shifted;
+}
+
 /// The times suggested for a workout logged later: the hour before [now]’s
 /// time, all of it on [day]. Right after midnight, today has less of it.
 ({DateTime start, DateTime end}) pastWorkoutTimes(DateTime day, DateTime now) {

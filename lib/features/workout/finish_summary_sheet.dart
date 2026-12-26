@@ -174,7 +174,7 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _Metric(
-                        'Time',
+                        'Duration',
                         fmtDuration(workoutDuration(w)),
                         delta: time,
                       ),
@@ -201,11 +201,11 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
                     const SizedBox(height: Space.lg),
                     for (final (e, l) in lifts) _LiftRow(e, l, unit),
                   ],
-                  const SizedBox(height: Space.xl),
                   // What replaces a button is as tall, so the sheet doesn’t jump.
                   if (_savedTemplate)
                     Container(
                       height: kMinTap,
+                      margin: const EdgeInsets.only(top: Space.xl),
                       alignment: Alignment.center,
                       child: Text(
                         'Template saved',
@@ -217,6 +217,7 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
                     :final update,
                   ))
                     if (!update.isEmpty) ...[
+                      const SizedBox(height: Space.xl),
                       Text(
                         '${applied == null ? 'Changes to' : 'Saved to'} '
                         '${template.template.name}: ${update.summary}',
@@ -237,6 +238,7 @@ class _FinishSummarySheetState extends ConsumerState<FinishSummarySheet> {
                     ] else
                       const SizedBox.shrink()
                   else if (fromTemplate.hasValue) ...[
+                    const SizedBox(height: Space.xl),
                     OutlinedButton(
                       onPressed: () => _saveAsTemplate(loaded),
                       child: const Text('Save as template'),
@@ -278,7 +280,12 @@ class _Metric extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: StatText(value, label: label, centered: true),
           ),
-          if (delta case final d?) Text(d, style: CardText.of(context).caption),
+          if (delta case final d?)
+            Text(
+              noBreak(d),
+              textAlign: TextAlign.center,
+              style: CardText.of(context).caption,
+            ),
         ],
       ),
     );

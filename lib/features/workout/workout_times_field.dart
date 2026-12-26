@@ -46,7 +46,7 @@ class WorkoutTimesField extends ConsumerWidget {
     final nextDay = dayOf(end) != dayOf(start);
     final date = _TimeTile(
       label: 'Date',
-      value: fmtWeekday(start),
+      value: fmtRecentDay(start),
       onTap: () async {
         final now = DateTime.now();
         final d = await showDatePicker(
@@ -66,10 +66,14 @@ class WorkoutTimesField extends ConsumerWidget {
       onTap: () async {
         final t = await pickTime(start, 'Start time');
         if (t == null || !context.mounted) return;
-        await save(
-          DateTime(start.year, start.month, start.day, t.hour, t.minute),
-          end,
+        final s = DateTime(
+          start.year,
+          start.month,
+          start.day,
+          t.hour,
+          t.minute,
         );
+        await save(s, endAfterStart(start, end, s, DateTime.now()));
       },
     );
     final to = _TimeTile(

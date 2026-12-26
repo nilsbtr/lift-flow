@@ -15,7 +15,17 @@ class AppLocalizations extends DefaultMaterialLocalizations {
   int get firstDayOfWeekIndex => firstDayOfWeek % 7;
 
   @override
-  String formatMediumDate(DateTime date) => fmtWeekday(date);
+  String formatMediumDate(DateTime date) => fmtRecentDay(date);
+
+  @override
+  String get dateHelpText => 'dd/mm/yyyy';
+
+  @override
+  String formatCompactDate(DateTime date) => fmtTypedDate(date);
+
+  @override
+  DateTime? parseCompactDate(String? inputString) =>
+      inputString == null ? null : parseTypedDate(inputString);
 }
 
 class AppLocalizationsDelegate

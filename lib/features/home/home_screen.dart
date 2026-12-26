@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -240,6 +241,8 @@ class _WeekStrip extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final lift = LiftColors.of(context);
     final scheme = Theme.of(context).colorScheme;
+    // Grows with the text, as in the month calendar.
+    final circle = math.min(44.0, 40 * textScaleOf(context));
 
     void openDay(int i) => showWorkoutDaySheet(
       context,
@@ -272,8 +275,9 @@ class _WeekStrip extends StatelessWidget {
                       ),
                       const SizedBox(height: Space.xs),
                       Container(
-                        width: 40,
-                        height: 40,
+                        width: circle,
+                        height: circle,
+                        padding: const EdgeInsets.all(2),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
@@ -289,12 +293,15 @@ class _WeekStrip extends StatelessWidget {
                             width: days[i] == today ? 2 : 1,
                           ),
                         ),
-                        child: Text(
-                          '${days[i].day}',
-                          style: t.labelLarge?.copyWith(
-                            color: trained.contains(i)
-                                ? scheme.surface
-                                : scheme.onSurface,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '${days[i].day}',
+                            style: t.labelLarge?.copyWith(
+                              color: trained.contains(i)
+                                  ? scheme.onSecondary
+                                  : scheme.onSurface,
+                            ),
                           ),
                         ),
                       ),
@@ -464,7 +471,10 @@ class _TemplatePreviewSheet extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Superset', style: t.labelSmall?.copyWith(color: accent)),
+              Text(
+                supersetLabel(end - i),
+                style: t.labelSmall?.copyWith(color: accent),
+              ),
               for (var k = i; k < end; k++) row(items[k]),
             ],
           ),

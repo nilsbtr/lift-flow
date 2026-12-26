@@ -8,6 +8,7 @@ import '../../data/enums.dart';
 import '../../data/template_repository.dart';
 import '../../domain/finish.dart';
 import '../../domain/supersets.dart';
+import '../../domain/template_sections.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../router.dart';
@@ -118,12 +119,12 @@ class WorkoutScreen extends ConsumerWidget {
     if (draft == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: async.hasError
+        body: async.error is StateError
             ? const EmptyState(
                 icon: AppIcons.warning,
                 title: 'Workout not found',
               )
-            : const SizedBox.shrink(),
+            : PendingView([provider]),
       );
     }
 
@@ -222,6 +223,8 @@ class WorkoutScreen extends ConsumerWidget {
                 ),
         ),
         itemCount: ids.length,
+        proxyDecorator: (child, _, animation) => dragProxy(child, animation),
+        onReorderStart: dragStarted,
         onReorderItem: (from, to) =>
             ref.read(provider.notifier).reorder(from, to),
         itemBuilder: (context, i) {
@@ -277,7 +280,7 @@ class WorkoutScreen extends ConsumerWidget {
       title: 'Use a template',
       values: templates,
       label: (d) => d.template.name,
-      subtitle: (d) => d.items.map((i) => i.exercise.name).join(' · '),
+      subtitle: (d) => d.items.isEmpty ? null : templateSummary(d.items),
     );
     if (picked == null) return;
     await ref
@@ -332,15 +335,25 @@ class WorkoutScreen extends ConsumerWidget {
         .setWorkoutNote(note);
   }
 
-  Future<void> _discard(BuildContext context, WidgetRef ref, bool live) async {
+  /// Asks and drops the workout. [unlogged]: it was to be finished, but there
+  /// is no set to log.
+  Future<void> _discard(
+    BuildContext context,
+    WidgetRef ref,
+    bool live, {
+    bool unlogged = false,
+  }) async {
     final editor = ref.read(workoutEditorProvider(workoutId).notifier);
+    final action = live ? 'Discard' : 'Delete';
     final ok =
         editor.isBlank ||
         await confirm(
           context,
-          title: live ? 'Discard workout?' : 'Delete workout?',
-          message: 'This can’t be undone.',
-          action: live ? 'Discard' : 'Delete',
+          title: unlogged ? 'Nothing logged yet' : '$action workout?',
+          message: unlogged
+              ? 'Tick a set to log it. $action this workout?'
+              : 'This can’t be undone.',
+          action: action,
           destructive: true,
         );
     if (!ok || !context.mounted) return;
@@ -357,10 +370,12 @@ class WorkoutScreen extends ConsumerWidget {
 
   /// Saves a past workout and leaves. An empty new one is dropped.
   Future<void> _save(BuildContext context, WidgetRef ref) async {
-    final editor = ref.read(workoutEditorProvider(workoutId).notifier);
+    final editor = ref.read(workoutEditorProvider(workoutId).notifier)
+      ..reopenErased();
     final draft = ref.read(workoutEditorProvider(workoutId)).requireValue;
     if (draft.completedSets == 0 && draft.markableSets == 0) {
-      return _discard(context, ref, false);
+      final unlogged = draft.exercises.isNotEmpty;
+      return _discard(context, ref, false, unlogged: unlogged);
     }
     if (draft.openSets > 0) {
       final choice = await showFinishDialog(context, draft);
@@ -379,29 +394,18 @@ class WorkoutScreen extends ConsumerWidget {
   }
 
   Future<void> _finish(BuildContext context, WidgetRef ref) async {
-    final editor = ref.read(workoutEditorProvider(workoutId).notifier);
+    final editor = ref.read(workoutEditorProvider(workoutId).notifier)
+      ..reopenErased();
     final draft = ref.read(workoutEditorProvider(workoutId)).requireValue;
     if (!draft.isLive) return _save(context, ref);
 
-    if (editor.isBlank) return _discard(context, ref, true);
     if (draft.completedSets == 0 && draft.markableSets == 0) {
-      final ok = await confirm(
-        context,
-        title: 'Nothing logged yet',
-        message: 'Tick a set to log it. Discard this workout?',
-        action: 'Discard',
-        destructive: true,
-      );
-      if (!ok || !context.mounted) return;
-      _hideUndo(context);
-      await editor.discard();
-      if (context.mounted) context.go('/');
-      return;
+      final unlogged = draft.exercises.isNotEmpty;
+      return _discard(context, ref, true, unlogged: unlogged);
     }
 
     // With every planned set done there is nothing to ask.
-    final planDone =
-        draft.workout.templateId != null && draft.uncheckedSets == 0;
+    final planDone = draft.workout.templateId != null && draft.openSets == 0;
     final unchecked = planDone
         ? UncheckedChoice.drop
         : await showFinishDialog(context, draft);

@@ -494,7 +494,10 @@ final liveWorkoutProvider = Provider<Workout?>((ref) {
 });
 
 /// Live workouts already asked about being forgotten in this app session.
-final forgottenAskedProvider = Provider<Set<int>>((ref) => {});
+final forgottenAskedProvider = Provider<Set<int>>((ref) {
+  ref.watch(dataResetProvider);
+  return {};
+});
 
 /// Templates offered as launcher shortcuts, most recently used first.
 final shortcutTemplatesProvider = Provider<List<WorkoutTemplate>>((ref) {

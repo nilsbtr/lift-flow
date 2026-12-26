@@ -93,6 +93,7 @@ class ExerciseList extends ConsumerWidget {
     Future<void> adopt(Exercise e) async {
       try {
         await ref.read(exerciseRepoProvider).adopt(e);
+        if (context.mounted) toast(context, '${e.name} added');
       } on DuplicateNameException {
         // Tapped twice.
       }

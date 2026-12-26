@@ -141,7 +141,11 @@ class _SetRowState extends ConsumerState<SetRow> {
   }
 
   void _onBlur() {
-    if (!_typing) _editor.flush();
+    if (!_typing) {
+      _editor
+        ..reopenErased()
+        ..flush();
+    }
     if (mounted) widget.onTyping?.call(_typing);
     // The plates line comes and goes with the focus.
     if (widget.bar != null && mounted) setState(() {});
@@ -246,7 +250,8 @@ class _SetRowState extends ConsumerState<SetRow> {
     }
   }
 
-  /// The keyboard's ✓. A set that is done keeps what was typed and stays done.
+  /// The keyboard's ✓. A set that is done keeps what was typed and stays done,
+  /// unless a number is gone ([WorkoutEditor.reopenErased]).
   void _submit() =>
       _set.isCompleted ? FocusScope.of(context).unfocus() : _toggle();
 
@@ -670,12 +675,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       for (final k in PrKind.values)
-                        if (widget.records.contains(k))
-                          Tag(
-                            k.label,
-                            color: lift.record,
-                            icon: AppIcons.trophySolid,
-                          ),
+                        if (widget.records.contains(k)) RecordTag(k),
                       if (s.note case final note?)
                         Text(note, style: text.caption),
                     ],

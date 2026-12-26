@@ -415,11 +415,16 @@ void main() {
       final weights = exercise(type: TrackingType.weights);
       expect(
         draft([set(1)], of: weights).completion(0).result,
-        CompleteResult.needsReps,
+        CompleteResult.needsWeight,
+        reason: 'the first empty field',
       );
       expect(
         draft([set(1, reps: 8)], of: weights).completion(0).result,
         CompleteResult.needsWeight,
+      );
+      expect(
+        draft([set(1, kg: 60)], of: weights).completion(0).result,
+        CompleteResult.needsReps,
       );
       final ok = draft([set(1, reps: 8, kg: 60)], of: weights).completion(0);
       expect((ok.result, ok.set.loadKg, ok.set.reps), (CompleteResult.ok, 60, 8));

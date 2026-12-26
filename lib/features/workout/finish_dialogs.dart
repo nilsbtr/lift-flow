@@ -37,6 +37,7 @@ Future<UncheckedChoice?> showFinishDialog(
       void pop([UncheckedChoice? choice]) => Navigator.pop(ctx, choice);
       if (open == 0) {
         return AlertDialog(
+          scrollable: true,
           title: const Text('Finish workout?'),
           content: entered == 0 ? null : Text(kept),
           actions: [

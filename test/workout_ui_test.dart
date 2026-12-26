@@ -840,6 +840,23 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('without a number it says why there is nothing to save', (
+      tester,
+    ) async {
+      final id = await pump(tester, reps: [null, null]);
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      expect(find.text('Nothing logged yet'), findsOneWidget);
+      expect(
+        find.text('Tick a set to log it. Delete this workout?'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(await tester.runAsync(() => repo.load(id)), isNotNull);
+      await close(tester);
+    });
+
     testWidgets('losing its last exercise is no reason to drop it silently', (
       tester,
     ) async {

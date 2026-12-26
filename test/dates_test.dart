@@ -5,9 +5,17 @@ import 'package:lift_flow/domain/units.dart';
 void main() {
   final day = DateTime(2026, 12, 24);
 
+  test('a typed date has the day first', () {
+    expect(parseTypedDate('24/12/2026'), day);
+    expect(parseTypedDate(' 5/3/2026 '), DateTime(2026, 3, 5));
+    expect(parseTypedDate('12/24/2026'), isNull);
+    expect(parseTypedDate('30/02/2026'), isNull);
+    expect(parseTypedDate('today'), isNull);
+  });
+
   test('every format reads as documented', () {
     expect(fmtDay(day), 'Thu, 24 Dec 2026');
-    expect(fmtWeekday(day), 'Thu 24 Dec');
+    expect(fmtTypedDate(day), '24/12/2026');
     expect(fmtDate(day), '24 Dec 2026');
     expect(fmtShortDate(day), '24 Dec');
     expect(fmtMonth(day), 'December 2026');

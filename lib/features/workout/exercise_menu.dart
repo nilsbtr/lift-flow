@@ -73,6 +73,8 @@ class ExerciseMenu extends ConsumerWidget {
       final picked = await pickExercise(
         context,
         title: 'Replace ${ex.exercise.name}',
+        // Mostly its equipment is taken, so the same muscle comes first.
+        group: ex.exercise.muscleGroup,
         exclude: {
           for (final e in draft?.exercises ?? const <DraftExercise>[])
             e.exercise.id,
