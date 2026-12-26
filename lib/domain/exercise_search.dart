@@ -31,9 +31,6 @@ const _abbreviations = <String, List<List<String>>>{
   'bb': [
     ['barbell'],
   ],
-  'ez': [
-    ['sz', 'ez'],
-  ],
   'kb': [
     ['kettlebell'],
   ],
@@ -70,7 +67,8 @@ final _separators = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 
 List<String> _tokens(String s) => [
   for (final t in s.toLowerCase().split(_separators))
-    if (t.isNotEmpty) _singular(t),
+    // The EZ bar is an SZ bar in German.
+    if (t.isNotEmpty) t == 'sz' ? 'ez' : _singular(t),
 ];
 
 /// [name] without what people write differently: “Push-ups” and “Pushup” are
@@ -97,6 +95,7 @@ double? matchScore(
   final other = [
     ..._tokens(equipmentLabel(e, custom)),
     if (e.trackingType == TrackingType.bodyweight) 'bodyweight',
+    if (e.trackingType == TrackingType.reps) 'reps',
     if (e.trackingType == TrackingType.duration) 'time',
     if (e.trackingType == TrackingType.distance) 'distance',
     ..._tokens(e.muscleGroup.label),

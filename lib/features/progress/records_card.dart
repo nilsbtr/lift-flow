@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../domain/dates.dart';
+import '../../domain/equipment.dart';
 import '../../domain/records.dart';
 import '../../domain/stats.dart';
 import '../../domain/units.dart';
@@ -62,7 +63,7 @@ class RecordsCard extends ConsumerWidget {
         _metricOf(kind),
         ev.values[kind]!,
         unit,
-        mode: e.loadMode,
+        distance: e.distanceIn(unit),
       );
       final more = ev.values.length - 1;
       return MetricRow(

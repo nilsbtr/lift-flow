@@ -52,8 +52,10 @@ class ExerciseMenu extends ConsumerWidget {
     final editor = ref.read(provider.notifier);
 
     Future<void> edit() async {
+      // The editor looks at what is stored.
+      editor.flush();
       final updated = await showExerciseEditor(context, existing: ex.exercise);
-      if (updated != null) editor.refreshExercise(updated);
+      if (updated != null) await editor.refreshExercise(updated);
     }
 
     Future<void> setRest() async {

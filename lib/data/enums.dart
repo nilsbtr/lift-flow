@@ -49,11 +49,12 @@ enum MuscleGroup {
 enum Equipment {
   none('None'),
   barbell('Barbell'),
-  szBar('SZ bar'),
+  szBar('EZ bar'),
   dumbbell('Dumbbell'),
   machine('Machine'),
   cable('Cable'),
   kettlebell('Kettlebell'),
+  band('Band'),
 
   /// Equipment the user added (`Exercises.customEquipmentId`), or nothing in
   /// particular once that is deleted.
@@ -64,23 +65,35 @@ enum Equipment {
 
   /// Loaded with plates on a bar whose weight is in the settings.
   bool get isBar => this == barbell || this == szBar;
+
+  /// Often used two at a time, with the weight of one entered
+  /// (`Exercises.perDumbbell`).
+  bool get comesInPairs =>
+      this == dumbbell || this == kettlebell || this == cable;
 }
 
 /// What the entered load of a plate-loaded exercise counts.
 enum PlateEntry {
   /// The bar and the plates of both sides.
-  total,
+  total('Total'),
 
   /// The plates on one side, without the bar. Volume counts them twice.
-  oneSide,
+  oneSide('Per side'),
 
   /// Loaded at one end only: the plates there, without the bar.
-  oneEnd,
+  oneEnd('One end');
+
+  const PlateEntry(this.label);
+  final String label;
 }
 
 enum TrackingType {
   weights('Weights'),
   bodyweight('Bodyweight'),
+
+  /// Sets record reps and nothing else: bands, mobility, crunches. Unlike
+  /// [bodyweight] they have no load, so no volume and no rep maxes either.
+  reps('Reps only'),
 
   /// Sets record a time: planks, holds, carries for time.
   duration('Time'),
@@ -92,16 +105,59 @@ enum TrackingType {
   final String label;
 
   /// Whether sets count reps. The others record a time or a distance instead.
-  bool get hasReps => this == weights || this == bodyweight;
+  bool get hasReps => this == weights || this == bodyweight || this == reps;
+
+  /// Whether a load can come on top, see [LoadMode].
+  bool get hasLoadMode => this != weights && this != reps;
 }
 
-/// How the load column works for every type but weights, which ignore it.
-/// Time and distance exercises use `none` and `added` only.
+/// Distances are stored in metres and shown in one of these.
+enum DistanceUnit {
+  km('km', 'Kilometers', 1000, 1000, '/km'),
+  m('m', 'Meters', 1, 100, '/100 m'),
+  mi('mi', 'Miles', 1609.344, 1609.344, '/mi'),
+  yd('yd', 'Yards', 0.9144, 91.44, '/100 yd');
+
+  const DistanceUnit(
+    this.label,
+    this.title,
+    this.metres,
+    this.paceMetres,
+    this.paceLabel,
+  );
+  final String label;
+  final String title;
+
+  /// Metres in one unit.
+  final double metres;
+
+  /// The distance a pace is given over, in metres.
+  final double paceMetres;
+  final String paceLabel;
+
+  bool get isImperial => this == yd || this == mi;
+
+  /// "km/h" or "mph".
+  String get speedLabel => isImperial ? 'mph' : 'km/h';
+
+  /// kg means metric and lb imperial. [short] distances are in m or yd.
+  static DistanceUnit of(WeightUnit unit, {bool short = false}) =>
+      switch ((unit, short)) {
+        (WeightUnit.kg, false) => km,
+        (WeightUnit.kg, true) => m,
+        (WeightUnit.lb, false) => mi,
+        (WeightUnit.lb, true) => yd,
+      };
+}
+
+/// How the load column works for the types that can have a load on top
+/// ([TrackingType.hasLoadMode]). Time and distance exercises use `none` and
+/// `added` only.
 ///
 /// Loads are stored signed: `added` >= 0, `assisted` <= 0, `none` is null.
 enum LoadMode {
-  none('Bodyweight only'),
-  added('Extra weight'),
+  none('Unweighted'),
+  added('Weighted'),
   assisted('Assisted');
 
   const LoadMode(this.label);
@@ -109,7 +165,7 @@ enum LoadMode {
 
   /// This mode as [type] can have it.
   LoadMode forType(TrackingType type) => switch (type) {
-    TrackingType.weights => none,
+    TrackingType.weights || TrackingType.reps => none,
     TrackingType.bodyweight => this,
     TrackingType.duration ||
     TrackingType.distance => this == assisted ? none : this,
@@ -133,8 +189,6 @@ enum SetType {
   bool get isWarmup => this == warmup;
 }
 
-/// How set effort is entered and shown. It is stored as RPE either way;
-/// RIR is 10 − RPE.
 /// How the exercise list in Gym is split into sections.
 enum ExerciseGrouping {
   muscle('Muscle group'),
@@ -156,6 +210,8 @@ enum ExerciseSort {
   final String label;
 }
 
+/// How set effort is entered and shown. It is stored as RPE either way;
+/// RIR is 10 − RPE.
 enum EffortMode {
   off('Off'),
   rpe('RPE'),

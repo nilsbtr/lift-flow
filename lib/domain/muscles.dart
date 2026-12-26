@@ -80,7 +80,7 @@ const muscleRegions = [
       MuscleGroup.legs,
     ],
   ),
-  ('Not one muscle', [MuscleGroup.fullBody, MuscleGroup.other]),
+  ('General', [MuscleGroup.fullBody, MuscleGroup.other]),
 ];
 
 /// What a group covers, in plain words.
@@ -98,5 +98,5 @@ String muscleHint(MuscleGroup g) => switch (g) {
   MuscleGroup.calves => 'Lower leg',
   MuscleGroup.arms || MuscleGroup.legs => 'Older group for several muscles',
   MuscleGroup.fullBody => 'E.g. cleans, burpees, thrusters',
-  MuscleGroup.other => 'E.g. cardio, mobility',
+  MuscleGroup.other => 'E.g. cardio, mobility, neck, inner thigh',
 };

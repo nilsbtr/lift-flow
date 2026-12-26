@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/enums.dart';
+import '../../domain/equipment.dart';
 import '../../domain/loading.dart';
 import '../../domain/set_plan.dart';
 import '../../domain/units.dart';
@@ -296,11 +297,11 @@ class _DoneSummary extends StatelessWidget {
       for (final s in exercise.sets)
         fmtSet(
           type: exercise.type,
-          mode: exercise.mode,
           loadKg: s.loadKg,
           reps: s.reps,
           durationSeconds: s.durationSeconds,
           distanceM: s.distanceM,
+          distanceUnit: exercise.exercise.distanceIn(unit),
           unit: unit,
         ),
     ].join(', ');

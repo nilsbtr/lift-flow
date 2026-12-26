@@ -540,16 +540,21 @@ void main() {
       await tap(find.text('Main muscle'));
       await tap(find.widgetWithText(ListTile, 'Quads'));
 
-      final options = find.byType(RadioListTile<PlateEntry>);
+      final options = find.text('Weight you enter'.toUpperCase());
       expect(options, findsNothing);
       await tap(find.widgetWithText(ChoiceChip, 'Barbell'));
-      expect(options, findsNWidgets(3));
+      expect(options, findsOneWidget);
+      expect(find.text('The bar and all plates.'), findsOneWidget);
       expect(find.text('Loaded with plates'), findsNothing);
       await tap(find.widgetWithText(ChoiceChip, 'Machine'));
       expect(options, findsNothing);
       await tap(find.text('Loaded with plates'));
-      expect(options, findsNWidgets(3));
-      await tap(find.text('One side'));
+      expect(find.text('All plates together.'), findsOneWidget);
+      await tap(find.widgetWithText(ChoiceChip, 'Per side'));
+      expect(
+        find.text('The plates on one side. Volume counts the plates of both.'),
+        findsOneWidget,
+      );
       await tap(find.text('Create'));
       await settle(tester);
       expect(

@@ -20,7 +20,8 @@ class EquipmentRepository {
   }
 
   /// Adds equipment, or changes [id]. A name that is taken, also by built-in
-  /// equipment, throws [DuplicateNameException].
+  /// equipment, throws [DuplicateNameException]. An unchanged name is fine:
+  /// the built-in one may have come with an update.
   Future<CustomEquipment> save({
     int? id,
     required String name,
@@ -31,10 +32,12 @@ class EquipmentRepository {
     if (n.isEmpty || n.length > 40) throw ArgumentError.value(name, 'name');
     final key = n.toLowerCase();
     final all = await _db.select(_t).get();
-    if (Equipment.values.any((q) => q.label.toLowerCase() == key) ||
-        all.any((q) => q.id != id && q.name.toLowerCase() == key)) {
-      throw DuplicateNameException(n);
-    }
+    final taken = {
+      for (final q in Equipment.values) q.label.toLowerCase(),
+      for (final q in all) q.name.toLowerCase(),
+    };
+    final kept = all.any((q) => q.id == id && q.name.toLowerCase() == key);
+    if (!kept && taken.contains(key)) throw DuplicateNameException(n);
     final row = CustomEquipmentsCompanion(
       name: Value(n),
       barWeightKg: Value(barWeightKg),

@@ -108,8 +108,8 @@ void main() {
       await pump(tester);
       for (final title in [
         'Body weight',
-        'Bar weight',
-        'SZ bar weight',
+        'Barbell weight',
+        'EZ bar weight',
         'Plates',
         'Reminder time',
         'Licenses',
@@ -147,7 +147,7 @@ void main() {
       expect(_chevron, findsNWidgets(6));
 
       // A chevron row still opens its dialog.
-      await tester.tap(row('SZ bar weight'));
+      await tester.tap(row('EZ bar weight'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
       await close(tester);
@@ -157,7 +157,7 @@ void main() {
       await pump(tester, width: 320, textScale: 2);
       expect(tester.takeException(), isNull);
       // The title keeps room next to its value.
-      final title = tester.getSize(find.text('SZ bar weight'));
+      final title = tester.getSize(find.text('EZ bar weight'));
       expect(title.width, greaterThan(60));
       // Segments that don't fit drop below their title.
       final theme = tester.getTopLeft(find.text('Theme'));

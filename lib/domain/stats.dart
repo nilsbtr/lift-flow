@@ -190,6 +190,7 @@ List<TrendMetric> metricsFor(TrackingType type, LoadMode mode) =>
         TrendMetric.pace,
         if (mode != LoadMode.none) TrendMetric.heaviest,
       ],
+      (TrackingType.reps, _) => const [TrendMetric.reps],
       (_, LoadMode.none) => const [
         TrendMetric.reps,
         TrendMetric.e1rm,
@@ -204,20 +205,20 @@ List<TrendMetric> metricsFor(TrackingType type, LoadMode mode) =>
     };
 
 /// A metric value in the display unit, for charts. Times stay seconds and a
-/// pace stays a speed in m/s; [fmtMetricAxis] labels them. [mode] is the
-/// exercise's, which picks the distance unit.
+/// pace stays a speed in m/s; [fmtMetricAxis] labels them. [distance] is the
+/// unit of the exercise, km or mi by default.
 double metricDisplay(
   TrendMetric m,
   double v,
   WeightUnit unit, {
-  LoadMode mode = LoadMode.none,
+  DistanceUnit? distance,
 }) => switch (m) {
   TrendMetric.reps ||
   TrendMetric.time ||
   TrendMetric.totalTime ||
   TrendMetric.pace => v,
   TrendMetric.distance ||
-  TrendMetric.totalDistance => v / DistanceUnit.of(unit, mode).metres,
+  TrendMetric.totalDistance => v / (distance ?? DistanceUnit.of(unit)).metres,
   _ => kgToUnit(v, unit),
 };
 
@@ -227,12 +228,12 @@ String fmtMetricAxis(
   TrendMetric m,
   double v,
   WeightUnit unit, {
-  LoadMode mode = LoadMode.none,
+  DistanceUnit? distance,
 }) => switch (m) {
   TrendMetric.time || TrendMetric.totalTime => fmtHms(v.round()),
   TrendMetric.pace when v <= 0 => '',
   TrendMetric.pace => fmtHms(
-    (DistanceUnit.of(unit, mode).paceMetres / v).round(),
+    ((distance ?? DistanceUnit.of(unit)).paceMetres / v).round(),
   ),
   _ => fmtCompact(v),
 };
@@ -243,16 +244,16 @@ String fmtMetric(
   TrendMetric m,
   double v,
   WeightUnit unit, {
-  LoadMode mode = LoadMode.none,
+  DistanceUnit? distance,
 }) => switch (m) {
   TrendMetric.reps => '${v.round()} reps',
   TrendMetric.volume => fmtVolume(v, unit),
   TrendMetric.time || TrendMetric.totalTime => fmtHms(v.round()),
   TrendMetric.distance || TrendMetric.totalDistance => _fmtDistance(
     v,
-    DistanceUnit.of(unit, mode),
+    distance ?? DistanceUnit.of(unit),
   ),
-  TrendMetric.pace => fmtPace(v, DistanceUnit.of(unit, mode)),
+  TrendMetric.pace => fmtPace(v, distance ?? DistanceUnit.of(unit)),
   TrendMetric.e1rm => '${_fmt1(kgToUnit(v, unit))} ${unit.label}',
   TrendMetric.bestLoad when v.abs() < 1e-6 => 'BW',
   TrendMetric.bestLoad =>
@@ -269,18 +270,16 @@ String fmtMetricDelta(
   TrendMetric m,
   double d,
   WeightUnit unit, {
-  LoadMode mode = LoadMode.none,
+  DistanceUnit? distance,
 }) => switch (m) {
   TrendMetric.reps => '${fmtDelta(d, (v) => '${v.round()}')} reps',
   TrendMetric.time ||
   TrendMetric.totalTime => fmtDelta(d, (v) => fmtHms(v.round())),
-  TrendMetric.distance || TrendMetric.totalDistance => switch (DistanceUnit.of(
-    unit,
-    mode,
-  )) {
+  TrendMetric.distance || TrendMetric.totalDistance => switch (distance ??
+      DistanceUnit.of(unit)) {
     final u => '${fmtDelta(d / u.metres)} ${u.label}',
   },
-  TrendMetric.pace => switch (DistanceUnit.of(unit, mode)) {
+  TrendMetric.pace => switch (distance ?? DistanceUnit.of(unit)) {
     final u => '${fmtDelta(speedIn(d, u), _fmt1)} ${u.speedLabel}',
   },
   TrendMetric.volume => '${fmtDelta(kgToUnit(d, unit), fmtCompact)} ${unit.label}',
@@ -297,11 +296,7 @@ double? metricValue(TrendMetric metric, Iterable<SetFact> sets) {
   double? positive(double v) => v > 0 ? v : null;
   return switch (metric) {
     TrendMetric.e1rm => valid.map((f) {
-      final load = effectiveLoad(
-        type: f.type,
-        loadKg: f.loadKg,
-        bodyweightKg: f.bodyweightKg,
-      );
+      final load = f.strengthLoad;
       return load == null ? null : estimateOneRm(load, f.reps!);
     }).nonNulls.maxOrNull,
     // Like the PR rule: a time or distance set needs a load to count.

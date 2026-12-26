@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/equipment.dart';
 import '../../domain/set_plan.dart';
 import '../../domain/units.dart';
 import '../../theme/app_theme.dart';
@@ -112,28 +113,15 @@ class PlanHeader extends StatelessWidget {
       fit: BoxFit.scaleDown,
       child: Text(text, style: style, maxLines: 1),
     );
-    final u = unit.label.toUpperCase();
-    final type = exercise.trackingType;
     return _Line(
       set: cell('SET'),
       hasLoad: takesLoad(exercise),
-      load: cell(
-        exercise.plateEntry == PlateEntry.oneSide
-            ? '$u / SIDE'
-            : type != TrackingType.bodyweight
-            ? u
-            : exercise.loadMode == LoadMode.assisted
-            ? '$kMinus$u'
-            : '+$u',
+      load: cell(loadHeader(exercise, unit)),
+      value: cell(
+        exercise.trackingType == TrackingType.distance
+            ? exercise.distanceIn(unit).label.toUpperCase()
+            : countHeader(exercise),
       ),
-      value: cell(switch (type) {
-        TrackingType.duration => 'TIME',
-        TrackingType.distance => DistanceUnit.of(
-          unit,
-          exercise.loadMode,
-        ).label.toUpperCase(),
-        _ => 'REPS',
-      }),
     );
   }
 }
@@ -196,14 +184,11 @@ class _PlanRowState extends State<PlanRow> {
       LoadMode.assisted => 'Assistance',
       _ => 'Added weight',
     };
-    final side = widget.exercise.plateEntry == PlateEntry.oneSide
-        ? ' per side'
-        : '';
-    return '$what in ${widget.unit.label}$side';
+    return '$what in ${widget.unit.label}${widget.exercise.loadPart}';
   }
 
   DistanceUnit get _du =>
-      DistanceUnit.of(widget.unit, widget.exercise.loadMode);
+      widget.exercise.distanceIn(widget.unit);
 
   String get _loadText => switch (widget.plan.loadKg) {
     null => '',
