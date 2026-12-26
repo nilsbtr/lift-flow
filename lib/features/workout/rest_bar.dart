@@ -8,6 +8,7 @@ import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/common.dart';
 import '../../widgets/periodic_builder.dart';
 
 /// Bottom rest countdown with ±15s and Skip. Tapping the countdown shows quick
@@ -86,7 +87,9 @@ class _RestPanel extends ConsumerWidget {
                 backgroundColor: lift.raised,
               ),
             ),
-            Padding(
+            Container(
+              // Without a width of its own the row would huddle in the middle.
+              width: double.infinity,
               padding: const EdgeInsets.fromLTRB(
                 Space.lg,
                 Space.sm,
@@ -334,32 +337,29 @@ class _RestTimeDialogState extends State<_RestTimeDialog> {
   @override
   Widget build(BuildContext context) {
     final invalid = _ctrl.text.isNotEmpty && _seconds == null;
-    return AlertDialog(
-      title: const Text('Custom rest'),
-      content: TextField(
-        controller: _ctrl,
-        autofocus: true,
-        keyboardType: TextInputType.datetime,
-        inputFormatters: [
-          FilteringTextInputFormatter.allow(RegExp('[0-9:]')),
-          LengthLimitingTextInputFormatter(5),
-        ],
-        decoration: InputDecoration(
-          hintText: '1:30',
-          helperText: 'Seconds or m:ss',
-          errorText: invalid ? 'Between 0:01 and 60:00' : null,
-        ),
-        onChanged: (_) => setState(() {}),
-        onSubmitted: (_) => _submit(),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: _seconds == null ? null : _submit,
-          child: const Text('Start'),
+    return InputDialog(
+      title: 'Custom rest',
+      action: 'Start',
+      onSubmit: _seconds == null ? null : _submit,
+      children: [
+        Semantics(
+          label: 'Rest time',
+          child: TextField(
+            controller: _ctrl,
+            autofocus: true,
+            keyboardType: TextInputType.datetime,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp('[0-9:]')),
+              LengthLimitingTextInputFormatter(5),
+            ],
+            decoration: InputDecoration(
+              hintText: '1:30',
+              helperText: 'Seconds or m:ss',
+              errorText: invalid ? 'Between 0:01 and 60:00' : null,
+            ),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _submit(),
+          ),
         ),
       ],
     );

@@ -46,13 +46,18 @@ List<double> defaultPlatesKg(WeightUnit unit) =>
 List<double> plateChoicesKg(WeightUnit unit) =>
     _toKg(unit == WeightUnit.kg ? _kgChoices : _lbChoices, unit);
 
+/// The smallest plate, a little under 0.1 lb. Anything less would take
+/// thousands of them.
+const double kMinPlateKg = 0.045;
+
 /// Reads `AppSettings.plates` (comma-separated kg), heaviest first. Null is
 /// the default set for [unit].
 List<double> parsePlates(String? stored, WeightUnit unit) {
   if (stored == null) return defaultPlatesKg(unit);
   final plates = <double>{
     for (final p in stored.split(','))
-      if (double.tryParse(p.trim()) case final v? when v > 0) v,
+      if (double.tryParse(p.trim()) case final v? when v >= kMinPlateKg && v.isFinite)
+        v,
   }.toList()..sort((a, b) => b.compareTo(a));
   return plates;
 }
@@ -84,7 +89,7 @@ PlateLoad platesFor(
   if (side < -_eps) return PlateLoad(const [], totalKg - barKg);
   final used = <double>[];
   for (final p in [...plates]..sort((a, b) => b.compareTo(a))) {
-    if (p <= 0) continue;
+    if (p < kMinPlateKg) continue;
     while (side >= p - _eps) {
       used.add(p);
       side -= p;

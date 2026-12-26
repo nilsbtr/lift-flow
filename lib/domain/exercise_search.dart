@@ -66,10 +66,16 @@ const _abbreviations = <String, List<List<String>>>{
   ],
 };
 
+final _separators = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+
 List<String> _tokens(String s) => [
-  for (final t in s.toLowerCase().split(RegExp('[^a-z0-9]+')))
+  for (final t in s.toLowerCase().split(_separators))
     if (t.isNotEmpty) _singular(t),
 ];
+
+/// [name] without what people write differently: “Push-ups” and “Pushup” are
+/// the same exercise.
+String exerciseKey(String name) => _tokens(name).join();
 
 String _singular(String t) =>
     t.length > 3 && t.endsWith('s') && !t.endsWith('ss')
@@ -105,10 +111,11 @@ double? matchScore(
             ]) {
       var best = 0.0;
       for (final alt in group) {
-        for (final n in name) {
-          if (n == alt) {
+        for (var i = 0; i < name.length; i++) {
+          if (name[i] == alt) {
             best = math.max(best, 3);
-          } else if (n.startsWith(alt)) {
+            // Joined, so “pushup” finds “Push-up”.
+          } else if (name.skip(i).join().startsWith(alt)) {
             best = math.max(best, 2);
           }
         }
@@ -225,3 +232,13 @@ RankedExercises rankExercises(
   ]..sort(_byName);
   return (exercises: [...lead, ...rest], recent: lead.length);
 }
+
+/// The rows of a ranked list: its exercises, with a heading above the recent
+/// ones and above the rest when there are both.
+List<Object> rankedRows(RankedExercises ranked) => [
+  for (final (i, e) in ranked.exercises.indexed) ...[
+    if (ranked.recent > 0 && i == 0) 'Recent',
+    if (ranked.recent > 0 && i == ranked.recent) 'All exercises',
+    e,
+  ],
+];

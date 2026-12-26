@@ -3,7 +3,7 @@
     <color name="splash_bg">#121416</color>
     <!-- The home-screen widget; mirrors Palette in lib/theme/tokens.dart. -->
     <color name="widget_surface">#1A1D21</color>
-    <color name="widget_muted">#8E959C</color>
+    <color name="widget_muted">#91989F</color>
     <color name="widget_outline">#2E3338</color>
     <color name="widget_primary">#6F9DD6</color>
     <color name="widget_done">#7BBE9C</color>

@@ -10,13 +10,14 @@ import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
+import 'package:lift_flow/domain/equipment.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
 import 'package:lift_flow/domain/records.dart';
 import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/stats.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/features/gym/exercise_editor_sheet.dart';
-import 'package:lift_flow/features/gym/exercise_picker_sheet.dart';
+import 'package:lift_flow/features/workout/set_columns.dart';
 import 'package:lift_flow/features/workout/set_row.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';
@@ -414,11 +415,16 @@ void main() {
       final weights = exercise(type: TrackingType.weights);
       expect(
         draft([set(1)], of: weights).completion(0).result,
-        CompleteResult.needsReps,
+        CompleteResult.needsWeight,
+        reason: 'the first empty field',
       );
       expect(
         draft([set(1, reps: 8)], of: weights).completion(0).result,
         CompleteResult.needsWeight,
+      );
+      expect(
+        draft([set(1, kg: 60)], of: weights).completion(0).result,
+        CompleteResult.needsReps,
       );
       final ok = draft([set(1, reps: 8, kg: 60)], of: weights).completion(0);
       expect((ok.result, ok.set.loadKg, ok.set.reps), (CompleteResult.ok, 60, 8));
@@ -550,7 +556,7 @@ void main() {
       );
       expect(nextField(run, 0), (setId: 2, field: SetField.distance));
       final carry = draft(
-        [set(1, metres: 30, kg: 40, done: true), set(2), set(3, kg: 40)],
+        [set(1, metres: 30, done: true), set(2), set(3, kg: 40)],
         of: exercise(type: dist, mode: LoadMode.added),
       );
       expect(nextField(carry, 0), (setId: 2, field: SetField.load));
@@ -945,26 +951,26 @@ void main() {
       editor.toggleDone(ex.id, ex.sets[0].id);
 
       // Weights to time: no time yet, so the set opens again.
-      expect(await editor.replaceExercise(ex.id, plank), isTrue);
+      expect((await editor.replaceExercise(ex.id, plank))!.cleared, isTrue);
       var s = drafts(id).single.sets.single;
       expect((s.loadKg, s.reps, s.isCompleted), (null, null, false));
       editor.setDuration(ex.id, s.id, 60);
       expect(editor.toggleDone(ex.id, s.id), CompleteResult.ok);
 
       // Time to distance: the time stays, the distance is missing.
-      expect(await editor.replaceExercise(ex.id, run), isFalse);
+      expect((await editor.replaceExercise(ex.id, run))!.cleared, isFalse);
       s = drafts(id).single.sets.single;
       expect((s.durationSeconds, s.distanceM, s.isCompleted), (60, null, false));
       editor.setDistance(ex.id, s.id, 400);
       expect(editor.toggleDone(ex.id, s.id), CompleteResult.ok);
 
       // Distance to time: done sets stay done with their time.
-      expect(await editor.replaceExercise(ex.id, plank), isFalse);
+      expect((await editor.replaceExercise(ex.id, plank))!.cleared, isFalse);
       s = drafts(id).single.sets.single;
       expect((s.durationSeconds, s.distanceM, s.isCompleted), (60, null, true));
 
       // Back to weights: nothing of it applies.
-      expect(await editor.replaceExercise(ex.id, bench), isFalse);
+      expect((await editor.replaceExercise(ex.id, bench))!.cleared, isFalse);
       s = drafts(id).single.sets.single;
       expect((s.durationSeconds, s.reps, s.isCompleted), (null, null, false));
       await pumpEventQueue();

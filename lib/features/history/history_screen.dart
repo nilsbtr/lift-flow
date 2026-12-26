@@ -1,23 +1,22 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
-import '../../domain/exercise_search.dart';
+import '../../data/template_repository.dart';
+import '../../domain/dates.dart';
 import '../../domain/history.dart';
+import '../../domain/template_sections.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
-import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/picker.dart';
-import '../gym/exercise_picker_sheet.dart';
-import '../gym/template_folders.dart';
 import '../workout/workout_actions.dart';
+import 'exercise_filter_sheet.dart';
 import 'month_calendar.dart';
 import 'workout_day_sheet.dart';
-import 'workout_summary.dart';
+import 'workout_summary_card.dart';
 
 /// Finished workouts that include an exercise; follows the history.
 final _exerciseWorkoutsProvider = FutureProvider.autoDispose
@@ -34,11 +33,17 @@ class _HistoryView {
   bool calendar = false;
 }
 
-final _historyViewProvider = Provider((ref) => _HistoryView());
+final _historyViewProvider = Provider((ref) {
+  ref.watch(dataResetProvider);
+  return _HistoryView();
+});
 
 class _Filter<T> extends Notifier<T?> {
   @override
-  T? build() => null;
+  T? build() {
+    ref.watch(dataResetProvider);
+    return null;
+  }
 
   void set(T? value) => state = value;
 }
@@ -64,7 +69,7 @@ class HistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
-  late final _view = ref.read(_historyViewProvider);
+  _HistoryView get _view => ref.read(_historyViewProvider);
   late final TextEditingController _query = TextEditingController(
     text: _view.query,
   )..addListener(() => _view.query = _query.text);
@@ -86,10 +91,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     ref.read(_exerciseFilterProvider.notifier).set(null);
   }
 
-  Future<void> _pickTemplate() async {
+  void _toggleSearch() => setState(() {
+    // The filters have their own chips and stay.
+    if (_searching) _query.clear();
+    _searching = !_searching;
+  });
+
+  Future<void> _pickTemplate(List<TemplateDetail> all) async {
     final filter = ref.read(_templateFilterProvider.notifier);
     final current = ref.read(_templateFilterProvider)?.id;
-    final all = ref.read(templatesProvider).value ?? const [];
     final picked = await pickOption(
       context,
       title: 'Template',
@@ -107,14 +117,16 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final current = ref.read(_exerciseFilterProvider)?.id;
     final picked = await showAppSheet<Exercise>(
       context,
-      (_) => _ExerciseFilterSheet(selectedId: current),
+      (_) => ExerciseFilterSheet(selectedId: current),
     );
     if (picked != null) filter.set(picked);
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(dataResetProvider, (_, _) => setState(_query.clear));
     final all = ref.watch(historyProvider).value;
+    final templates = ref.watch(templatesProvider).value;
     final firstDay = ref.watch(
       settingsProvider.select((s) => s.firstDayOfWeek),
     );
@@ -134,9 +146,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     // Renamed since it was picked: the chip follows.
     final templateName = template == null
         ? null
-        : ref
-                  .watch(templatesProvider)
-                  .value
+        : templates
                   ?.where((d) => d.template.id == template.id)
                   .firstOrNull
                   ?.template
@@ -148,7 +158,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
     Widget body;
     if (list == null) {
-      body = const SizedBox.shrink();
+      body = PendingView([
+        historyProvider,
+        if (exercise != null) _exerciseWorkoutsProvider(exercise.id),
+      ]);
     } else if (all!.isEmpty) {
       body = EmptyState(
         icon: AppIcons.history,
@@ -157,6 +170,16 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         action: OutlinedButton(
           onPressed: () => logPastWorkout(context, ref),
           child: const Text('Log past workout'),
+        ),
+      );
+    } else if (list.isEmpty) {
+      body = EmptyState(
+        icon: AppIcons.search,
+        title: 'No matching workouts',
+        message: 'Try another name or clear the filters.',
+        action: TextButton(
+          onPressed: _clearFilters,
+          child: const Text('Clear filters'),
         ),
       );
     } else if (_calendar) {
@@ -170,22 +193,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           workoutPath: (id) => '/history/$id',
         ),
       );
-    } else if (list.isEmpty) {
-      body = EmptyState(
-        icon: AppIcons.search,
-        title: 'No matching workouts',
-        message: 'Try another name or clear the filters.',
-        action: TextButton(
-          onPressed: _clearFilters,
-          child: const Text('Clear filters'),
-        ),
-      );
     } else {
-      final monthFmt = DateFormat('MMMM y');
       final rows = <Object>[];
       String? month;
       for (final w in list) {
-        final m = monthFmt.format(w.startedAt);
+        final m = fmtMonth(w.startedAt);
         if (m != month) {
           rows.add(m);
           month = m;
@@ -213,70 +225,126 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     }
 
     final hasHistory = all?.isNotEmpty ?? false;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('History'),
-        actions: [
-          if (hasHistory) ...[
+    return SearchBack(
+      isOpen: _searching && hasHistory,
+      onClose: _toggleSearch,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('History'),
+          // The search and the filters are below it, so the edge is there.
+          notificationPredicate: (_) => false,
+          actions: [
+            if (hasHistory) ...[
+              SearchToggle(isOpen: _searching, onPressed: _toggleSearch),
+              IconButton(
+                tooltip: _calendar ? 'Show list' : 'Show calendar',
+                onPressed: () => setState(() => _calendar = !_calendar),
+                icon: AppIcon(_calendar ? AppIcons.list : AppIcons.calendar),
+              ),
+            ],
             IconButton(
-              tooltip: _searching ? 'Close search' : 'Search',
-              onPressed: () => setState(() {
-                // The filters have their own chips and stay.
-                if (_searching) _query.clear();
-                _searching = !_searching;
-              }),
-              icon: AppIcon(_searching ? AppIcons.close : AppIcons.search),
-            ),
-            IconButton(
-              tooltip: _calendar ? 'Show list' : 'Show calendar',
-              onPressed: () => setState(() => _calendar = !_calendar),
-              icon: AppIcon(_calendar ? AppIcons.list : AppIcons.calendar),
+              tooltip: 'Log past workout',
+              onPressed: () => logPastWorkout(context, ref),
+              icon: const AppIcon(AppIcons.plus),
             ),
           ],
-          IconButton(
-            tooltip: 'Log past workout',
-            onPressed: () => logPastWorkout(context, ref),
-            icon: const AppIcon(AppIcons.plus),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (_searching && hasHistory)
-            SearchField(
-              controller: _query,
-              hintText: 'Search by name',
-              onChanged: (_) => setState(() {}),
-            ),
-          if (hasHistory)
-            Container(
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-              child: Wrap(
-                spacing: Space.sm,
-                children: [
-                  _FilterChip(
-                    label: 'Template',
-                    value: templateName,
-                    onTap: _pickTemplate,
-                    onClear: () =>
-                        ref.read(_templateFilterProvider.notifier).set(null),
-                  ),
-                  _FilterChip(
-                    label: 'Exercise',
-                    value: exerciseName,
-                    onTap: _pickExercise,
-                    onClear: () =>
-                        ref.read(_exerciseFilterProvider.notifier).set(null),
-                  ),
-                ],
+        ),
+        body: CustomMultiChildLayout(
+          delegate: _HeadedLayout(),
+          children: [
+            LayoutId(
+              id: _Part.head,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Reveal(
+                      child: _searching && hasHistory
+                          ? SearchField(
+                              controller: _query,
+                              hintText: 'Search by name',
+                              onChanged: (_) => setState(() {}),
+                              onClose: _toggleSearch,
+                            )
+                          : null,
+                    ),
+                    if (hasHistory)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          Space.lg,
+                          0,
+                          Space.lg,
+                          Space.xs,
+                        ),
+                        child: ChipWrap(
+                          children: [
+                            _FilterChip(
+                              label: 'Template',
+                              value: templateName,
+                              onTap: templates == null
+                                  ? null
+                                  : () => _pickTemplate(templates),
+                              onClear: () => ref
+                                  .read(_templateFilterProvider.notifier)
+                                  .set(null),
+                            ),
+                            _FilterChip(
+                              label: 'Exercise',
+                              value: exerciseName,
+                              onTap: _pickExercise,
+                              onClear: () => ref
+                                  .read(_exerciseFilterProvider.notifier)
+                                  .set(null),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
-          Expanded(child: body),
-        ],
+            LayoutId(
+              id: _Part.results,
+              child: ScrollEdge(
+                top: true,
+                bottom: false,
+                child: AnimatedSwitcher(
+                  duration: Motion.of(context, Motion.medium),
+                  switchInCurve: Motion.curve,
+                  switchOutCurve: Motion.curve.flipped,
+                  child: KeyedSubtree(key: ValueKey(_calendar), child: body),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+enum _Part { head, results }
+
+/// The search and filters above the results. They scroll by themselves rather
+/// than take more than half of a short window.
+class _HeadedLayout extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final head = layoutChild(
+      _Part.head,
+      BoxConstraints.tightFor(width: size.width)
+          .copyWith(maxHeight: size.height / 2),
+    );
+    positionChild(_Part.head, Offset.zero);
+    layoutChild(
+      _Part.results,
+      BoxConstraints.tight(Size(size.width, size.height - head.height)),
+    );
+    positionChild(_Part.results, Offset(0, head.height));
+  }
+
+  @override
+  bool shouldRelayout(_HeadedLayout old) => false;
 }
 
 class _FilterChip extends StatelessWidget {
@@ -288,7 +356,7 @@ class _FilterChip extends StatelessWidget {
   });
   final String label;
   final String? value;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback onClear;
 
   @override
@@ -299,132 +367,7 @@ class _FilterChip extends StatelessWidget {
           selected: true,
           onPressed: onTap,
           onDeleted: onClear,
+          deleteIcon: const AppIcon(AppIcons.close, size: IconSizes.xs),
           deleteButtonTooltipMessage: 'Clear $label',
         );
-}
-
-/// Picks the exercise to filter by, archived ones included. A tap chooses it
-/// and closes the sheet. Ranked and searched like the exercise picker.
-class _ExerciseFilterSheet extends ConsumerStatefulWidget {
-  const _ExerciseFilterSheet({required this.selectedId});
-  final int? selectedId;
-
-  @override
-  ConsumerState<_ExerciseFilterSheet> createState() =>
-      _ExerciseFilterSheetState();
-}
-
-class _ExerciseFilterSheetState extends ConsumerState<_ExerciseFilterSheet> {
-  final _query = TextEditingController();
-  final _scroll = ScrollController();
-
-  @override
-  void dispose() {
-    _query.dispose();
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final active = ref.watch(exercisesProvider).value;
-    final archived = ref.watch(archivedExercisesProvider).value;
-    final usage = ref.watch(exerciseUsageProvider).value;
-    final custom = ref.watch(customEquipmentProvider);
-    final q = _query.text.trim();
-    // Showing the list before its order is known would make it jump.
-    final all = active == null || archived == null || usage == null
-        ? null
-        : [...active, ...archived];
-    final rows = all == null
-        ? const <Object>[]
-        : rankedRows(
-            rankExercises(all, query: q, usage: usage ?? {}, custom: custom),
-          );
-    return SearchPickerSheet(
-      title: 'Exercise',
-      controller: _scroll,
-      search: SearchField(
-        controller: _query,
-        // The list is right there; the keyboard would cover it.
-        autofocus: false,
-        hintText: 'Search exercises',
-        onChanged: (_) {
-          setState(() {});
-          if (_scroll.hasClients) _scroll.jumpTo(0);
-        },
-      ),
-      slivers: [
-        if (all != null && all.isEmpty)
-          const SliverToBoxAdapter(
-            child: PickerNote('Nothing to choose from yet.'),
-          )
-        else if (all != null && rows.isEmpty)
-          SliverToBoxAdapter(child: PickerNote('No exercises match “$q”')),
-        SliverList.builder(
-          itemCount: rows.length,
-          itemBuilder: (context, i) => switch (rows[i]) {
-            final Exercise e => PickerTile(
-              key: ValueKey(e.id),
-              title: e.name,
-              subtitle: [
-                exerciseDetail(e, custom),
-                if (e.isArchived) 'Archived',
-              ].join(' · '),
-              selected: e.id == widget.selectedId,
-              onTap: () => Navigator.pop(context, e),
-            ),
-            final label => SectionLabel(label as String),
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class WorkoutSummaryCard extends StatelessWidget {
-  const WorkoutSummaryCard({
-    super.key,
-    required this.workout,
-    this.selected = false,
-    this.onTap,
-  });
-
-  final Workout workout;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = CardText.of(context);
-    final muted = LiftColors.of(context).muted;
-    final w = workout;
-    return FlatCard(
-      onTap: onTap,
-      color: selected ? Theme.of(context).colorScheme.primaryContainer : null,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 44,
-            // Shrinks rather than break a word or number at large text sizes.
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                children: [
-                  Text(
-                    DateFormat('EEE').format(w.startedAt).toUpperCase(),
-                    style: text.label,
-                  ),
-                  Text('${w.startedAt.day}', style: text.stat),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: Space.md),
-          Expanded(child: WorkoutSummary(workout: w)),
-          AppIcon(AppIcons.chevronRight, color: muted),
-        ],
-      ),
-    );
-  }
 }

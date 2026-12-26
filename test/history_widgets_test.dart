@@ -1,14 +1,15 @@
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
+import 'package:lift_flow/domain/dates.dart';
 import 'package:lift_flow/features/history/history_screen.dart';
 import 'package:lift_flow/features/history/month_calendar.dart';
-import 'package:lift_flow/features/history/workout_times_field.dart';
 import 'package:lift_flow/features/history/workout_day_sheet.dart';
+import 'package:lift_flow/features/workout/workout_times_field.dart';
+import 'package:lift_flow/localizations.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -93,6 +94,28 @@ void main() {
     });
   }
 
+  testWidgets('a screen reader opens a trained day', (tester) async {
+    final handle = tester.ensureSemantics();
+    DateTime? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: MonthCalendar(
+            now: DateTime(2026, 10, 14),
+            workouts: [workout(1, DateTime(2026, 10, 13, 18), 'Legs')],
+            onTapDay: (d) => opened = d,
+          ),
+        ),
+      ),
+    );
+    tester.semantics.tap(
+      find.semantics.byLabel('Tuesday 13 October, 1 workout'),
+    );
+    expect(opened, DateTime(2026, 10, 13));
+    handle.dispose();
+  });
+
   testWidgets('a calendar with one month starts at the top', (tester) async {
     narrow(tester);
     await tester.pumpWidget(
@@ -170,10 +193,13 @@ void main() {
   testWidgets('times field shows and edits a past workout at 320 dp', (
     tester,
   ) async {
+    // Read again only when another value changes, so it goes first.
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+    addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
     narrow(tester, scale: 1.6);
     final today = DateTime.now();
     final day = DateTime(today.year, today.month, today.day - 3);
-    final label = DateFormat('EEE d MMM').format(day);
+    final label = fmtRecentDay(day);
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final (settings, id) = (await tester.runAsync(() async {
@@ -194,6 +220,7 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
+          localizationsDelegates: const [AppLocalizationsDelegate(1)],
           home: Scaffold(body: WorkoutTimesField(workoutId: id)),
         ),
       ),
@@ -202,12 +229,35 @@ void main() {
     await tester.pump();
     expect(find.text(label), findsOneWidget);
     expect(find.text('23:30'), findsOneWidget);
-    expect(find.text('00:30 (+1)'), findsOneWidget);
+    expect(find.text('00:30'), findsOneWidget);
+    expect(find.text('End, next day'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text(label));
+    // Also with a screen reader.
+    final handle = tester.ensureSemantics();
+    await tester.pump();
+    tester.semantics.tap(find.semantics.byLabel('Date, $label'));
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
+    // The app’s date format and first day of the week.
+    expect(find.text(label), findsNWidgets(2));
+    final letters = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(DatePickerDialog),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is Text &&
+                  w.data?.length == 1 &&
+                  w.data! == w.data!.toUpperCase() &&
+                  int.tryParse(w.data!) == null,
+            ),
+          ),
+        )
+        .map((t) => t.data)
+        .take(7);
+    expect(letters.join(), 'MTWTFSS');
+    handle.dispose();
   });
 
   testWidgets('day sheet lists the workouts of a day', (tester) async {
@@ -248,10 +298,10 @@ void main() {
     expect(find.text('Bench press, Dips'), findsOneWidget);
     expect(find.text('4 exercises'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('2 records')), findsOneWidget);
-    expect(find.textContaining('08:00 · 1 h'), findsOneWidget);
+    expect(find.textContaining('8:00\u00A0AM\u00A0· 1\u00A0h'), findsOneWidget);
     expect(find.text('Tue, 13 Oct 2026'), findsOneWidget);
     expect(find.text('Push'), findsOneWidget);
-    expect(find.textContaining('12 sets'), findsNWidgets(2));
+    expect(find.textContaining('12\u00A0sets'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 }

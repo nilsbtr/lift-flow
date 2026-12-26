@@ -6,15 +6,18 @@ import '../data/enums.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
-import 'common.dart';
+import 'picker.dart';
+import 'sheets.dart';
+import 'text_metrics.dart';
 
 /// The label of a set where it is only shown, see [setLabels]. Where it can be
 /// tapped, it is a [SetTypeButton].
 class SetPill extends StatelessWidget {
   const SetPill(this.label, {super.key, required this.type});
 
-  /// Its width at the normal text size. Labels are at most two digits.
-  static const double width = 26;
+  /// Its width at the normal text size. Labels are at most two digits; a run
+  /// of sets, e.g. "10–12", shrinks to fit.
+  static const double width = 28;
 
   final String label;
   final SetType type;
@@ -24,17 +27,23 @@ class SetPill extends StatelessWidget {
     final lift = LiftColors.of(context);
     final color = setTypeColor(context, type);
     return Container(
-      width: MediaQuery.textScalerOf(context).scale(width),
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      width: width * textScaleOf(context),
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: color?.withValues(alpha: 0.14) ?? lift.raised,
         borderRadius: Radii.pill,
       ),
-      child: Text(
-        label,
-        textAlign: TextAlign.center,
-        maxLines: 1,
-        style: CardText.of(context).tag.copyWith(color: color ?? lift.muted),
+      child: Center(
+        heightFactor: 1,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: CardText.of(context).tag
+                .copyWith(color: color ?? lift.muted),
+          ),
+        ),
       ),
     );
   }
@@ -75,8 +84,7 @@ class SetTypeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lift = LiftColors.of(context);
-    final scale = MediaQuery.textScalerOf(context).scale(100) / 100;
-    final w = widthFor(scale);
+    final w = widthFor(textScaleOf(context));
     return Semantics(
       container: true,
       button: true,
@@ -141,44 +149,19 @@ class SetMenuSheet extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: ListTileTheme.merge(
-      contentPadding: const EdgeInsets.symmetric(horizontal: Space.lg),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: Space.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                0,
-                Space.lg,
-                Space.sm,
-              ),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ),
-            for (final v in choices)
-              SetTypeTile(
-                v,
-                selected: v == type,
-                planned: planned,
-                tracking: tracking,
-                onTap: () => Navigator.pop(context, v),
-              ),
-            if (actions.isNotEmpty) ...[const Divider(), ...actions],
-          ],
+  Widget build(BuildContext context) => AppSheet(
+    title: title,
+    children: [
+      for (final v in choices)
+        SetTypeTile(
+          v,
+          selected: v == type,
+          planned: planned,
+          tracking: tracking,
+          onTap: () => Navigator.pop(context, v),
         ),
-      ),
-    ),
+      if (actions.isNotEmpty) ...[const Divider(), ...actions],
+    ],
   );
 }
 
@@ -190,10 +173,7 @@ class _Lead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: math.max(
-      MediaQuery.textScalerOf(context).scale(SetPill.width),
-      IconSizes.md,
-    ),
+    width: math.max(SetPill.width * textScaleOf(context), IconSizes.md),
     child: Center(child: child),
   );
 }
@@ -241,29 +221,15 @@ class SetTypeTile extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Semantics(
-      selected: selected,
-      inMutuallyExclusiveGroup: true,
-      child: ListTile(
-        selected: selected,
-        // Only a picture of the label: "1" would be read before the type.
-        leading: ExcludeSemantics(
-          child: _Lead(
-            SetPill(type.letter.isEmpty ? '1' : type.letter, type: type),
-          ),
-        ),
-        title: Text(type.label),
-        subtitle: Text(_hint),
-        trailing: selected
-            ? AppIcon(
-                AppIcons.checkSolid,
-                color: Theme.of(context).colorScheme.primary,
-              )
-            : null,
-        onTap: onTap,
-      ),
+  Widget build(BuildContext context) => PickerTile(
+    // Only a picture of the label: "1" would be read before the type.
+    leading: ExcludeSemantics(
+      child: _Lead(SetPill(type.letter.isEmpty ? '1' : type.letter, type: type)),
     ),
+    title: type.label,
+    subtitle: _hint,
+    selected: selected,
+    onTap: onTap,
   );
 }
 
@@ -298,3 +264,28 @@ class SetMenuAction extends StatelessWidget {
     );
   }
 }
+
+/// Typed sets show their letter, normal sets their number. Every set but a
+/// warm-up counts, so a failure set after two normal ones is "F" and the set
+/// after it is "4".
+List<String> setLabels(Iterable<SetType> types) {
+  var n = 0;
+  final labels = <String>[];
+  for (final t in types) {
+    if (!t.isWarmup) n++;
+    labels.add(t.letter.isEmpty ? '$n' : t.letter);
+  }
+  return labels;
+}
+
+/// Accent of a typed set: yellow for warm-ups, blue for the working types.
+/// Null for normal sets.
+Color? setTypeColor(BuildContext context, SetType type) => switch (type) {
+  SetType.normal => null,
+  SetType.warmup => LiftColors.of(context).rest,
+  _ => Theme.of(context).colorScheme.primary,
+};
+
+/// Spoken name of a set, e.g. "Set 2" or "Warm-up".
+String setSemantics(SetType type, String label) =>
+    type == SetType.normal ? 'Set $label' : type.label;

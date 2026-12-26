@@ -234,9 +234,8 @@ class WorkoutRepository {
   }
 
   /// Completed working sets of finished workouts started at or after [since].
-  Stream<List<SetFact>> watchStatFacts(DateTime since) => _factsQuery(
-    _w.startedAt.isBiggerOrEqualValue(since),
-  ).map(_fact).watch();
+  Stream<List<SetFact>> watchStatFacts(DateTime since) =>
+      _factsQuery(_w.startedAt.isBiggerOrEqualValue(since)).map(_fact).watch();
 
   JoinedSelectStatement<HasResultSet, dynamic> _factsQuery(
     Expression<bool> filter,
@@ -316,13 +315,30 @@ class WorkoutRepository {
             templateId: Value(templateId),
           ),
         );
-    for (var i = 0; i < planned.length; i++) {
-      final it = planned[i];
+    await _addPlanned(id, planned);
+    return id;
+  });
+
+  /// Turns an empty workout into one from [template]: its name, exercises and
+  /// planned sets.
+  Future<void> fill(int workoutId, TemplateDetail template) =>
+      _db.transaction(() async {
+        await (_db.update(_w)..where((w) => w.id.equals(workoutId))).write(
+          WorkoutsCompanion(
+            name: Value(template.template.name),
+            templateId: Value(template.template.id),
+          ),
+        );
+        await _addPlanned(workoutId, template.items);
+      });
+
+  Future<void> _addPlanned(int workoutId, List<TemplateItem> planned) async {
+    for (final (i, it) in planned.indexed) {
       final weId = await _db
           .into(_we)
           .insert(
             WorkoutExercisesCompanion.insert(
-              workoutId: id,
+              workoutId: workoutId,
               exerciseId: it.exercise.id,
               position: i,
               restSeconds: Value(it.restSeconds),
@@ -348,8 +364,7 @@ class WorkoutRepository {
         }
       });
     }
-    return id;
-  });
+  }
 
   Future<(WorkoutExercise, List<WorkoutSet>)> addExercise(
     int workoutId,
@@ -380,6 +395,41 @@ class WorkoutRepository {
       );
     }
     return (we, created);
+  });
+
+  /// Moves [sets] (ids) of [from] to a new entry for [exerciseId] with the
+  /// same rest time and superset. The caller puts it in its place with
+  /// [reorderExercises].
+  Future<WorkoutExercise> splitExercise(
+    int from,
+    int exerciseId,
+    List<int> sets,
+  ) => _db.transaction(() async {
+    final old = await (_db.select(
+      _we,
+    )..where((w) => w.id.equals(from))).getSingle();
+    final we = await _db
+        .into(_we)
+        .insertReturning(
+          WorkoutExercisesCompanion.insert(
+            workoutId: old.workoutId,
+            exerciseId: exerciseId,
+            position: old.position + 1,
+            restSeconds: Value(old.restSeconds),
+            supersetGroup: Value(old.supersetGroup),
+          ),
+        );
+    await (_db.update(_s)..where((s) => s.id.isIn(sets))).write(
+      WorkoutSetsCompanion(workoutExerciseId: Value(we.id)),
+    );
+    return we;
+  });
+
+  /// Undoes [splitExercise]: moves all sets of [from] to [into].
+  Future<void> joinExercise(int from, int into) => _db.transaction(() async {
+    await (_db.update(_s)..where((s) => s.workoutExerciseId.equals(from)))
+        .write(WorkoutSetsCompanion(workoutExerciseId: Value(into)));
+    await removeExercise(from);
   });
 
   Future<void> removeExercise(int workoutExerciseId) =>

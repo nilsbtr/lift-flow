@@ -2,13 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app_shell.dart';
 import 'data/template_repository.dart';
-import 'domain/units.dart';
-import 'features/gym/template_editor_screen.dart';
 import 'features/gym/exercise_detail_screen.dart';
 import 'features/gym/gym_screen.dart';
+import 'features/gym/template_editor_screen.dart';
 import 'features/history/history_screen.dart';
-import 'features/history/log_workout_route.dart';
 import 'features/history/workout_detail_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/progress/progress_screen.dart';
@@ -16,10 +15,7 @@ import 'features/settings/settings_screen.dart';
 import 'features/workout/workout_screen.dart';
 import 'providers.dart';
 import 'theme/app_icons.dart';
-import 'theme/app_theme.dart';
-import 'theme/tokens.dart';
 import 'widgets/adaptive.dart';
-import 'widgets/periodic_builder.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
@@ -72,12 +68,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                         path: 'log/:workoutId',
                         parentNavigatorKey: rootNavigatorKey,
                         builder: (_, s) => ReadableWidth(
-                          child: LogWorkoutRoute(
+                          child: WorkoutScreen(
                             workoutId: _param(s, 'workoutId'),
                           ),
                         ),
                       ),
-                      _workoutRoute(':workoutId'),
+                      _workoutRoute(':workoutId', besideList: true),
                     ],
                   ),
                 ],
@@ -114,7 +110,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                       ),
                     ),
                     routes: [
-                      _exerciseRoute(),
+                      _exerciseRoute(besideList: true),
                       GoRoute(
                         path: 'template/:templateId',
                         parentNavigatorKey: rootNavigatorKey,
@@ -172,7 +168,12 @@ Widget _detail(int id, Widget Function(int id) screen) =>
     ReadableWidth(key: ValueKey(id), child: screen(id));
 
 /// Exercise detail, nested in each tab that links to it so back stays there.
-GoRoute _exerciseRoute({int level = 0, bool fullScreen = false}) => GoRoute(
+/// [besideList] is for the first page of a list tab.
+GoRoute _exerciseRoute({
+  int level = 0,
+  bool fullScreen = false,
+  bool besideList = false,
+}) => GoRoute(
   parentNavigatorKey: fullScreen ? rootNavigatorKey : null,
   path: 'exercise/:${_id('exerciseId', level)}',
   builder: (_, s) => _detail(
@@ -180,6 +181,7 @@ GoRoute _exerciseRoute({int level = 0, bool fullScreen = false}) => GoRoute(
     (id) => ExerciseDetailScreen(
       exerciseId: id,
       canOpenWorkouts: level < _maxLinkLevel,
+      besideList: besideList,
     ),
   ),
   routes: [
@@ -193,232 +195,26 @@ GoRoute _exerciseRoute({int level = 0, bool fullScreen = false}) => GoRoute(
 );
 
 /// Workout detail with its full-screen editor and exercise links.
-GoRoute _workoutRoute(String path, {int level = 0, bool fullScreen = false}) =>
+GoRoute _workoutRoute(
+  String path, {
+  int level = 0,
+  bool fullScreen = false,
+  bool besideList = false,
+}) => GoRoute(
+  parentNavigatorKey: fullScreen ? rootNavigatorKey : null,
+  path: path,
+  builder: (_, s) => _detail(
+    _param(s, _id('workoutId', level)),
+    (id) => WorkoutDetailScreen(workoutId: id, besideList: besideList),
+  ),
+  routes: [
     GoRoute(
-      parentNavigatorKey: fullScreen ? rootNavigatorKey : null,
-      path: path,
-      builder: (_, s) => _detail(
-        _param(s, _id('workoutId', level)),
-        (id) => WorkoutDetailScreen(workoutId: id),
+      path: 'edit',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (_, s) => ReadableWidth(
+        child: WorkoutScreen(workoutId: _param(s, _id('workoutId', level))),
       ),
-      routes: [
-        GoRoute(
-          path: 'edit',
-          parentNavigatorKey: rootNavigatorKey,
-          builder: (_, s) => ReadableWidth(
-            child: WorkoutScreen(workoutId: _param(s, _id('workoutId', level))),
-          ),
-        ),
-        _exerciseRoute(level: level, fullScreen: fullScreen),
-      ],
-    );
-
-const _tabs = [
-  (AppIcons.home, AppIcons.homeSolid, 'Home'),
-  (AppIcons.history, AppIcons.historySolid, 'History'),
-  (AppIcons.progress, AppIcons.progressSolid, 'Progress'),
-  (AppIcons.dumbbell, AppIcons.dumbbellSolid, 'Gym'),
-  (AppIcons.settings, AppIcons.settingsSolid, 'Settings'),
-];
-
-/// Tabs with a bottom bar on a phone and a rail from [kMediumWidth], where the
-/// live workout bar moves under the content. See [WindowSize] for the layout.
-class AppShell extends StatelessWidget {
-  const AppShell({super.key, required this.shell});
-  final StatefulNavigationShell shell;
-
-  void _select(int i) =>
-      shell.goBranch(i, initialLocation: i == shell.currentIndex);
-
-  @override
-  Widget build(BuildContext context) {
-    final rail = WindowSize.of(context).hasRail;
-    // Back from another tab's root returns to Home before leaving the app.
-    return PopScope(
-      canPop: shell.currentIndex == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) shell.goBranch(0);
-      },
-      child: Scaffold(
-        body: Row(
-          children: [
-            if (rail) _Rail(index: shell.currentIndex, onSelect: _select),
-            // The rail has taken the left inset; without a bottom bar the
-            // content has to clear the gesture bar itself.
-            Expanded(
-              // The body's own context: the Scaffold has already made room
-              // for the keyboard, and the tab screens' Scaffolds must not
-              // make room again, or their content is squeezed out of reach.
-              child: Builder(
-                builder: (context) => MediaQuery.removePadding(
-                  context: context,
-                  removeLeft: rail,
-                  child: SafeArea(
-                    top: false,
-                    left: false,
-                    right: rail,
-                    bottom: rail,
-                    child: Column(
-                      children: [
-                        Expanded(child: shell),
-                        if (rail) const _LiveBar(),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        bottomNavigationBar: rail
-            ? null
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const _LiveBar(),
-                  // Labels are fixed-height; cap their scaling so they stay on one line.
-                  MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: 1.15,
-                    child: NavigationBar(
-                      selectedIndex: shell.currentIndex,
-                      onDestinationSelected: _select,
-                      destinations: [
-                        for (final (icon, selected, label) in _tabs)
-                          NavigationDestination(
-                            icon: AppIcon(icon),
-                            selectedIcon: AppIcon(selected),
-                            label: label,
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-      ),
-    );
-  }
-}
-
-/// The bottom bar's destinations as a rail, styled to match it. Scrolls when
-/// a landscape phone is too short for all five.
-class _Rail extends StatelessWidget {
-  const _Rail({required this.index, required this.onSelect});
-  final int index;
-  final ValueChanged<int> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final muted = LiftColors.of(context).muted;
-    final label = theme.textTheme.labelMedium;
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.15,
-      child: NavigationRail(
-        selectedIndex: index,
-        onDestinationSelected: onSelect,
-        labelType: NavigationRailLabelType.all,
-        scrollable: true,
-        backgroundColor: scheme.surface,
-        indicatorColor: scheme.primaryContainer,
-        indicatorShape: const StadiumBorder(),
-        selectedIconTheme: IconThemeData(
-          size: IconSizes.md,
-          color: scheme.primary,
-        ),
-        unselectedIconTheme: IconThemeData(size: IconSizes.md, color: muted),
-        selectedLabelTextStyle: label?.copyWith(color: scheme.primary),
-        unselectedLabelTextStyle: label?.copyWith(color: muted),
-        destinations: [
-          for (final (icon, selected, label) in _tabs)
-            NavigationRailDestination(
-              icon: AppIcon(icon),
-              selectedIcon: AppIcon(selected),
-              label: Text(label),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Compact bar above the bottom bar, or under the content beside the rail,
-/// showing the running workout.
-class _LiveBar extends ConsumerWidget {
-  const _LiveBar();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final live = ref.watch(liveWorkoutProvider);
-    final rest = ref.watch(restTimerProvider);
-    final colors = LiftColors.of(context);
-    final t = Theme.of(context).textTheme;
-    final onLive = Theme.of(context).colorScheme.onSecondary;
-
-    return AnimatedSize(
-      duration: Motion.of(context, Motion.medium),
-      curve: Motion.curve,
-      alignment: Alignment.bottomCenter,
-      child: live == null
-          ? const SizedBox(width: double.infinity)
-          : Material(
-              color: colors.done,
-              child: InkWell(
-                onTap: () => context.go('/workout'),
-                child: SafeArea(
-                  top: false,
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: Space.lg,
-                      vertical: Space.md,
-                    ),
-                    child: DefaultTextStyle.merge(
-                      style: t.titleSmall?.copyWith(color: onLive),
-                      child: IconTheme.merge(
-                        data: IconThemeData(color: onLive, size: IconSizes.sm),
-                        child: Row(
-                          children: [
-                            const AppIcon(AppIcons.playSolid),
-                            const SizedBox(width: Space.sm),
-                            Expanded(
-                              child: Text(
-                                live.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (rest != null)
-                              PeriodicBuilder(
-                                period: const Duration(seconds: 1),
-                                anchor: rest.endsAt,
-                                builder: (_) => Text(
-                                  'Rest ${fmtClock(rest.remainingSeconds())}',
-                                  style: const TextStyle(
-                                    fontFeatures: Fonts.tabular,
-                                  ),
-                                ),
-                              )
-                            else
-                              PeriodicBuilder(
-                                period: const Duration(minutes: 1),
-                                anchor: live.startedAt,
-                                builder: (_) => Text(
-                                  fmtDuration(
-                                    DateTime.now().difference(live.startedAt),
-                                  ),
-                                ),
-                              ),
-                            const SizedBox(width: Space.xs),
-                            const AppIcon(AppIcons.chevronRight),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-    );
-  }
-}
+    ),
+    _exerciseRoute(level: level, fullScreen: fullScreen),
+  ],
+);

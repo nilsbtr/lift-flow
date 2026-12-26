@@ -8,6 +8,9 @@ abstract final class Space {
   static const double lg = 16;
   static const double xl = 24;
   static const double xxl = 32;
+
+  /// Below a list, so its end clears the floating button.
+  static const double fab = 96;
 }
 
 /// Corner radii (dp).
@@ -42,6 +45,7 @@ abstract final class Motion {
 }
 
 /// Raw palette. Blue = act, green = done, yellow = rest, violet = record, red = danger.
+/// Every accent is legible (4.5:1) as text on the surfaces and on its own tint.
 abstract final class Palette {
   // Dark
   static const darkBackground = Color(0xFF121416);
@@ -49,7 +53,7 @@ abstract final class Palette {
   static const darkRaised = Color(0xFF23272C);
   static const darkOutline = Color(0xFF2E3338);
   static const darkText = Color(0xFFE8EAE7);
-  static const darkMuted = Color(0xFF8E959C);
+  static const darkMuted = Color(0xFF91989F);
   static const darkBlue = Color(0xFF6F9DD6);
   static const darkGreen = Color(0xFF7BBE9C);
   static const darkYellow = Color(0xFFE5BC6A);
@@ -67,12 +71,12 @@ abstract final class Palette {
   static const lightRaised = Color(0xFFECEEF0);
   static const lightOutline = Color(0xFFD9DDE1);
   static const lightText = Color(0xFF15181B);
-  static const lightMuted = Color(0xFF5F676F);
-  static const lightBlue = Color(0xFF2E6CB8);
-  static const lightGreen = Color(0xFF2A7F57);
-  static const lightYellow = Color(0xFF946B10);
+  static const lightMuted = Color(0xFF5D656D);
+  static const lightBlue = Color(0xFF2A64AA);
+  static const lightGreen = Color(0xFF256F4C);
+  static const lightYellow = Color(0xFF965600);
   static const lightViolet = Color(0xFF6D3FC9);
-  static const lightRed = Color(0xFFC6503F);
+  static const lightRed = Color(0xFFA54335);
 }
 
 const kMinTap = 48.0;

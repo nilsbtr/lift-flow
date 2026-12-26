@@ -5,10 +5,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/enums.dart';
+import '../../data/template_repository.dart';
 import '../../domain/finish.dart';
-import '../../domain/loading.dart';
-import '../../domain/set_plan.dart';
 import '../../domain/supersets.dart';
+import '../../domain/template_sections.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../router.dart';
@@ -16,18 +16,18 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
-import '../../widgets/set_actions.dart';
 import '../../widgets/periodic_builder.dart';
-import '../gym/exercise_editor_sheet.dart';
+import '../../widgets/picker.dart';
 import '../gym/exercise_picker_sheet.dart';
-import '../history/workout_times_field.dart';
+import 'bodyweight_field.dart';
+import 'exercise_card.dart';
 import 'finish_dialogs.dart';
 import 'finish_summary_sheet.dart';
-import 'next_load.dart';
+import 'note_line.dart';
 import 'rest_bar.dart';
-import 'set_menu_sheet.dart';
-import 'set_row.dart';
+import 'workout_actions.dart';
 import 'workout_controller.dart';
+import 'workout_times_field.dart';
 
 /// `/workout`: resolves the live workout once and keeps its id.
 class LiveWorkoutRoute extends ConsumerStatefulWidget {
@@ -39,13 +39,23 @@ class LiveWorkoutRoute extends ConsumerStatefulWidget {
 
 class _LiveWorkoutRouteState extends ConsumerState<LiveWorkoutRoute> {
   int? _id;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onShow: () => unawaited(_askIfForgotten()),
+    );
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => unawaited(_askIfForgotten()),
     );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   /// Once per app session, asks about a workout that has run for hours.
@@ -58,7 +68,7 @@ class _LiveWorkoutRouteState extends ConsumerState<LiveWorkoutRoute> {
     asked.add(id);
     final draft = await ref.read(workoutEditorProvider(id).future);
     final lastSet = draft.lastSetAt;
-    if (!mounted || (draft.completedSets > 0 && lastSet == null)) return;
+    if (!mounted || (draft.loggedSets > 0 && lastSet == null)) return;
     final choice = await askForgotten(
       context,
       running: DateTime.now().difference(live.startedAt),
@@ -77,6 +87,9 @@ class _LiveWorkoutRouteState extends ConsumerState<LiveWorkoutRoute> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(restTimerProvider, (before, rest) {
+      if (before == null && rest != null) unawaited(askForNotifications(ref));
+    });
     _id ??= ref.watch(liveWorkoutProvider)?.id;
     final id = _id;
     if (id == null) {
@@ -106,12 +119,12 @@ class WorkoutScreen extends ConsumerWidget {
     if (draft == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: async.hasError
+        body: async.error is StateError
             ? const EmptyState(
                 icon: AppIcons.warning,
                 title: 'Workout not found',
               )
-            : const SizedBox.shrink(),
+            : PendingView([provider]),
       );
     }
 
@@ -120,9 +133,12 @@ class WorkoutScreen extends ConsumerWidget {
       for (final e in draft.exercises) e.supersetGroup,
     ]);
     final live = draft.isLive;
+    final templates = live || draft.exercises.isNotEmpty
+        ? const <TemplateDetail>[]
+        : ref.watch(templatesProvider).value ?? const [];
     final note = draft.workout.note;
 
-    return Scaffold(
+    final screen = Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
         title: _Title(workoutId: workoutId),
@@ -134,31 +150,20 @@ class WorkoutScreen extends ConsumerWidget {
               minimumSize: const Size(0, kCompactTap),
               padding: const EdgeInsets.symmetric(horizontal: Space.lg),
             ),
-            child: Text(live ? 'Finish' : 'Save'),
+            child: Text(live ? 'Finish' : 'Done'),
           ),
-          PopupMenuButton<String>(
-            icon: const AppIcon(AppIcons.more),
-            onSelected: (v) async {
-              if (v == 'rename') await _rename(context, ref, draft);
-              if (v == 'note' && context.mounted) {
-                await _editNote(context, ref, draft);
-              }
-              if (v == 'discard' && context.mounted) {
-                await _discard(context, ref, live);
-              }
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: 'rename', child: Text('Rename')),
-              PopupMenuItem(
-                value: 'note',
-                child: Text(note == null ? 'Add note' : 'Edit note'),
+          OverflowMenu(
+            tooltip: 'Workout options',
+            actions: [
+              MenuAction('Rename', () => _rename(context, ref, draft)),
+              MenuAction(
+                note == null ? 'Add note' : 'Edit note',
+                () => _editNote(context, ref, draft),
               ),
-              PopupMenuItem(
-                value: 'discard',
-                child: Text(
-                  live ? 'Discard workout' : 'Delete workout',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+              MenuAction(
+                live ? 'Discard workout' : 'Delete workout',
+                () => _discard(context, ref, live),
+                danger: true,
               ),
             ],
           ),
@@ -175,7 +180,7 @@ class WorkoutScreen extends ConsumerWidget {
             if (note != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: Space.sm),
-                child: _NoteLine(
+                child: NoteLine(
                   note,
                   semanticsHint: 'Edit workout note',
                   onTap: () => _editNote(context, ref, draft),
@@ -183,7 +188,8 @@ class WorkoutScreen extends ConsumerWidget {
               ),
             if (!live) ...[
               WorkoutTimesField(workoutId: workoutId),
-              _BodyweightField(workoutId: workoutId),
+              if (draft.exercises.any((e) => e.type == TrackingType.bodyweight))
+                BodyweightField(workoutId: workoutId),
             ],
           ],
         ),
@@ -193,10 +199,21 @@ class WorkoutScreen extends ConsumerWidget {
               ? EmptyState(
                   icon: AppIcons.addExercise,
                   title: 'Add your first exercise',
-                  action: FilledButton.icon(
-                    onPressed: () => _addExercises(context, ref, draft),
-                    icon: const AppIcon(AppIcons.plus),
-                    label: const Text('Add exercise'),
+                  action: Column(
+                    spacing: Space.sm,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () => _addExercises(context, ref, draft),
+                        icon: const AppIcon(AppIcons.plus),
+                        label: const Text('Add exercise'),
+                      ),
+                      if (!live && templates.isNotEmpty)
+                        TextButton(
+                          onPressed: () =>
+                              _useTemplate(context, ref, templates),
+                          child: const Text('Use a template'),
+                        ),
+                    ],
                   ),
                 )
               : OutlinedButton.icon(
@@ -206,6 +223,8 @@ class WorkoutScreen extends ConsumerWidget {
                 ),
         ),
         itemCount: ids.length,
+        proxyDecorator: (child, _, animation) => dragProxy(child, animation),
+        onReorderStart: dragStarted,
         onReorderItem: (from, to) =>
             ref.read(provider.notifier).reorder(from, to),
         itemBuilder: (context, i) {
@@ -217,7 +236,7 @@ class WorkoutScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _ExerciseCard(
+                ExerciseCard(
                   workoutId: workoutId,
                   exerciseId: ids[i],
                   index: i,
@@ -231,6 +250,42 @@ class WorkoutScreen extends ConsumerWidget {
         },
       ),
     );
+    // A live workout goes on when it is left, except for an empty one, which
+    // was most likely started by mistake. Edits of a past workout are kept as
+    // they are made, so going back means Done: the totals have to follow, and
+    // an unchecked set asks first.
+    return PopScope(
+      canPop: live && draft.exercises.isNotEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        unawaited(live ? _leaveEmpty(context, ref) : _save(context, ref));
+      },
+      child: screen,
+    );
+  }
+
+  Future<void> _leaveEmpty(BuildContext context, WidgetRef ref) async {
+    final editor = ref.read(workoutEditorProvider(workoutId).notifier);
+    if (editor.isBlank) await editor.discard();
+    if (context.mounted) context.go('/');
+  }
+
+  Future<void> _useTemplate(
+    BuildContext context,
+    WidgetRef ref,
+    List<TemplateDetail> templates,
+  ) async {
+    final picked = await pickOption(
+      context,
+      title: 'Use a template',
+      values: templates,
+      label: (d) => d.template.name,
+      subtitle: (d) => d.items.isEmpty ? null : templateSummary(d.items),
+    );
+    if (picked == null) return;
+    await ref
+        .read(workoutEditorProvider(workoutId).notifier)
+        .useTemplate(picked);
   }
 
   Future<void> _addExercises(
@@ -280,16 +335,30 @@ class WorkoutScreen extends ConsumerWidget {
         .setWorkoutNote(note);
   }
 
-  Future<void> _discard(BuildContext context, WidgetRef ref, bool live) async {
-    final ok = await confirm(
-      context,
-      title: live ? 'Discard workout?' : 'Delete workout?',
-      message: 'This can’t be undone.',
-      action: live ? 'Discard' : 'Delete',
-      destructive: true,
-    );
-    if (!ok) return;
-    await ref.read(workoutEditorProvider(workoutId).notifier).discard();
+  /// Asks and drops the workout. [unlogged]: it was to be finished, but there
+  /// is no set to log.
+  Future<void> _discard(
+    BuildContext context,
+    WidgetRef ref,
+    bool live, {
+    bool unlogged = false,
+  }) async {
+    final editor = ref.read(workoutEditorProvider(workoutId).notifier);
+    final action = live ? 'Discard' : 'Delete';
+    final ok =
+        editor.isBlank ||
+        await confirm(
+          context,
+          title: unlogged ? 'Nothing logged yet' : '$action workout?',
+          message: unlogged
+              ? 'Tick a set to log it. $action this workout?'
+              : 'This can’t be undone.',
+          action: action,
+          destructive: true,
+        );
+    if (!ok || !context.mounted) return;
+    _hideUndo(context);
+    await editor.discard();
     if (!context.mounted) return;
     // A past workout's detail page pops itself when this returns true.
     if (live) {
@@ -299,40 +368,57 @@ class WorkoutScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _finish(BuildContext context, WidgetRef ref) async {
-    final editor = ref.read(workoutEditorProvider(workoutId).notifier);
+  /// Saves a past workout and leaves. An empty new one is dropped.
+  Future<void> _save(BuildContext context, WidgetRef ref) async {
+    final editor = ref.read(workoutEditorProvider(workoutId).notifier)
+      ..reopenErased();
     final draft = ref.read(workoutEditorProvider(workoutId)).requireValue;
-    final completed = draft.completedSets;
-
-    if (!draft.isLive) {
-      if (completed == 0) {
-        await _discard(context, ref, false);
+    if (draft.completedSets == 0 && draft.markableSets == 0) {
+      final unlogged = draft.exercises.isNotEmpty;
+      return _discard(context, ref, false, unlogged: unlogged);
+    }
+    if (draft.openSets > 0) {
+      final choice = await showFinishDialog(context, draft);
+      if (choice == null || !context.mounted) return;
+      if (choice == UncheckedChoice.discard) {
+        _hideUndo(context);
+        await editor.discard();
+        if (context.mounted) context.pop(true);
         return;
       }
-      await editor.finish();
-      if (context.mounted) context.pop();
-      return;
+      if (choice == UncheckedChoice.log) editor.markAllDone();
+    }
+    _hideUndo(context);
+    await editor.finish();
+    if (context.mounted) context.pop();
+  }
+
+  Future<void> _finish(BuildContext context, WidgetRef ref) async {
+    final editor = ref.read(workoutEditorProvider(workoutId).notifier)
+      ..reopenErased();
+    final draft = ref.read(workoutEditorProvider(workoutId)).requireValue;
+    if (!draft.isLive) return _save(context, ref);
+
+    if (draft.completedSets == 0 && draft.markableSets == 0) {
+      final unlogged = draft.exercises.isNotEmpty;
+      return _discard(context, ref, true, unlogged: unlogged);
     }
 
-    if (completed == 0 && draft.markableSets == 0) {
-      final ok = await confirm(
-        context,
-        title: 'Nothing logged yet',
-        message: 'Complete a set with ✓ to log it. Discard this workout?',
-        action: 'Discard',
-        destructive: true,
-      );
-      if (!ok) return;
+    // With every planned set done there is nothing to ask.
+    final planDone = draft.workout.templateId != null && draft.openSets == 0;
+    final unchecked = planDone
+        ? UncheckedChoice.drop
+        : await showFinishDialog(context, draft);
+    if (unchecked == null || !context.mounted) return;
+    if (unchecked == UncheckedChoice.discard) {
+      _hideUndo(context);
       await editor.discard();
       if (context.mounted) context.go('/');
       return;
     }
-
-    if (!await showFinishDialog(context, workoutId) || !context.mounted) return;
-    final latest = ref.read(workoutEditorProvider(workoutId)).requireValue;
     final now = DateTime.now();
-    final started = latest.workout.startedAt;
-    final lastSet = staleEnd(latest.lastSetAt, startedAt: started, now: now);
+    final started = draft.workout.startedAt;
+    final lastSet = staleEnd(draft.lastSetAt, startedAt: started, now: now);
     DateTime? endedAt;
     if (lastSet != null) {
       final choice = await askEndTime(
@@ -344,9 +430,14 @@ class WorkoutScreen extends ConsumerWidget {
       if (choice == null || !context.mounted) return;
       if (choice == EndChoice.lastSet) endedAt = lastSet;
     }
+    if (unchecked == UncheckedChoice.log) editor.markAllDone();
     await _finishAndSummarize(context, ref, workoutId, endedAt: endedAt);
   }
 }
+
+/// For the end of a workout: there is nothing left that Undo could bring back.
+void _hideUndo(BuildContext context) =>
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
 /// Finishes the live workout, goes home and shows its summary.
 Future<void> _finishAndSummarize(
@@ -355,17 +446,38 @@ Future<void> _finishAndSummarize(
   int workoutId, {
   DateTime? endedAt,
 }) async {
+  _hideUndo(context);
   final saved = await ref
       .read(workoutEditorProvider(workoutId).notifier)
       .finish(endedAt: endedAt);
   if (!context.mounted) return;
   context.go('/');
-  if (!saved) return;
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    final root = rootNavigatorKey.currentContext;
-    if (root == null) return;
-    showAppSheet<void>(root, (_) => FinishSummarySheet(workoutId: workoutId));
-  });
+  final root = rootNavigatorKey.currentContext;
+  if (!saved || root == null) return;
+  // Loaded first, so the sheet opens once and at its full height.
+  final container = ProviderScope.containerOf(root, listen: false);
+  final insights = container.listen(
+    workoutInsightsProvider(workoutId).future,
+    (_, _) {},
+  );
+  final update = container.listen(
+    templateUpdateProvider(workoutId).future,
+    (_, _) {},
+  );
+  try {
+    await Future.wait([insights.read(), update.read()])
+        .timeout(const Duration(seconds: 1));
+  } on Exception {
+    // The sheet fills in what is missing.
+  }
+  if (root.mounted) {
+    await showAppSheet<void>(
+      root,
+      (_) => FinishSummarySheet(workoutId: workoutId),
+    );
+  }
+  insights.close();
+  update.close();
 }
 
 class _RestButton extends ConsumerWidget {
@@ -374,15 +486,39 @@ class _RestButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final running = ref.watch(restTimerProvider.select((r) => r != null));
-    return IconButton(
-      tooltip: running ? 'Restart rest timer' : 'Start rest timer',
-      icon: AppIcon(
-        AppIcons.timer,
-        color: running ? LiftColors.of(context).rest : null,
+    final rest = ref.watch(restTimerProvider);
+    if (rest == null) {
+      return IconButton(
+        tooltip: 'Start rest timer',
+        icon: const AppIcon(AppIcons.timer),
+        onPressed: () =>
+            ref.read(workoutEditorProvider(workoutId).notifier).startRest(),
+      );
+    }
+    // The rest bar has the timer now. While the keyboard covers it, the time
+    // left shows here; a tap closes the keyboard.
+    if (MediaQuery.viewInsetsOf(context).bottom == 0) {
+      return const SizedBox.shrink();
+    }
+    return Tooltip(
+      message: 'Show rest timer',
+      child: TextButton.icon(
+        icon: const AppIcon(AppIcons.timer, size: IconSizes.sm),
+        onPressed: () => FocusManager.instance.primaryFocus?.unfocus(),
+        style: TextButton.styleFrom(
+          foregroundColor: LiftColors.of(context).rest,
+          textStyle: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontFeatures: Fonts.tabular),
+        ),
+        label: PeriodicBuilder(
+          period: const Duration(seconds: 1),
+          anchor: rest.endsAt,
+          builder: (_) => Text(
+            fmtClock(rest.remainingSeconds()),
+            semanticsLabel: 'Rest, ${rest.remainingSeconds()} seconds left',
+          ),
+        ),
       ),
-      onPressed: () =>
-          ref.read(workoutEditorProvider(workoutId).notifier).startRest(),
     );
   }
 }
@@ -405,11 +541,15 @@ class _Title extends ConsumerWidget {
     final t = Theme.of(context).textTheme;
     final muted = LiftColors.of(context).muted;
     final progress = total == 0 ? null : '$done / $total sets';
-    Text sub(String state) => Text(
-      [?progress, state].join(' · '),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: t.bodySmall?.copyWith(color: muted),
+    // Shrinks at large text sizes: the time at its end matters most.
+    Widget sub(String state) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        [?progress, state].join(' · '),
+        maxLines: 1,
+        style: t.bodySmall?.copyWith(color: muted),
+      ),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -425,588 +565,6 @@ class _Title extends ConsumerWidget {
         else
           sub('Editing'),
       ],
-    );
-  }
-}
-
-class _BodyweightField extends ConsumerStatefulWidget {
-  const _BodyweightField({required this.workoutId});
-  final int workoutId;
-
-  @override
-  ConsumerState<_BodyweightField> createState() => _BodyweightFieldState();
-}
-
-class _BodyweightFieldState extends ConsumerState<_BodyweightField> {
-  late final TextEditingController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    final unit = ref.read(settingsProvider).weightUnit;
-    final kg = ref
-        .read(workoutEditorProvider(widget.workoutId))
-        .value
-        ?.bodyweightKg;
-    _ctrl = TextEditingController(text: kg == null ? '' : fmtWeight(kg, unit));
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.xs, 0, Space.xs, Space.md),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Body weight for this workout',
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-          ),
-          SizedBox(
-            width: 110,
-            child: TextField(
-              controller: _ctrl,
-              textAlign: TextAlign.center,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                hintText: '–',
-                suffixText: unit.label,
-              ),
-              onChanged: (v) {
-                final n = parseNumber(v);
-                ref
-                    .read(workoutEditorProvider(widget.workoutId).notifier)
-                    .setBodyweight(n == null ? null : unitToKg(n, unit));
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A note of this workout or of an exercise in it. Tap to edit.
-class _NoteLine extends StatelessWidget {
-  const _NoteLine(this.note, {required this.semanticsHint, this.onTap});
-  final String note;
-  final String semanticsHint;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = LiftColors.of(context).muted;
-    return Semantics(
-      button: true,
-      hint: semanticsHint,
-      child: InkWell(
-        borderRadius: Radii.smAll,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Space.xs),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AppIcon(AppIcons.note, size: IconSizes.xs, color: muted),
-              const SizedBox(width: Space.xs),
-              Expanded(child: Text(note, style: CardText.of(context).support)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Asks for the rest after a set of one exercise. Returns null on cancel and
-/// a null `seconds` to go back to [fallback], the default from settings.
-Future<({int? seconds})?> _askRest(
-  BuildContext context, {
-  required String exercise,
-  required int? current,
-  required int fallback,
-}) {
-  var seconds = current ?? fallback;
-  return showDialog<({int? seconds})>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text('Rest after $exercise'),
-      content: StatefulBuilder(
-        builder: (ctx, setState) => Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton(
-              tooltip: 'Shorter',
-              onPressed: seconds > 15
-                  ? () => setState(() => seconds -= 15)
-                  : null,
-              icon: const AppIcon(AppIcons.minus),
-            ),
-            SizedBox(
-              width: 72,
-              child: Text(
-                fmtClock(seconds),
-                textAlign: TextAlign.center,
-                style: Theme.of(ctx).textTheme.headlineSmall
-                    ?.copyWith(fontFeatures: Fonts.tabular),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Longer',
-              onPressed: seconds < 600
-                  ? () => setState(() => seconds += 15)
-                  : null,
-              icon: const AppIcon(AppIcons.plus),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        if (current != null)
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, (seconds: null)),
-            child: Text('Use default (${fmtClock(fallback)})'),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, (seconds: seconds)),
-          child: const Text('Save'),
-        ),
-      ],
-    ),
-  );
-}
-
-class _ExerciseCard extends ConsumerStatefulWidget {
-  const _ExerciseCard({
-    required this.workoutId,
-    required this.exerciseId,
-    required this.index,
-    this.superset,
-    this.canLink = false,
-  });
-
-  final int workoutId;
-  final int exerciseId;
-  final int index;
-
-  /// Its place in a superset, if it is in one.
-  final ({int index, int count})? superset;
-
-  /// Whether the exercise below can be linked to this one.
-  final bool canLink;
-
-  @override
-  ConsumerState<_ExerciseCard> createState() => _ExerciseCardState();
-}
-
-class _ExerciseCardState extends ConsumerState<_ExerciseCard> {
-  bool? _allDone;
-  bool _collapsed = false;
-
-  WorkoutEditor get _editor =>
-      ref.read(workoutEditorProvider(widget.workoutId).notifier);
-
-  Future<void> _editNote(DraftExercise ex) async {
-    final note = await askNote(
-      context,
-      title: 'Note for this workout',
-      hint: 'Only for today, e.g. left knee sore',
-      initial: ex.note ?? '',
-    );
-    if (note != null) _editor.setExerciseNote(ex.id, note);
-  }
-
-  Future<void> _replace(DraftExercise ex) async {
-    final draft = ref.read(workoutEditorProvider(widget.workoutId)).value;
-    final picked = await pickExercise(
-      context,
-      title: 'Replace ${ex.exercise.name}',
-      exclude: {
-        for (final e in draft?.exercises ?? const <DraftExercise>[])
-          e.exercise.id,
-      },
-    );
-    if (picked == null) return;
-    final cleared = await _editor.replaceExercise(ex.id, picked);
-    if (cleared && mounted) {
-      toast(context, 'Loads cleared to fit ${picked.name}');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final workoutId = widget.workoutId;
-    final provider = workoutEditorProvider(workoutId);
-    final ex = ref.watch(
-      provider.select((a) => a.value?.byId(widget.exerciseId)),
-    );
-    final live = ref.watch(provider.select((a) => a.value?.isLive ?? true));
-    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
-    final effort = ref.watch(settingsProvider.select((s) => s.effortMode));
-    final bodyweight = live
-        ? ref.watch(settingsProvider.select((s) => s.bodyweightKg))
-        : ref.watch(provider.select((a) => a.value?.bodyweightKg));
-    if (ex == null) return const SizedBox.shrink();
-
-    // Collapses when the last set is completed and opens again as soon as a
-    // set is open. A past workout starts expanded, since it is there to edit.
-    final allDone = ex.sets.isNotEmpty && ex.sets.every((s) => s.isCompleted);
-    if (allDone != _allDone) {
-      _collapsed = allDone && (live || _allDone != null);
-      _allDone = allDone;
-    }
-    final collapsed = _collapsed;
-    final records = ex.records(bodyweight);
-    final text = CardText.of(context);
-    final lift = LiftColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final editor = ref.read(provider.notifier);
-    final shared = ex.sharedTarget;
-    final target = fmtPlan(shared, ex.exercise, unit);
-    final plates = ref.watch(settingsProvider.select((s) => s.plates));
-    final barKg = ex.barKg;
-    final bar = ex.type == TrackingType.weights && barKg != null
-        ? BarSetup(
-            barKg,
-            parsePlates(plates, unit),
-            entry: ex.exercise.plateEntry,
-            curved: ex.exercise.equipment == Equipment.szBar,
-          )
-        : null;
-    final warmups = ex.warmups();
-    final increase = ex.increaseKg;
-    final superset = widget.superset;
-    final meta = [
-      if (target.isNotEmpty) 'Target $target',
-      if (ex.restSeconds case final rest?) 'Rest ${fmtClock(rest)}',
-    ].join(' · ');
-
-    final header = Padding(
-      padding: const EdgeInsets.only(top: Space.xs),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            ex.exercise.name,
-            style: text.title.copyWith(color: scheme.primary),
-          ),
-          if (superset != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Tag(
-                '${supersetLabel(superset.count)} · '
-                '${superset.index + 1} of ${superset.count}',
-                color: scheme.primary,
-              ),
-            ),
-          if (meta.isNotEmpty) Text(meta, style: text.support),
-          if (increase != null)
-            Text(
-              'Every set reached '
-              '${shared.repsMax == null ? 'its top reps' : '${shared.repsMax} reps'} '
-              'last time. '
-              'Try +${fmtWeight(increase, unit)} ${unit.label}.',
-              style: text.support.copyWith(color: scheme.primary),
-            ),
-          if (ex.exercise.notes case final notes? when notes.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(notes, style: text.support),
-            ),
-          if (ex.note case final note?)
-            _NoteLine(
-              note,
-              semanticsHint: 'Edit note',
-              onTap: () => _editNote(ex),
-            ),
-        ],
-      ),
-    );
-
-    return Material(
-      color: scheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: Radii.mdAll,
-        side: BorderSide(color: scheme.outline),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, 0, 0),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: live
-                      ? InkWell(
-                          borderRadius: Radii.smAll,
-                          onTap: () =>
-                              context.go('/workout/exercise/${ex.exercise.id}'),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minHeight: kMinTap,
-                            ),
-                            child: header,
-                          ),
-                        )
-                      : header,
-                ),
-                PopupMenuButton<String>(
-                  icon: AppIcon(AppIcons.more, color: lift.muted),
-                  tooltip: 'Exercise options',
-                  onSelected: (v) async {
-                    if (v == 'edit') {
-                      final updated = await showExerciseEditor(
-                        context,
-                        existing: ex.exercise,
-                      );
-                      if (updated != null) editor.refreshExercise(updated);
-                    } else if (v == 'note') {
-                      await _editNote(ex);
-                    } else if (v == 'rest') {
-                      final rest = await _askRest(
-                        context,
-                        exercise: ex.exercise.name,
-                        current: ex.restSeconds,
-                        fallback: ref.read(settingsProvider).defaultRestSeconds,
-                      );
-                      if (rest != null) editor.setRest(ex.id, rest.seconds);
-                    } else if (v == 'replace') {
-                      await _replace(ex);
-                    } else if (v == 'link') {
-                      await editor.linkWithNext(ex.id);
-                    } else if (v == 'unlink') {
-                      await editor.unlink(ex.id);
-                    } else if (v == 'remove') {
-                      final hasDone = ex.sets.any((s) => s.isCompleted);
-                      if (hasDone &&
-                          !(context.mounted &&
-                              await confirm(
-                                context,
-                                title: 'Remove ${ex.exercise.name}?',
-                                message: 'Its logged sets will be removed.',
-                                action: 'Remove',
-                                destructive: true,
-                              ))) {
-                        return;
-                      }
-                      await editor.removeExercise(ex.id);
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(
-                      value: 'edit',
-                      child: Text('Edit exercise'),
-                    ),
-                    PopupMenuItem(
-                      value: 'note',
-                      child: Text(ex.note == null ? 'Add note' : 'Edit note'),
-                    ),
-                    const PopupMenuItem(
-                      value: 'rest',
-                      child: Text('Rest time'),
-                    ),
-                    const PopupMenuItem(
-                      value: 'replace',
-                      child: Text('Replace exercise'),
-                    ),
-                    if (widget.canLink)
-                      PopupMenuItem(
-                        value: 'link',
-                        child: Text(
-                          superset == null
-                              ? 'Superset with next'
-                              : 'Add next to superset',
-                        ),
-                      ),
-                    if (superset != null)
-                      const PopupMenuItem(
-                        value: 'unlink',
-                        child: Text('Remove from superset'),
-                      ),
-                    PopupMenuItem(
-                      value: 'remove',
-                      child: Text(
-                        'Remove',
-                        style: TextStyle(color: scheme.error),
-                      ),
-                    ),
-                  ],
-                ),
-                ReorderableDragStartListener(
-                  index: widget.index,
-                  child: Padding(
-                    padding: const EdgeInsets.all(Space.md),
-                    child: AppIcon(AppIcons.drag, color: lift.muted),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          AnimatedSize(
-            duration: Motion.of(context, Motion.medium),
-            curve: Motion.curve,
-            alignment: Alignment.topCenter,
-            child: collapsed
-                ? _DoneSummary(
-                    exercise: ex,
-                    unit: unit,
-                    record: records.isNotEmpty,
-                    onTap: () => setState(() => _collapsed = false),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: Space.xs),
-                      if (widget.index == 0) const SetMenuHint(),
-                      if (bar != null && live)
-                        NextLoad(exercise: ex, bar: bar, unit: unit),
-                      SetHeader(exercise: ex, unit: unit, effort: effort),
-                      const SizedBox(height: Space.xs),
-                      for (var i = 0; i < ex.sets.length; i++)
-                        Dismissible(
-                          key: ValueKey(ex.sets[i].id),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            color: scheme.error.withValues(alpha: 0.9),
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: Space.xl),
-                            child: AppIcon(
-                              AppIcons.trash,
-                              color: scheme.onError,
-                            ),
-                          ),
-                          onDismissed: (_) => removeSetWithUndo(
-                            context,
-                            editor,
-                            ex.id,
-                            ex.sets[i].id,
-                          ),
-                          child: SetRow(
-                            key: ValueKey('row-${ex.sets[i].id}'),
-                            workoutId: workoutId,
-                            exercise: ex,
-                            index: i,
-                            unit: unit,
-                            effort: effort,
-                            records: records[ex.sets[i].id] ?? const {},
-                            bar: bar,
-                            pictured: live && i == ex.nextOpen,
-                            showTarget: !ex.sets[i].plan.sameTarget(shared),
-                          ),
-                        ),
-                      SetActions(
-                        onAdd: () => editor.addSet(ex.id),
-                        onWarmup: () => editor.addWarmups(ex.id),
-                        showWarmup: warmups.isNotEmpty,
-                        warmupTooltip: [
-                          for (final w in warmups)
-                            '${fmtWeight(w.loadKg, unit)} $kTimes ${w.reps}',
-                        ].join(', '),
-                        trailing: allDone
-                            ? TextButton(
-                                onPressed: () =>
-                                    setState(() => _collapsed = true),
-                                child: const Text('Hide sets'),
-                              )
-                            : null,
-                      ),
-                    ],
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// What a collapsed exercise card shows instead of its sets.
-class _DoneSummary extends StatelessWidget {
-  const _DoneSummary({
-    required this.exercise,
-    required this.unit,
-    required this.record,
-    required this.onTap,
-  });
-
-  final DraftExercise exercise;
-  final WeightUnit unit;
-  final bool record;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final lift = LiftColors.of(context);
-    final n = exercise.sets.length;
-    final sets = [
-      for (final s in exercise.sets)
-        fmtSet(
-          type: exercise.type,
-          mode: exercise.mode,
-          loadKg: s.loadKg,
-          reps: s.reps,
-          durationSeconds: s.durationSeconds,
-          distanceM: s.distanceM,
-          unit: unit,
-        ),
-    ].join(', ');
-    return Semantics(
-      button: true,
-      hint: 'Show sets',
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.lg,
-            Space.sm,
-            Space.lg,
-            Space.md,
-          ),
-          child: Row(
-            children: [
-              AppIcon(
-                AppIcons.checkSolid,
-                size: IconSizes.sm,
-                color: lift.done,
-              ),
-              const SizedBox(width: Space.sm),
-              Expanded(
-                child: Text(
-                  '$n ${n == 1 ? 'set' : 'sets'} done · $sets',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: lift.muted),
-                ),
-              ),
-              if (record) ...[
-                const SizedBox(width: Space.sm),
-                AppIcon(
-                  AppIcons.trophySolid,
-                  size: IconSizes.sm,
-                  color: lift.record,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

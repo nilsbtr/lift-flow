@@ -178,7 +178,7 @@ List<({int start, int end})> planRuns(List<SetPlan> plans) {
   return runs;
 }
 
-/// The targets of [p], e.g. "80 kg × 8-12", "5+ reps" or "1:30". Empty when it
+/// The targets of [p], e.g. "80 kg × 8–12", "5+ reps" or "1:30". Empty when it
 /// has none.
 String fmtPlan(SetPlan p, Exercise e, WeightUnit unit) {
   final kg = fitsLoad(e, p.loadKg) ? p.loadKg : null;

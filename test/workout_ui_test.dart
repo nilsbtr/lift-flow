@@ -6,10 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
+import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/features/workout/finish_dialogs.dart';
 import 'package:lift_flow/features/workout/rest_bar.dart';
@@ -19,6 +19,7 @@ import 'package:lift_flow/features/workout/workout_screen.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/services/notifications.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/widgets/format.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Rest persistence without a database.
@@ -289,7 +290,9 @@ void main() {
   });
 
   group('finish dialog', () {
-    testWidgets('marks sets done and says what is left', (tester) async {
+    testWidgets('says what is dropped and changes nothing itself', (
+      tester,
+    ) async {
       late AppDatabase db;
       late ProviderContainer container;
       late int id;
@@ -333,7 +336,9 @@ void main() {
         await container.read(workoutEditorProvider(id).future);
       });
 
-      bool? result;
+      UncheckedChoice? result;
+      WorkoutDraft draft() =>
+          container.read(workoutEditorProvider(id)).requireValue;
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -342,7 +347,7 @@ void main() {
             home: Builder(
               builder: (context) => TextButton(
                 onPressed: () async =>
-                    result = await showFinishDialog(context, id),
+                    result = await showFinishDialog(context, draft()),
                 child: const Text('open'),
               ),
             ),
@@ -351,23 +356,63 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      expect(find.text('2 unchecked sets will be dropped.'), findsOneWidget);
-
-      await tester.tap(find.text('Mark all done'));
-      await tester.pump();
       expect(
-        find.text(
-          'Marked 1 set done. 1 set has no reps or weight to use and will be dropped.',
+        find.textContaining(
+          '1 of 3 sets is logged. The other 2 won’t be saved. '
+          'Logging more fills in the suggested numbers.',
         ),
         findsOneWidget,
       );
-      // Nothing left to mark: the button is gone, finishing stays possible.
-      expect(find.text('Mark all done'), findsNothing);
-      expect(container.read(restTimerProvider), isNull);
-
-      await tester.tap(find.text('Finish'));
+      expect(find.text('Finish with 1 set'), findsOneWidget);
+      // The squat has nothing to fill in, so only one more can be logged.
+      await tester.tap(find.text('Log 1 more and finish'));
       await tester.pumpAndSettle();
-      expect(result, isTrue);
+      expect(result, UncheckedChoice.log);
+      expect(draft().completedSets, 1);
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Keep training'));
+      await tester.pumpAndSettle();
+      expect(result, isNull);
+
+      // With nothing logged it offers to log the plan or to discard.
+      final editor = container.read(workoutEditorProvider(id).notifier);
+      editor.toggleDone(draft().exercises.first.id, 1);
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('No sets logged yet'), findsOneWidget);
+      expect(find.textContaining('Finish with'), findsNothing);
+      expect(find.text('Log 2 more and finish'), findsOneWidget);
+      // Going back is the safe choice, so it comes first.
+      expect(
+        find.widgetWithText(FilledButton, 'Keep training'),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(find.text('Discard workout')).dy,
+        greaterThan(tester.getTopLeft(find.text('Keep training')).dy),
+      );
+      await tester.tap(find.text('Discard workout'));
+      await tester.pumpAndSettle();
+      expect(result, UncheckedChoice.discard);
+
+      // A set with its numbers typed counts and is said to have no ✓.
+      final first = draft().exercises.first;
+      editor.setReps(first.id, first.sets[0].id, 6);
+      result = null;
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          '1 of 3 sets has your numbers but no ✓ and will be saved. '
+          'The other 2 won’t be saved.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Finish with 1 set'));
+      await tester.pumpAndSettle();
+      expect(result, UncheckedChoice.drop);
 
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -394,6 +439,7 @@ void main() {
       Duration lastSetAgo = const Duration(hours: 4),
       bool logged = true,
       int unchecked = 0,
+      bool fromTemplate = false,
     }) async {
       // The database keeps whole seconds.
       lastSet = DateTime.fromMillisecondsSinceEpoch(
@@ -409,7 +455,10 @@ void main() {
           muscleGroup: MuscleGroup.chest,
           trackingType: TrackingType.weights,
         );
-        id = await repo.start();
+        final template = fromTemplate
+            ? await TemplateRepository(db).save(name: 'Push', items: const [])
+            : null;
+        id = await repo.start(templateId: template);
         await (db.update(db.workouts)..where((w) => w.id.equals(id))).write(
           // Not from the clock again: a second could pass in between.
           WorkoutsCompanion(
@@ -498,7 +547,7 @@ void main() {
 
     testWidgets('ends at the last set', (tester) async {
       await pump(tester, ago: const Duration(hours: 6));
-      final clock = DateFormat('HH:mm').format(lastSet);
+      final clock = fmtTime(tester.element(find.byType(AlertDialog)), lastSet);
       await tester.tap(find.text('End at $clock'));
       await tester.pumpAndSettle();
       expect(find.text('home'), findsOneWidget);
@@ -531,18 +580,23 @@ void main() {
       await tester.tap(find.text('Keep going'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish'));
-      await tester.pumpAndSettle();
-      expect(find.text('1 unchecked set will be dropped.'), findsOneWidget);
-      await tester.tap(find.text('Mark all done'));
-      await tester.pump();
-      expect(find.text('Marked 1 set done.'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Finish'));
-      await tester.pumpAndSettle();
+      Future<void> logAll() async {
+        await tester.tap(find.widgetWithText(FilledButton, 'Finish'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Log all 2 and finish'));
+        await tester.pumpAndSettle();
+      }
 
+      await logAll();
       expect(find.text('End at your last set?'), findsOneWidget);
       expect(find.textContaining('saves 1 h instead of 5 h'), findsOneWidget);
-      final clock = DateFormat('HH:mm').format(lastSet);
+      // Backing out here leaves the open set open.
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 / 2 sets'), findsOneWidget);
+
+      await logAll();
+      final clock = fmtTime(tester.element(find.byType(AlertDialog)), lastSet);
       await tester.tap(find.text('End at $clock'));
       await tester.pumpAndSettle();
       expect(find.text('home'), findsOneWidget);
@@ -588,25 +642,44 @@ void main() {
         ago: const Duration(hours: 1),
         lastSetAgo: const Duration(minutes: 20),
       );
+      // An open-ended workout asks first, there is no way back.
       await startFinishing(tester);
       expect(find.text('End at your last set?'), findsNothing);
       expect(find.text('home'), findsOneWidget);
       await close(tester);
     });
 
-    testWidgets('the timer button starts and restarts rest', (tester) async {
-      await pump(tester, ago: const Duration(hours: 1));
+    testWidgets('the timer button starts rest and shows it over the keyboard', (
+      tester,
+    ) async {
+      await pump(tester, ago: const Duration(hours: 1), unchecked: 1);
       expect(find.text('Skip'), findsNothing);
       await tester.tap(find.byTooltip('Start rest timer'));
       await tester.pumpAndSettle();
       expect(container.read(restTimerProvider)!.totalSeconds, 90);
       expect(find.text('Skip'), findsOneWidget);
+      // The bar has the timer now, so nothing up here restarts it.
+      expect(find.byTooltip('Start rest timer'), findsNothing);
+      expect(find.byTooltip('Show rest timer'), findsNothing);
 
-      container.read(restTimerProvider.notifier).start(30);
+      await tester.showKeyboard(find.byType(TextField).last);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+      addTearDown(tester.view.resetViewInsets);
       await tester.pump();
-      await tester.tap(find.byTooltip('Restart rest timer'));
+      final endsAt = container.read(restTimerProvider)!.endsAt;
+      await tester.tap(find.byTooltip('Show rest timer'));
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(container.read(restTimerProvider)!.endsAt, endsAt);
+      await close(tester);
+    });
+
+    testWidgets('a finished plan is saved without a question', (tester) async {
+      await pump(tester, ago: const Duration(hours: 1), fromTemplate: true);
+      await tester.tap(find.widgetWithText(FilledButton, 'Finish'));
       await tester.pumpAndSettle();
-      expect(container.read(restTimerProvider)!.totalSeconds, 90);
+      expect(find.text('Finish workout?'), findsNothing);
+      expect(find.text('home'), findsOneWidget);
       await close(tester);
     });
 
@@ -614,6 +687,199 @@ void main() {
       await pump(tester, ago: const Duration(hours: 3));
       expect(find.text('Still working out?'), findsNothing);
       expect(find.text('Bench press'), findsOneWidget);
+      await close(tester);
+    });
+  });
+
+  group('past workout', () {
+    late AppDatabase db;
+    late WorkoutRepository repo;
+    late ProviderContainer container;
+    late GoRouter router;
+    late int bench;
+
+    Future<void> settle(WidgetTester tester) async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    /// Opens a past workout with [reps] typed and [done] sets checked.
+    Future<int> pump(
+      WidgetTester tester, {
+      List<int?> reps = const [],
+      int done = 0,
+      bool saved = false,
+    }) async {
+      late int id;
+      await tester.runAsync(() async {
+        db = AppDatabase(NativeDatabase.memory());
+        repo = WorkoutRepository(db);
+        bench = (await ExerciseRepository(db).create(
+          name: 'Bench press',
+          muscleGroup: MuscleGroup.chest,
+          trackingType: TrackingType.weights,
+        )).id;
+        id = await repo.createPast(
+          DateTime(2025, 1, 1, 10),
+          DateTime(2025, 1, 1, 11),
+        );
+        if (reps.isNotEmpty) {
+          final (_, sets) = await repo.addExercise(
+            id,
+            bench,
+            position: 0,
+            sets: reps.length,
+          );
+          await repo.writeSets([
+            for (final (i, s) in sets.indexed)
+              s.copyWith(
+                loadKg: Value(reps[i] == null ? null : 80),
+                reps: Value(reps[i]),
+                isCompleted: i < done,
+              ),
+          ]);
+        }
+        if (saved) {
+          await repo.finish(id, bodyweightKg: null, keepEndedAt: true);
+        }
+        container = ProviderContainer(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            initialSettingsProvider.overrideWithValue(
+              await SettingsRepository(db).get(),
+            ),
+            // Its query would wait for the test clock.
+            templatesProvider.overrideWith((ref) => Stream.value(const [])),
+          ],
+        );
+      });
+      router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Text('home'),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (_, _) => WorkoutScreen(workoutId: id),
+              ),
+            ],
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            routerConfig: router,
+          ),
+        ),
+      );
+      router.go('/edit');
+      await tester.pumpAndSettle();
+      await settle(tester);
+      return id;
+    }
+
+    Future<void> close(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      router.dispose();
+      container.dispose();
+      await tester.runAsync(db.close);
+    }
+
+    Future<void> back(WidgetTester tester) async {
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+    }
+
+    testWidgets('back saves edits and their totals', (tester) async {
+      final id = await pump(tester, reps: [5, 5], done: 2, saved: true);
+      expect(find.text('Done'), findsOneWidget);
+      expect(find.text('Body weight for this workout'), findsNothing);
+      await tester.enterText(find.byType(TextField).at(1), '10');
+      await back(tester);
+      expect(find.text('home'), findsOneWidget);
+      final w = (await tester.runAsync(() => repo.load(id)))!.workout;
+      expect(w.totalVolumeKg, 80 * 15);
+      expect(w.name, 'Chest');
+      await close(tester);
+    });
+
+    testWidgets('typed sets without a ✓ are not lost silently', (tester) async {
+      final id = await pump(tester, reps: [5, 6, null]);
+      await back(tester);
+      expect(find.text('Save workout?'), findsOneWidget);
+      expect(
+        find.textContaining('2 of 3 sets have your numbers but no ✓'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Keep editing'));
+      await settle(tester);
+      expect(find.text('Bench press'), findsOneWidget);
+
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      await tester.tap(find.text('Log all 3 and save'));
+      await settle(tester);
+      expect(find.text('home'), findsOneWidget);
+      final w = (await tester.runAsync(() => repo.load(id)))!;
+      expect(w.workout.totalSets, 3);
+      await close(tester);
+    });
+
+    testWidgets('typed sets are saved without a question', (tester) async {
+      final id = await pump(tester, reps: [5, 6]);
+      await back(tester);
+      expect(find.text('home'), findsOneWidget);
+      final w = (await tester.runAsync(() => repo.load(id)))!;
+      expect(w.workout.totalSets, 2);
+      await close(tester);
+    });
+
+    testWidgets('without a number it says why there is nothing to save', (
+      tester,
+    ) async {
+      final id = await pump(tester, reps: [null, null]);
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      expect(find.text('Nothing logged yet'), findsOneWidget);
+      expect(
+        find.text('Tick a set to log it. Delete this workout?'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(await tester.runAsync(() => repo.load(id)), isNotNull);
+      await close(tester);
+    });
+
+    testWidgets('losing its last exercise is no reason to drop it silently', (
+      tester,
+    ) async {
+      final id = await pump(tester, reps: [5], done: 1, saved: true);
+      await tester.tap(find.byTooltip('Exercise options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove exercise'));
+      await tester.pump();
+      expect(find.text('Undo'), findsOneWidget);
+      await back(tester);
+      expect(find.text('Delete workout?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Add your first exercise'), findsOneWidget);
+      expect(await tester.runAsync(() => repo.load(id)), isNotNull);
+      await close(tester);
+    });
+
+    testWidgets('an empty new one is dropped', (tester) async {
+      final id = await pump(tester);
+      await back(tester);
+      expect(find.text('home'), findsOneWidget);
+      expect(await tester.runAsync(() => repo.load(id)), isNull);
       await close(tester);
     });
   });

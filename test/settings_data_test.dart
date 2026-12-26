@@ -497,6 +497,7 @@ void main() {
         expect(ref.read(restTimerProvider), isNotNull);
         expect(ref.read(settingsProvider).weightUnit, WeightUnit.kg);
         ref.read(forgottenAskedProvider).add(id);
+        final resets = ref.read(dataResetProvider);
 
         await backup.import(file);
         // Nothing has been told yet: the cached copies are stale.
@@ -506,6 +507,7 @@ void main() {
         expect(ref.read(restTimerProvider), isNull);
         expect(ref.read(settingsProvider).weightUnit, WeightUnit.lb);
         expect(ref.read(forgottenAskedProvider), isEmpty);
+        expect(ref.read(dataResetProvider), resets + 1);
         final fresh = await container.read(workoutEditorProvider(id).future);
         expect(fresh.workout.name, 'New');
         expect(await RestRepository(db).get(), isNull);

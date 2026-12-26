@@ -7,7 +7,7 @@ A gym tracker for Android that keeps everything on the phone. There is no accoun
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
-    <img src="docs/images/home-light.png" width="32%" alt="Home: the training days of this week, the last workout and the templates">
+    <img src="docs/images/home-light.png" width="32%" alt="Home: the training days of this week, a button that starts the next workout, and the templates">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/workout-dark.png">
@@ -25,6 +25,7 @@ A gym tracker for Android that keeps everything on the phone. There is no accoun
 
 - Weights, body weight with added or assisted load, time and distance. The sets of the last session are next to the new ones.
 - Warm-up, drop, failure and AMRAP sets, supersets and circuits, notes, and effort as RPE or RIR.
+- Common exercises are suggested, so a first workout needs no setup.
 - The next weight is suggested once every set reached the top of its rep range, and a picture of the bar shows which plates to load.
 - The rest timer starts by itself. Skip and +30 s also work from the lock screen.
 - Records show up while you log. A workout you forgot to finish can end at its last set.

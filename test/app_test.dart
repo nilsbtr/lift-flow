@@ -12,7 +12,6 @@ import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/template_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
-import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/equipment.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
 import 'package:lift_flow/domain/finish.dart';
@@ -20,13 +19,14 @@ import 'package:lift_flow/domain/history.dart';
 import 'package:lift_flow/domain/muscles.dart';
 import 'package:lift_flow/domain/records.dart';
 import 'package:lift_flow/domain/rest.dart';
+import 'package:lift_flow/domain/set_plan.dart';
 import 'package:lift_flow/domain/stats.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/domain/workout_name.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/services/notifications.dart';
-import 'package:lift_flow/widgets/common.dart';
+import 'package:lift_flow/widgets/set_type.dart';
 
 void main() {
   group('units', () {
@@ -892,7 +892,7 @@ void main() {
       expect(c.read(workoutEditorProvider(id)).requireValue.markableSets, 0);
       expect(c.read(workoutEditorProvider(id)).requireValue.uncheckedSets, 3);
       expect(sets(id).first, (true, 105.0, 5, false));
-      expect(sets(id)[1], (true, 100.0, 5, false));
+      expect(sets(id)[1], (true, 105.0, 5, false), reason: 'carried down');
 
       // Marked sets are saved and counted, the rest is dropped.
       expect(await editor.finish(), isTrue);
@@ -1281,35 +1281,6 @@ void main() {
       expect(filterHistory(all, exerciseWorkoutIds: {}), isEmpty);
     });
 
-    test('week comparison matches the same part of last week', () async {
-      // Wednesday noon: last week’s Friday must not count against this week.
-      final now = DateTime(2026, 10, 14, 12);
-      final all = [
-        await logged(DateTime(2026, 10, 5, 10), kg: 1000),
-        await logged(DateTime(2026, 10, 9, 10), kg: 5000),
-        await logged(DateTime(2026, 10, 11, 10), kg: 500),
-        await logged(DateTime(2026, 10, 13, 10), kg: 1100),
-      ];
-      final monday = compareWeeks(all, now: now)!;
-      expect((monday.thisKg, monday.lastKg), (1100, 1000));
-      expect(monday.label, 'Volume +10% vs this time last week');
-      // With Sunday first, the 11th belongs to this week.
-      final sunday = compareWeeks(all, now: now, firstDay: DateTime.sunday)!;
-      expect((sunday.thisKg, sunday.lastKg), (1600, 1000));
-      expect(sunday.label, 'Volume +60% vs this time last week');
-
-      expect(compareWeeks(all.sublist(1), now: now), isNull);
-      expect(compareWeeks(all.sublist(0, 1), now: now), isNull);
-      final drop = [
-        await logged(DateTime(2026, 10, 6), kg: 1000),
-        await logged(DateTime(2026, 10, 13), kg: 500),
-      ];
-      expect(
-        compareWeeks(drop, now: now)!.label,
-        'Volume ${kMinus}50% vs this time last week',
-      );
-    });
-
     test('a workout’s end must follow its start', () {
       final start = DateTime(2026, 10, 13, 23, 30);
       expect(endAtClock(start, 0, 30), DateTime(2026, 10, 14, 0, 30));
@@ -1319,8 +1290,39 @@ void main() {
       expect(endAtClock(morning, 9, 0), DateTime(2026, 10, 13, 9));
 
       final now = DateTime(2026, 10, 14, 12);
+      // A start past the end takes the end along, but not into the future.
+      final eleven = DateTime(2026, 10, 13, 11);
+      DateTime end(DateTime moved) =>
+          endAfterStart(morning, eleven, moved, now);
+      expect(end(DateTime(2026, 10, 13, 10, 30)), eleven);
+      expect(end(eleven), DateTime(2026, 10, 13, 12));
+      expect(end(DateTime(2026, 10, 13, 18)), DateTime(2026, 10, 13, 19));
+      expect(end(DateTime(2026, 10, 14, 11, 30)), now);
       const after = 'End must be after start.';
       const future = 'That’s in the future.';
+      // Logged later: the hour before now, always on the chosen day.
+      ({DateTime start, DateTime end}) times(int day, int hour, int minute) =>
+          pastWorkoutTimes(
+            DateTime(2026, 10, day),
+            DateTime(2026, 10, 14, hour, minute, 20),
+          );
+      expect(times(10, 12, 7), (
+        start: DateTime(2026, 10, 10, 11, 7),
+        end: DateTime(2026, 10, 10, 12, 7),
+      ));
+      expect(times(14, 23, 59), (
+        start: DateTime(2026, 10, 14, 22, 59),
+        end: DateTime(2026, 10, 14, 23, 59),
+      ));
+      expect(times(14, 0, 20), (
+        start: DateTime(2026, 10, 14),
+        end: DateTime(2026, 10, 14, 0, 20, 20),
+      ));
+      expect(times(14, 0, 0).end, DateTime(2026, 10, 14, 0, 1));
+      expect(times(13, 0, 20), (
+        start: DateTime(2026, 10, 13),
+        end: DateTime(2026, 10, 13, 1),
+      ));
       expect(workoutTimesError(morning, DateTime(2026, 10, 13, 11), now), isNull);
       expect(workoutTimesError(morning, morning, now), after);
       expect(workoutTimesError(morning, DateTime(2026, 10, 13, 9), now), after);

@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/history.dart';
 import '../../providers.dart';
+import '../../router.dart' show rootNavigatorKey;
 import '../../widgets/common.dart';
-import '../history/workout_times_field.dart';
+import '../gym/exercise_picker_sheet.dart';
 import 'workout_controller.dart';
 
 /// Starts a workout (optionally from a template, or repeating [repeat]),
@@ -21,59 +25,24 @@ Future<void> startWorkout(
   final live = await repo.getLive();
   if (!context.mounted) return;
   if (live != null) {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Workout in progress'),
-        content: Text(
-          '“${live.name}” is still running. Resume it, finish it to save it, '
-          'or discard it and start a new one.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'discard'),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            child: const Text('Discard'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'finish'),
-            child: const Text('Finish'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'resume'),
-            child: const Text('Resume'),
-          ),
-        ],
-      ),
+    // Finishing and discarding stay in the workout, with their questions.
+    final resume = await confirm(
+      context,
+      title: 'Workout in progress',
+      message:
+          '“${live.name}” is still running. Finish or discard it before you '
+          'start another.',
+      action: 'Resume',
     );
-    if (!context.mounted) return;
-    if (choice == 'resume') {
-      context.go('/workout');
-      return;
-    }
-    if (choice == 'finish') {
-      // The editor flushes edits, snapshots body weight and clears the rest
-      // timer, like the Finish button. An empty workout is dropped.
-      await ref.read(workoutEditorProvider(live.id).future);
-      final saved = await ref
-          .read(workoutEditorProvider(live.id).notifier)
-          .finish();
-      if (saved && context.mounted) toast(context, 'Saved “${live.name}”');
-    } else if (choice == 'discard') {
-      await repo.discard(live.id);
-      ref.invalidate(workoutEditorProvider(live.id));
-      ref.read(restTimerProvider.notifier).skip();
-    } else {
-      return;
-    }
+    if (resume && context.mounted) context.go('/workout');
+    return;
   }
 
-  await _maybeRequestPermissions(ref);
+  int? empty;
   try {
     if (repeat == null) {
-      await repo.start(templateId: templateId);
+      final id = await repo.start(templateId: templateId);
+      if (templateId == null) empty = id;
     } else {
       final items = await ref
           .read(templateRepoProvider)
@@ -87,18 +56,38 @@ Future<void> startWorkout(
   } on Exception {
     return;
   }
-  if (context.mounted) context.go('/workout');
+  if (!context.mounted) return;
+  context.go('/workout');
+  if (empty != null) await _pickFirst(empty);
 }
 
-/// Asks for a date and time, then opens an empty past workout in the editor.
-/// The workout is not live, so this also works during a running one.
+/// Opens the exercise picker over a new, empty workout. Without a choice, the
+/// workout has a button for it.
+Future<void> _pickFirst(int workoutId) async {
+  await WidgetsBinding.instance.endOfFrame;
+  final context = rootNavigatorKey.currentContext;
+  if (context == null || !context.mounted) return;
+  final container = ProviderScope.containerOf(context, listen: false);
+  final picked = await showExercisePicker(context);
+  if (picked == null || picked.isEmpty) return;
+  await container
+      .read(workoutEditorProvider(workoutId).notifier)
+      .addExercises(picked);
+}
+
+/// Asks for the day, then opens an empty past workout in the editor, where the
+/// times can be set. It is not live, so this also works during a running one.
 Future<void> logPastWorkout(BuildContext context, WidgetRef ref) async {
   final now = DateTime.now();
-  final start = await pickWorkoutStart(context, now: now);
-  if (start == null || !context.mounted) return;
-  var end = start.add(const Duration(hours: 1));
-  if (end.isAfter(now)) end = now;
-  if (!end.isAfter(start)) end = start.add(const Duration(minutes: 1));
+  final day = await showDatePicker(
+    context: context,
+    initialDate: now,
+    firstDate: DateTime(2000),
+    lastDate: now,
+    helpText: 'Workout date',
+  );
+  if (day == null || !context.mounted) return;
+  final (:start, :end) = pastWorkoutTimes(day, now);
   final id = await ref
       .read(workoutRepoProvider)
       .createPast(
@@ -106,10 +95,16 @@ Future<void> logPastWorkout(BuildContext context, WidgetRef ref) async {
         end,
         bodyweightKg: ref.read(settingsProvider).bodyweightKg,
       );
-  if (context.mounted) await context.push('/history/log/$id');
+  if (!context.mounted) return;
+  // With templates, one of them may be what was done.
+  final pick = ref.read(templatesProvider).value?.isEmpty ?? false;
+  unawaited(context.push('/history/log/$id'));
+  if (pick) await _pickFirst(id);
 }
 
-Future<void> _maybeRequestPermissions(WidgetRef ref) async {
+/// Asks once for the notifications that rest alerts need. Called when the
+/// first rest starts, where it is clear what they are for.
+Future<void> askForNotifications(WidgetRef ref) async {
   final s = ref.read(settingsProvider);
   if (s.permissionsPrompted) return;
   if (s.restAlerts) await ref.read(notificationsProvider).requestPermission();

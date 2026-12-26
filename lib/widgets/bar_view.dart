@@ -226,6 +226,8 @@ class _BarPainter extends CustomPainter {
   /// The weight on a plate: upright if that gets it at least as large,
   /// otherwise along the plate.
   void _paintLabel(Canvas canvas, Rect plate, double kg, Color on) {
+    // Too narrow for any label, so there is no need to measure one.
+    if (plate.width - 2 < label.fontSize! * _minLabel / 2) return;
     final weight = fmtWeight(kg, unit);
     final size = label.fontSize! * _oversample;
     final text = TextPainter(

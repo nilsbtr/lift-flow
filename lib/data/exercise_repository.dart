@@ -110,6 +110,20 @@ class ExerciseRepository {
         );
   }
 
+  /// Stores a suggestion of `exerciseCatalog` as an exercise of the user.
+  Future<Exercise> adopt(Exercise e) => create(
+    name: e.name,
+    muscleGroup: e.muscleGroup,
+    trackingType: e.trackingType,
+    loadMode: e.loadMode,
+    equipment: e.equipment,
+    perSide: e.perSide,
+    perDumbbell: e.perDumbbell,
+    secondaryMuscles: e.secondaryMuscles,
+    takesPlates: e.takesPlates,
+    plateEntry: e.plateEntry,
+  );
+
   /// The plate settings that [type] and [equipment] can have.
   static ({bool takesPlates, PlateEntry entry}) _plates(
     TrackingType type,

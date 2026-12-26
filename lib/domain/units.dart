@@ -26,9 +26,8 @@ String fmtWeight(double kg, WeightUnit unit) => fmtNum(kgToUnit(kg, unit));
 
 /// Parses user input ("82.5" or "82,5") into a display-unit number.
 double? parseNumber(String input) {
-  final t = input.trim().replaceAll(',', '.');
-  if (t.isEmpty) return null;
-  return double.tryParse(t);
+  final v = double.tryParse(input.trim().replaceAll(',', '.'));
+  return v != null && v.isFinite ? v : null;
 }
 
 final NumberFormat _grouped = NumberFormat.decimalPattern('en_US');
@@ -43,7 +42,8 @@ final NumberFormat _compact = NumberFormat.compact(locale: 'en_US');
 
 /// Short axis label, e.g. "950", "1.2K", "12K".
 String fmtCompact(double v) =>
-    v.abs() < 1000 ? fmtNum(v) : _compact.format(v).replaceFirst('-', kMinus);
+    (v.abs() < 1000 ? fmtNum(v) : _compact.format(v))
+        .replaceFirst('-', kMinus);
 
 /// Signed change, e.g. "+2.5", "−5", "±0". [fmt] formats the magnitude.
 String fmtDelta(double d, [String Function(double) fmt = fmtNum]) {
@@ -288,19 +288,22 @@ double speedIn(double metresPerSecond, DistanceUnit unit) =>
   return (min: a, max: b);
 }
 
+/// "8–12", or one number where both are the same.
 String fmtRepsRange(int? min, int? max) {
   if (min == null) return '';
   if (max == null || max == min) return '$min';
-  return '$min-$max';
+  return '$min–$max';
 }
 
-String relativeDay(DateTime d, [DateTime? now]) {
-  final n = now ?? DateTime.now();
-  final today = DateTime(n.year, n.month, n.day);
-  final day = DateTime(d.year, d.month, d.day);
-  final diff = today.difference(day).inDays;
-  if (diff <= 0) return 'Today';
-  if (diff == 1) return 'Yesterday';
-  if (diff < 7) return '$diff days ago';
-  return DateFormat(d.year == n.year ? 'd MMM' : 'd MMM y').format(d);
-}
+/// [s] with spaces that don't break, so a number keeps its unit.
+String noBreak(String s) =>
+    s.replaceAll(' ', '\u00A0').replaceAll('–', '–\u2060');
+
+/// Facts in one line of text. It breaks between them, with the dot at the end.
+String metaLine(Iterable<String> parts) => parts.map(noBreak).join('\u00A0· ');
+
+/// "set" for one, "sets" for any other number.
+String plural(int n, String noun) => n == 1 ? noun : '${noun}s';
+
+/// "1 set", "3 sets".
+String fmtCount(int n, String noun) => '$n ${plural(n, noun)}';

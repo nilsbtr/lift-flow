@@ -459,7 +459,7 @@ void main() {
           plateEntry: PlateEntry.oneSide,
         );
         final editor = container.read(workoutEditorProvider(id).notifier);
-        expect(await editor.replaceExercise(ex().id, press), isTrue);
+        expect(await editor.replaceExercise(ex().id, press), isNotNull);
       });
       await settle(tester);
       expect(ex().barKg, 0);

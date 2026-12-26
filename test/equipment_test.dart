@@ -16,7 +16,6 @@ import 'package:lift_flow/domain/equipment.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
 import 'package:lift_flow/domain/muscles.dart';
 import 'package:lift_flow/features/gym/exercise_editor_sheet.dart';
-import 'package:lift_flow/features/gym/exercise_picker_sheet.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';

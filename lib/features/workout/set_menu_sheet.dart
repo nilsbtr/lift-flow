@@ -74,80 +74,56 @@ Future<void> showSetMenu(
   }
 }
 
-/// Removes a set and offers Undo. The delete is written when the snackbar
-/// closes, or earlier if the workout is finished or left.
+/// Removes a set and offers Undo.
 void removeSetWithUndo(
   BuildContext context,
   WorkoutEditor editor,
   int exerciseId,
   int setId,
-) {
+) => _offerUndo(
+  context,
+  editor,
+  message: 'Set deleted',
+  settled: editor.removeSet(exerciseId, setId),
+  commit: () => editor.commitDelete(setId: setId),
+);
+
+/// Removes an exercise with its sets and offers Undo.
+void removeExerciseWithUndo(
+  BuildContext context,
+  WorkoutEditor editor,
+  DraftExercise ex,
+) => _offerUndo(
+  context,
+  editor,
+  message: '${ex.exercise.name} removed',
+  settled: editor.removeExercise(ex.id),
+  commit: () => editor.commitDelete(exerciseId: ex.id),
+);
+
+/// The delete is written when the snackbar closes, or earlier if the workout
+/// is finished or left.
+void _offerUndo(
+  BuildContext context,
+  WorkoutEditor editor, {
+  required String message,
+  required Future<void> settled,
+  required Future<void> Function() commit,
+}) {
   final messenger = ScaffoldMessenger.of(context);
-  final settled = editor.removeSet(exerciseId, setId);
   var open = true;
-  messenger.hideCurrentSnackBar();
-  final bar = messenger.showSnackBar(
-    SnackBar(
-      content: const Text('Set deleted'),
-      duration: const Duration(seconds: 4),
-      persist: false,
-      action: SnackBarAction(label: 'Undo', onPressed: editor.undoDelete),
-    ),
-  );
+  final bar = toastUndo(context, message, onUndo: editor.undoDelete);
   unawaited(
     bar.closed.then((_) {
       open = false;
-      return editor.commitDelete(setId);
+      return commit();
     }),
   );
   // Undo must not outlive the delete, e.g. after Finish.
   unawaited(
     settled.then((_) {
-      if (open) messenger.hideCurrentSnackBar();
+      if (open && messenger.mounted) messenger.hideCurrentSnackBar();
     }),
-  );
-}
-
-/// Asks for a note. Returns null on cancel and '' to remove the note.
-Future<String?> askNote(
-  BuildContext context, {
-  required String title,
-  required String hint,
-  String initial = '',
-}) {
-  final ctrl = TextEditingController(text: initial);
-  return showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        maxLength: 200,
-        minLines: 1,
-        maxLines: 3,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: InputDecoration(hintText: hint, counterText: ''),
-      ),
-      actions: [
-        if (initial.isNotEmpty)
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, ''),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            child: const Text('Remove'),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-          child: const Text('Save'),
-        ),
-      ],
-    ),
   );
 }
 

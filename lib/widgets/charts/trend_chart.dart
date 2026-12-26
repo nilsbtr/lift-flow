@@ -2,9 +2,9 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/dates.dart';
 import '../../domain/units.dart';
 import 'axis_chart.dart';
 import 'chart_style.dart';
@@ -43,13 +43,13 @@ double chartDay(DateTime d) => d.millisecondsSinceEpoch / Duration.millisecondsP
 List<(double, String)> dateLabels(DateTime first, DateTime last) {
   final a = chartDay(first);
   final b = chartDay(last);
-  final fmt = b - a > 400 ? DateFormat('MMM yy') : DateFormat('d MMM');
-  if (b - a < 1) return [(a, fmt.format(first))];
+  String label(DateTime d) => fmtAxisDate(d, years: b - a > 400);
+  if (b - a < 1) return [(a, label(first))];
   return [
     for (final f in const [0.0, 0.5, 1.0])
       (
         a + (b - a) * f,
-        fmt.format(
+        label(
           DateTime.fromMillisecondsSinceEpoch(
             ((a + (b - a) * f) * Duration.millisecondsPerDay).round(),
           ),
@@ -70,9 +70,11 @@ class TrendChart extends StatelessWidget {
     this.average,
     this.yLabel = fmtCompact,
     this.tooltip,
+    this.describe,
     this.onSelect,
-    this.height = 176,
+    this.height = kChartHeight,
     this.animateKey,
+    this.wholeTicks = false,
   });
 
   final List<TrendPoint> points;
@@ -81,9 +83,13 @@ class TrendChart extends StatelessWidget {
   final List<double>? average;
   final String Function(double) yLabel;
   final String Function(int)? tooltip;
+  final String Function(int)? describe;
   final ValueChanged<int?>? onSelect;
   final double height;
   final Object? animateKey;
+
+  /// For labels that only show whole numbers, such as seconds.
+  final bool wholeTicks;
 
   /// Beyond this many points only records get a dot.
   static const maxDots = 40;
@@ -93,11 +99,13 @@ class TrendChart extends StatelessWidget {
     final xs = [for (final p in points) chartDay(p.date)];
     final ys = [for (final p in points) p.value];
     final lo = ys.isEmpty ? 0.0 : ys.reduce(math.min);
-    final hi = ys.isEmpty ? 1.0 : ys.reduce(math.max);
+    // The best may be from before the first point.
+    final tops = showRecords ? [for (final p in points) p.best] : ys;
+    final hi = ys.isEmpty ? 1.0 : [...ys, ...tops].reduce(math.max);
     return AxisChart(
       xs: xs,
       ys: ys,
-      y: NiceScale(lo, hi),
+      y: NiceScale(lo, hi, whole: wholeTicks),
       layer: _TrendLayer(
         points,
         xs,
@@ -110,6 +118,7 @@ class TrendChart extends StatelessWidget {
           : dateLabels(points.first.date, points.last.date),
       yLabel: yLabel,
       tooltip: tooltip,
+      describe: describe,
       onSelect: onSelect,
       height: height,
       animateKey: animateKey,

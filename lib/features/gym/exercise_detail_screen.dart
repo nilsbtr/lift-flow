@@ -1,285 +1,162 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
 import '../../data/exercise_repository.dart';
+import '../../data/workout_repository.dart';
+import '../../domain/dates.dart';
+import '../../domain/equipment.dart';
 import '../../domain/records.dart';
 import '../../domain/stats.dart';
-import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/charts/chart_card.dart';
+import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../../widgets/exercise_entry_card.dart';
 import '../workout/workout_controller.dart';
 import 'exercise_editor_sheet.dart';
-import 'exercise_picker_sheet.dart';
+import 'exercise_stats.dart';
 import 'exercise_trend_card.dart';
+import 'rep_max_card.dart';
 
 class ExerciseDetailScreen extends ConsumerWidget {
   const ExerciseDetailScreen({
     super.key,
     required this.exerciseId,
     this.canOpenWorkouts = true,
+    this.besideList = false,
   });
   final int exerciseId;
 
   /// Whether the current route has a nested workout route to link to.
   final bool canOpenWorkouts;
 
-  Future<void> _delete(BuildContext context, WidgetRef ref, Exercise e) async {
-    final repo = ref.read(exerciseRepoProvider);
-    if (await repo.hasLoggedSets(e.id)) {
-      if (!context.mounted) return;
-      final ok = await confirm(
-        context,
-        title: 'Archive instead?',
-        message:
-            'This exercise is part of your history, so it can’t be '
-            'deleted. Archiving hides it from lists.',
-        action: 'Archive',
-      );
-      if (ok) await repo.setArchived(e.id, true);
-      if (ok && context.mounted) Navigator.pop(context);
-      return;
-    }
-    if (!context.mounted) return;
-    final ok = await confirm(
-      context,
-      title: 'Delete ${e.name}?',
-      message: 'It will also be removed from your templates.',
-      action: 'Delete',
-      destructive: true,
-    );
-    if (!ok) return;
-    try {
-      await repo.delete(e.id);
-      if (context.mounted) Navigator.pop(context);
-    } on ExerciseInUseException catch (err) {
-      if (context.mounted) toast(context, err.toString());
-    }
-  }
+  /// Whether the list it was opened from is beside it on a wide window.
+  final bool besideList;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final exercise = ref.watch(exerciseProvider(exerciseId)).value;
-    final sessions =
-        ref.watch(exerciseSessionsProvider(exerciseId)).value ?? const [];
+    final async = ref.watch(exerciseProvider(exerciseId));
+    final logged = ref.watch(exerciseSessionsProvider(exerciseId));
+    final back = !(besideList && WindowSize.of(context).twoPane);
+    return KeepWhileLeaving(
+      key: ValueKey(exerciseId),
+      value: switch ((async.value, logged.value)) {
+        (final exercise?, final sessions?) => (exercise, sessions),
+        _ => null,
+      },
+      builder: (_, loaded) => switch (loaded) {
+        (final exercise, final sessions) => _ExercisePage(
+          exercise,
+          sessions,
+          back: back,
+          canOpenWorkouts: canOpenWorkouts,
+        ),
+        null => Scaffold(
+          appBar: PageBar('', back: back),
+          body: async.hasValue && async.value == null
+              ? const EmptyState(
+                  icon: AppIcons.dumbbell,
+                  title: 'Exercise not found',
+                )
+              : PendingView([
+                  exerciseProvider(exerciseId),
+                  exerciseSessionsProvider(exerciseId),
+                ]),
+        ),
+      },
+    );
+  }
+}
+
+class _ExercisePage extends ConsumerWidget {
+  const _ExercisePage(
+    this.exercise,
+    this.sessions, {
+    required this.back,
+    required this.canOpenWorkouts,
+  });
+  final Exercise exercise;
+
+  /// Newest first.
+  final List<ExerciseSession> sessions;
+  final bool back;
+  final bool canOpenWorkouts;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final effort = ref.watch(settingsProvider.select((s) => s.effortMode));
-    final t = Theme.of(context).textTheme;
-    final lift = LiftColors.of(context);
-    final custom = ref.watch(customEquipmentProvider);
-
-    if (exercise == null) {
-      return Scaffold(appBar: AppBar());
-    }
-
     final facts = sessionFacts(exercise, sessions);
     final bests = ExerciseBests();
     facts.forEach(bests.add);
     final trends = sessionTrends(facts);
     final records = sessionRecords(exercise, sessions);
-    final repTable = hasRepMaxes(exercise.trackingType, exercise.loadMode)
+    final maxes = hasRepMaxes(exercise.trackingType, exercise.loadMode)
         ? repMaxes(facts)
         : const <RepMax>[];
+    final here = GoRouterState.of(context).matchedLocation;
 
-    String load(double kg) => fmtLoad(
-      type: exercise.trackingType,
-      mode: exercise.loadMode,
-      loadKg: kg,
-      unit: unit,
-    );
-
-    final distanceUnit = DistanceUnit.of(unit, exercise.loadMode);
-    final stats = <(String, String)>[
-      if (!exercise.trackingType.hasReps) ...[
-        if (bests.longestTime case final s?) ('Longest time', fmtHms(s)),
-        if (bests.longestDistance case final m?)
-          (
-            'Longest distance',
-            '${fmtDistance(m, distanceUnit)} ${distanceUnit.label}',
-          ),
-        if (bests.bestPace case final v?)
-          ('Best pace', fmtPace(v, distanceUnit)),
-        if (bests.heaviest != null)
-          ('Heaviest', '${fmtWeight(bests.heaviest!, unit)} ${unit.label}'),
-      ] else if (exercise.trackingType == TrackingType.weights) ...[
-        if (bests.heaviest != null)
-          ('Heaviest', '${fmtWeight(bests.heaviest!, unit)} ${unit.label}'),
-      ] else ...[
-        if (bests.bestLoad != null && exercise.loadMode != LoadMode.none)
-          ('Best load', load(bests.bestLoad!)),
-        if (bests.mostReps != null) ('Most reps', '${bests.mostReps}'),
-      ],
-      if (bests.e1rm != null)
-        ('Best e1RM', '${fmtWeight(bests.e1rm!, unit)} ${unit.label}'),
-      ('Sessions', '${sessions.length}'),
-    ];
-
-    final dateFmt = DateFormat('EEE, d MMM y');
-
+    const side = EdgeInsets.symmetric(horizontal: Space.lg);
     final header = <Widget>[
+      Padding(padding: side, child: _About(exercise)),
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: Text(
-          [
-            exercise.muscleGroup.label,
-            exerciseSubtitle(exercise, custom),
-            if (exercise.perSide) 'One side at a time',
-            if (exercise.perDumbbell) 'Two dumbbells',
-            if (exercise.plateEntry == PlateEntry.oneSide) 'Weight per side',
-            if (exercise.plateEntry == PlateEntry.oneEnd) 'Loaded at one end',
-            if (exercise.isArchived) 'Archived',
-          ].join(' · '),
-          style: t.bodyMedium?.copyWith(color: lift.muted),
-        ),
-      ),
-      if (exercise.secondaryMuscles.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.lg,
-            Space.xs,
-            Space.lg,
-            0,
-          ),
-          child: Text(
-            'Also works '
-            '${exercise.secondaryMuscles.map((g) => g.label).join(', ')}',
-            style: t.bodyMedium?.copyWith(color: lift.muted),
-          ),
-        ),
-      if (exercise.muscleGroup.isLegacy)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.lg,
-            Space.xs,
-            Space.lg,
-            0,
-          ),
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.sm,
-            children: [
-              Text(
-                'Filed under the old ${exercise.muscleGroup.label} group.',
-                style: t.bodyMedium?.copyWith(color: lift.rest),
-              ),
-              TextButton(
-                onPressed: () =>
-                    showExerciseEditor(context, existing: exercise),
-                child: const Text('Refile'),
-              ),
-            ],
-          ),
-        ),
-      if ((exercise.notes ?? '').isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.lg,
-            Space.md,
-            Space.lg,
-            0,
-          ),
-          child: Text(exercise.notes!, style: t.bodyMedium),
-        ),
-      const SizedBox(height: Space.lg),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: Wrap(
-          spacing: Space.sm,
-          runSpacing: Space.sm,
-          children: [
-            for (final (label, value) in stats)
-              StatTile(value, label: label),
-          ],
+        padding: const EdgeInsets.all(Space.lg),
+        child: StatTiles(
+          exerciseStats(exercise, bests, sessions: sessions.length, unit: unit),
         ),
       ),
       if (sessions.isNotEmpty)
         Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.lg,
-            Space.lg,
-            Space.lg,
-            0,
-          ),
+          padding: side,
           child: ExerciseCharts(
             exercise: exercise,
             sessions: sessions,
             unit: unit,
           ),
         ),
-      if (repTable.isNotEmpty)
+      if (maxes.isNotEmpty)
         Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.lg,
-            Space.md,
-            Space.lg,
-            0,
-          ),
-          child: _RepMaxCard(
-            exercise: exercise,
-            rows: repTable,
-            unit: unit,
-          ),
+          padding: side.copyWith(top: Space.md),
+          child: RepMaxCard(exercise: exercise, rows: maxes, unit: unit),
         ),
       const SectionLabel('History'),
       if (sessions.isEmpty)
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          padding: side,
           child: Text(
             'No sets logged yet.',
-            style: t.bodyMedium?.copyWith(color: lift.muted),
+            style: CardText.of(context).support,
           ),
         ),
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(exercise.name),
+      appBar: PageBar(
+        exercise.name,
+        back: back,
         actions: [
           IconButton(
-            tooltip: 'Edit',
-            onPressed: () async {
-              final updated = await showExerciseEditor(
-                context,
-                existing: exercise,
-              );
-              if (!context.mounted || updated == null) return;
-              final live = ref.read(liveWorkoutProvider);
-              if (live == null) return;
-              final editor = workoutEditorProvider(live.id);
-              if (ref.exists(editor) && ref.read(editor).hasValue) {
-                ref.read(editor.notifier).refreshExercise(updated);
-              }
-            },
+            tooltip: 'Edit exercise',
+            onPressed: () => _edit(context, ref, exercise),
             icon: const AppIcon(AppIcons.edit),
           ),
-          PopupMenuButton<String>(
-            icon: const AppIcon(AppIcons.more),
-            onSelected: (v) async {
-              final repo = ref.read(exerciseRepoProvider);
-              if (v == 'archive') {
-                await repo.setArchived(exercise.id, !exercise.isArchived);
-              } else if (v == 'delete' && context.mounted) {
-                await _delete(context, ref, exercise);
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'archive',
-                child: Text(exercise.isArchived ? 'Restore' : 'Archive'),
+          OverflowMenu(
+            tooltip: 'Exercise options',
+            actions: [
+              MenuAction(
+                exercise.isArchived ? 'Restore' : 'Archive',
+                () => ref
+                    .read(exerciseRepoProvider)
+                    .setArchived(exercise.id, !exercise.isArchived),
               ),
-              PopupMenuItem(
-                value: 'delete',
-                child: Text(
-                  'Delete',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+              MenuAction(
+                'Delete exercise',
+                () => _delete(context, ref, exercise),
+                danger: true,
               ),
             ],
           ),
@@ -292,9 +169,9 @@ class ExerciseDetailScreen extends ConsumerWidget {
           if (i < header.length) return header[i];
           final s = sessions[i - header.length];
           return Padding(
-            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+            padding: side.copyWith(bottom: Space.sm),
             child: ExerciseEntryCard(
-              title: dateFmt.format(s.workout.startedAt),
+              title: fmtRecentDay(s.workout.startedAt),
               support: s.workout.name,
               exercise: exercise,
               sets: s.sets,
@@ -304,10 +181,7 @@ class ExerciseDetailScreen extends ConsumerWidget {
               records: records,
               note: s.note,
               onTap: canOpenWorkouts
-                  ? () => context.go(
-                      '${GoRouterState.of(context).matchedLocation}'
-                      '/workout/${s.workout.id}',
-                    )
+                  ? () => context.go('$here/workout/${s.workout.id}')
                   : null,
             ),
           );
@@ -317,75 +191,106 @@ class ExerciseDetailScreen extends ConsumerWidget {
   }
 }
 
-/// Best load at each rep count the exercise has been done for.
-class _RepMaxCard extends StatelessWidget {
-  const _RepMaxCard({
-    required this.exercise,
-    required this.rows,
-    required this.unit,
-  });
+/// What the exercise is, in words.
+class _About extends ConsumerWidget {
+  const _About(this.exercise);
   final Exercise exercise;
-  final List<RepMax> rows;
-  final WeightUnit unit;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final e = exercise;
     final text = CardText.of(context);
-    final date = DateFormat('d MMM y');
-    final weights = exercise.trackingType == TrackingType.weights;
-
-    String load(double kg) {
-      final v = fmtLoad(
-        type: exercise.trackingType,
-        mode: exercise.loadMode,
-        loadKg: kg,
-        unit: unit,
-      );
-      return weights || kg != 0 ? '$v ${unit.label}' : v;
-    }
-
-    Widget row(
-      String reps,
-      String best,
-      String when, {
-      TextStyle? item,
-      TextStyle? value,
-      TextStyle? caption,
-    }) => ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: kCompactTap),
-          child: Row(
+    final custom = ref.watch(customEquipmentProvider);
+    final others = [
+      for (final g in MuscleGroup.values)
+        if (e.secondaryMuscles.contains(g)) g.label,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.xs,
+      children: [
+        Text(
+          [
+            e.muscleGroup.label,
+            exerciseSubtitle(e, custom),
+            if (e.perSide) 'One side at a time',
+            if (e.perDumbbell) 'Two dumbbells',
+            if (e.plateEntry == PlateEntry.oneSide) 'Weight per side',
+            if (e.plateEntry == PlateEntry.oneEnd) 'Loaded at one end',
+            if (e.isArchived) 'Archived',
+          ].join(' · '),
+          style: text.support,
+        ),
+        if (others.isNotEmpty)
+          Text('Also works ${others.join(', ')}', style: text.support),
+        if (e.muscleGroup.isLegacy)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.sm,
             children: [
-              Expanded(flex: 2, child: Text(reps, style: item ?? text.label)),
-              Expanded(flex: 3, child: Text(best, style: value ?? text.label)),
-              Expanded(
-                flex: 3,
-                child: Text(
-                  when,
-                  style: caption ?? text.label,
-                  textAlign: TextAlign.end,
+              Text(
+                'Filed under the old ${e.muscleGroup.label} group.',
+                style: text.support.copyWith(
+                  color: LiftColors.of(context).rest,
                 ),
+              ),
+              TextButton(
+                onPressed: () => _edit(context, ref, e),
+                child: const Text('Refile'),
               ),
             ],
           ),
-        );
-
-    return ChartCard(
-      title: 'Rep maxes',
-      caption: 'Best ${weights ? 'weight' : 'load'} for an exact rep count.',
-      child: Column(
-        children: [
-          row('REPS', weights ? 'WEIGHT' : 'LOAD', 'DATE'),
-          for (final r in rows)
-            row(
-              '${r.reps}',
-              load(r.loadKg),
-              date.format(r.date),
-              item: text.item,
-              value: text.value,
-              caption: text.caption,
-            ),
-        ],
-      ),
+        if (e.notes case final notes? when notes.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.sm),
+            child: Text(notes, style: text.body),
+          ),
+      ],
     );
+  }
+}
+
+/// Edits the exercise. An open workout has its own copy, which follows.
+Future<void> _edit(BuildContext context, WidgetRef ref, Exercise e) async {
+  final updated = await showExerciseEditor(context, existing: e);
+  if (!context.mounted || updated == null) return;
+  final live = ref.read(liveWorkoutProvider);
+  if (live == null) return;
+  final editor = workoutEditorProvider(live.id);
+  if (ref.exists(editor) && ref.read(editor).hasValue) {
+    ref.read(editor.notifier).refreshExercise(updated);
+  }
+}
+
+Future<void> _delete(BuildContext context, WidgetRef ref, Exercise e) async {
+  final repo = ref.read(exerciseRepoProvider);
+  if (await repo.hasLoggedSets(e.id)) {
+    if (!context.mounted) return;
+    final ok = await confirm(
+      context,
+      title: 'Archive instead?',
+      message:
+          'This exercise is part of your history, so it can’t be deleted. '
+          'Archiving hides it from lists.',
+      action: 'Archive',
+    );
+    if (ok) await repo.setArchived(e.id, true);
+    if (ok && context.mounted) Navigator.pop(context);
+    return;
+  }
+  if (!context.mounted) return;
+  final ok = await confirm(
+    context,
+    title: 'Delete ${e.name}?',
+    message: 'It will also be removed from your templates.',
+    action: 'Delete',
+    destructive: true,
+  );
+  if (!ok) return;
+  try {
+    await repo.delete(e.id);
+    if (context.mounted) Navigator.pop(context);
+  } on ExerciseInUseException catch (err) {
+    if (context.mounted) toast(context, err.toString());
   }
 }

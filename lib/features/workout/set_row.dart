@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:math' as math;
 
-import 'package:drift/drift.dart' show Value;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +9,6 @@ import '../../domain/loading.dart';
 import '../../domain/records.dart';
 import '../../domain/set_plan.dart';
 import '../../domain/units.dart';
-import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
@@ -19,240 +16,12 @@ import '../../widgets/common.dart';
 import '../../widgets/hms_formatter.dart';
 import '../../widgets/periodic_builder.dart';
 import '../../widgets/set_type.dart';
+import '../../widgets/text_metrics.dart';
 import 'next_load.dart';
+import 'set_columns.dart';
+import 'set_menu_hint.dart';
 import 'set_menu_sheet.dart';
 import 'workout_controller.dart';
-
-/// Column widths shared by the header and rows, at text scale 1.
-abstract final class SetCols {
-  static const double set = SetTypeButton.width;
-  static const double load = 76;
-  static const double reps = 64;
-  static const double distance = 64;
-  static const double effort = 48;
-  static const double check = 48;
-  static const double gap = Space.sm;
-
-  /// The start and stop button of a time set. It doesn't scale.
-  static const double timer = kCompactTap;
-
-  /// Below this the Previous column is left empty.
-  static const double minPrevious = 40;
-
-  /// A distance row has up to four inputs, so its text may get this small.
-  static const double minDistanceScale = 0.75;
-
-  /// Fits the columns into [width]. The inputs grow with [textScale] and take
-  /// their room from Previous. Only once that is used up do the inputs, and
-  /// their text with them, shrink.
-  ///
-  /// `reps` is the reps column, or the time column of a time or distance
-  /// exercise. [distance] adds the distance column before it and [timer] the
-  /// stopwatch button after it.
-  static SetWidths fit(
-    double width, {
-    required double textScale,
-    required bool load,
-    bool effort = false,
-    bool distance = false,
-    bool timer = false,
-  }) {
-    final scale = textScale.clamp(1.0, 2.0);
-    final set = SetTypeButton.widthFor(scale);
-    final gaps =
-        gap *
-        (1 +
-            (load ? 1 : 0) +
-            (effort ? 1 : 0) +
-            (distance ? 1 : 0) +
-            (timer ? 1 : 0));
-    final room = math.max(
-      0.0,
-      width - set - check - gaps - (timer ? SetCols.timer : 0),
-    );
-    final wanted =
-        ((load ? SetCols.load : 0.0) +
-            (distance ? SetCols.distance : 0.0) +
-            reps +
-            (effort ? SetCols.effort : 0.0)) *
-        scale;
-    final f = wanted <= room ? 1.0 : room / wanted;
-    return SetWidths(
-      set: set,
-      previous: room - wanted * f,
-      load: SetCols.load * scale * f,
-      distance: SetCols.distance * scale * f,
-      reps: reps * scale * f,
-      effort: SetCols.effort * scale * f,
-      inputScale: math.max(distance ? minDistanceScale : 1.0, scale * f),
-    );
-  }
-
-  /// [fit] for the columns of [exercise] at the text scale of [context].
-  static SetWidths of(
-    BuildContext context,
-    double width, {
-    required DraftExercise exercise,
-    required bool effort,
-  }) => fit(
-    width,
-    textScale: MediaQuery.textScalerOf(context).scale(100) / 100,
-    load: exercise.hasLoad,
-    effort: effort,
-    distance: exercise.type == TrackingType.distance,
-    timer: exercise.type == TrackingType.duration,
-  );
-}
-
-class SetWidths {
-  const SetWidths({
-    required this.set,
-    required this.previous,
-    required this.load,
-    required this.distance,
-    required this.reps,
-    required this.effort,
-    required this.inputScale,
-  });
-
-  final double set;
-  final double previous;
-  final double load;
-  final double distance;
-
-  /// Reps, or the time of a time or distance exercise.
-  final double reps;
-  final double effort;
-
-  /// Largest text scale that still fits the input columns.
-  final double inputScale;
-}
-
-String loadHeader(DraftExercise ex, WeightUnit unit) {
-  final u = unit.label.toUpperCase();
-  if (ex.exercise.plateEntry == PlateEntry.oneSide) return '$u / SIDE';
-  if (ex.type != TrackingType.bodyweight) return u;
-  return switch (ex.mode) {
-    LoadMode.none => '',
-    LoadMode.added => '+$u',
-    LoadMode.assisted => '$kMinus$u',
-  };
-}
-
-class SetHeader extends StatelessWidget {
-  const SetHeader({
-    super.key,
-    required this.exercise,
-    required this.unit,
-    this.effort = EffortMode.off,
-  });
-  final DraftExercise exercise;
-  final WeightUnit unit;
-  final EffortMode effort;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = CardText.of(context).label;
-    final hasEffort = effort != EffortMode.off;
-    // Labels scale down rather than wrap when large text narrows a column.
-    Widget cell(double width, String text) => SizedBox(
-      width: width,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(text, style: style, maxLines: 1),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Space.md),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final w = SetCols.of(
-            context,
-            box.maxWidth,
-            exercise: exercise,
-            effort: hasEffort,
-          );
-          return Row(
-            children: [
-              cell(w.set, 'SET'),
-              const SizedBox(width: SetCols.gap),
-              Expanded(
-                child: w.previous < SetCols.minPrevious
-                    ? const SizedBox.shrink()
-                    : Text(
-                        'PREVIOUS',
-                        style: style,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-              ),
-              if (exercise.hasLoad) ...[
-                cell(w.load, loadHeader(exercise, unit)),
-                const SizedBox(width: SetCols.gap),
-              ],
-              if (exercise.type == TrackingType.distance) ...[
-                cell(
-                  w.distance,
-                  DistanceUnit.of(unit, exercise.mode).label.toUpperCase(),
-                ),
-                const SizedBox(width: SetCols.gap),
-              ],
-              cell(w.reps, exercise.type.hasReps ? 'REPS' : 'TIME'),
-              if (exercise.type == TrackingType.duration)
-                const SizedBox(width: SetCols.gap + SetCols.timer),
-              if (hasEffort) ...[
-                const SizedBox(width: SetCols.gap),
-                cell(w.effort, effort.label.toUpperCase()),
-              ],
-              const SizedBox(width: SetCols.check),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// One-time pointer to the set menu, which has no visible button of its own.
-class SetMenuHint extends ConsumerWidget {
-  const SetMenuHint({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(settingsProvider.select((s) => s.setMenuHintSeen))) {
-      return const SizedBox.shrink();
-    }
-    final lift = LiftColors.of(context);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(Space.md, Space.xs, Space.md, Space.sm),
-      padding: const EdgeInsets.only(left: Space.md),
-      decoration: BoxDecoration(color: lift.raised, borderRadius: Radii.smAll),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Tap a set number to change its type, add a note or delete it.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-          TextButton(
-            onPressed: () => markSetMenuHintSeen(ref),
-            child: const Text('Got it'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-void markSetMenuHintSeen(WidgetRef ref) {
-  if (ref.read(settingsProvider).setMenuHintSeen) return;
-  unawaited(
-    ref
-        .read(settingsProvider.notifier)
-        .update(const AppSettingsCompanion(setMenuHintSeen: Value(true))),
-  );
-}
 
 class SetRow extends ConsumerStatefulWidget {
   const SetRow({
@@ -266,6 +35,7 @@ class SetRow extends ConsumerStatefulWidget {
     this.bar,
     this.pictured = false,
     this.showTarget = false,
+    this.onTyping,
   });
 
   final int workoutId;
@@ -287,6 +57,9 @@ class SetRow extends ConsumerStatefulWidget {
 
   /// Whether this set has a target of its own to show while it is open.
   final bool showTarget;
+
+  /// Called when the focus enters, leaves or moves within the row.
+  final ValueChanged<bool>? onTyping;
 
   @override
   ConsumerState<SetRow> createState() => _SetRowState();
@@ -325,21 +98,30 @@ class _SetRowState extends ConsumerState<SetRow> {
     _time = TextEditingController(text: _timeText(_set.durationSeconds));
     _distance = TextEditingController(text: _distanceText(_set.distanceM));
     _effort = TextEditingController(text: fmtEffort(_set.rpe, widget.effort));
-    for (final f in _focusNodes) {
-      f.addListener(_onBlur);
+    for (final MapEntry(key: focus, value: field) in _fields.entries) {
+      focus.addListener(() {
+        // Typing replaces the value.
+        if (focus.hasFocus) {
+          field.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: field.text.length,
+          );
+        }
+        _onBlur();
+      });
     }
     _mounted[_setId] = this;
   }
 
-  List<FocusNode> get _focusNodes => [
-    _loadFocus,
-    _repsFocus,
-    _timeFocus,
-    _distanceFocus,
-    _effortFocus,
-  ];
+  late final _fields = {
+    _loadFocus: _load,
+    _repsFocus: _reps,
+    _timeFocus: _time,
+    _distanceFocus: _distance,
+    _effortFocus: _effort,
+  };
 
-  bool get _typing => _focusNodes.any((f) => f.hasFocus);
+  bool get _typing => _fields.keys.any((f) => f.hasFocus);
 
   FocusNode _focusOf(SetField field) => switch (field) {
     SetField.load => _loadFocus,
@@ -359,7 +141,12 @@ class _SetRowState extends ConsumerState<SetRow> {
   }
 
   void _onBlur() {
-    if (!_typing) _editor.flush();
+    if (!_typing) {
+      _editor
+        ..reopenErased()
+        ..flush();
+    }
+    if (mounted) widget.onTyping?.call(_typing);
     // The plates line comes and goes with the focus.
     if (widget.bar != null && mounted) setState(() {});
     if (widget.index >= widget.exercise.sets.length) return;
@@ -423,13 +210,9 @@ class _SetRowState extends ConsumerState<SetRow> {
   @override
   void dispose() {
     if (_mounted[_setId] == this) _mounted.remove(_setId);
-    _load.dispose();
-    _reps.dispose();
-    _time.dispose();
-    _distance.dispose();
-    _effort.dispose();
-    for (final f in _focusNodes) {
-      f.dispose();
+    for (final MapEntry(key: focus, value: field) in _fields.entries) {
+      focus.dispose();
+      field.dispose();
     }
     super.dispose();
   }
@@ -466,6 +249,11 @@ class _SetRowState extends ConsumerState<SetRow> {
         _distanceFocus.requestFocus();
     }
   }
+
+  /// The keyboard's ✓. A set that is done keeps what was typed and stays done,
+  /// unless a number is gone ([WorkoutEditor.reopenErased]).
+  void _submit() =>
+      _set.isCompleted ? FocusScope.of(context).unfocus() : _toggle();
 
   /// Whether [target] has room under the previous set, inside the row.
   bool _fitsPrevious(BuildContext context, String target, double width) {
@@ -542,9 +330,7 @@ class _SetRowState extends ConsumerState<SetRow> {
     // Lines below the row start under Previous.
     final indent =
         SetTypeButton.slop +
-        SetTypeButton.widthFor(
-          MediaQuery.textScalerOf(context).scale(100) / 100,
-        ) +
+        SetTypeButton.widthFor(textScaleOf(context)) +
         SetCols.gap;
     final numStyle = t.titleMedium?.copyWith(fontFeatures: Fonts.tabular);
 
@@ -584,13 +370,17 @@ class _SetRowState extends ConsumerState<SetRow> {
                     exercise: ex,
                     effort: hasEffort,
                   );
-                  Widget input(double width, Widget field) => SizedBox(
-                    width: width,
-                    child: MediaQuery.withClampedTextScaling(
-                      maxScaleFactor: w.inputScale,
-                      child: field,
-                    ),
-                  );
+                  Widget input(double width, String name, Widget field) =>
+                      Semantics(
+                        label: '${setSemantics(s.setType, label)}, $name',
+                        child: SizedBox(
+                          width: width,
+                          child: MediaQuery.withClampedTextScaling(
+                            maxScaleFactor: w.inputScale,
+                            child: field,
+                          ),
+                        ),
+                      );
                   final below =
                       target != null &&
                       !_fitsPrevious(context, target, w.previous);
@@ -633,6 +423,8 @@ class _SetRowState extends ConsumerState<SetRow> {
                       if (ex.hasLoad) ...[
                         input(
                           w.load,
+                          '${_assisted ? 'assistance' : 'weight'} in '
+                          '${widget.unit.label}',
                           TextField(
                             controller: _load,
                             focusNode: _loadFocus,
@@ -661,6 +453,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                       if (ex.type == TrackingType.distance) ...[
                         input(
                           w.distance,
+                          'distance in ${_du.label}',
                           TextField(
                             controller: _distance,
                             focusNode: _distanceFocus,
@@ -689,6 +482,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                       if (ex.type.hasReps)
                         input(
                           w.reps,
+                          'reps',
                           TextField(
                             controller: _reps,
                             focusNode: _repsFocus,
@@ -705,7 +499,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                             // Done completes the set; _toggle decides the focus.
                             onEditingComplete: hasEffort
                                 ? _effortFocus.requestFocus
-                                : _toggle,
+                                : _submit,
                             decoration: deco(
                               hint.reps?.toString(),
                               increase: hint.increase,
@@ -717,6 +511,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                       else
                         input(
                           w.reps,
+                          'time',
                           timing != null
                               ? PeriodicBuilder(
                                   period: const Duration(seconds: 1),
@@ -749,7 +544,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                                       : TextInputAction.done,
                                   onEditingComplete: hasEffort
                                       ? _effortFocus.requestFocus
-                                      : _toggle,
+                                      : _submit,
                                   decoration: deco(
                                     timedHint.seconds == null
                                         ? null
@@ -798,6 +593,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                         const SizedBox(width: SetCols.gap),
                         input(
                           w.effort,
+                          widget.effort.label,
                           TextField(
                             controller: _effort,
                             focusNode: _effortFocus,
@@ -813,7 +609,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                               LengthLimitingTextInputFormatter(3),
                             ],
                             textInputAction: TextInputAction.done,
-                            onEditingComplete: _toggle,
+                            onEditingComplete: _submit,
                             decoration: deco(null),
                             onChanged: (v) => _editor.setRpe(
                               ex.id,
@@ -840,7 +636,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                                     color: lift.done,
                                   )
                                 : AppIcon(
-                                    AppIcons.check,
+                                    AppIcons.box,
                                     key: const ValueKey(false),
                                     color: scheme.onSurfaceVariant,
                                   ),
@@ -879,12 +675,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       for (final k in PrKind.values)
-                        if (widget.records.contains(k))
-                          Tag(
-                            k.label,
-                            color: lift.record,
-                            icon: AppIcons.trophySolid,
-                          ),
+                        if (widget.records.contains(k)) RecordTag(k),
                       if (s.note case final note?)
                         Text(note, style: text.caption),
                     ],

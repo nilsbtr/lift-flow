@@ -72,6 +72,9 @@ enum ScrubMode {
   nearest,
 }
 
+/// How tall a chart is, and what stands in for one.
+const double kChartHeight = 176;
+
 /// Shared chart scaffold: axes, gridlines, labels, draw-in, touch and
 /// semantics. The [layer] draws the data.
 class AxisChart extends StatefulWidget {
@@ -86,8 +89,9 @@ class AxisChart extends StatefulWidget {
     this.xMax,
     this.xLabels = const [],
     this.yLabel = fmtCompact,
-    this.height = 176,
+    this.height = kChartHeight,
     this.tooltip,
+    this.describe,
     this.onSelect,
     this.scrub = ScrubMode.nearestX,
     this.animateKey,
@@ -109,13 +113,17 @@ class AxisChart extends StatefulWidget {
 
   /// Tooltip text for a point.
   final String Function(int)? tooltip;
+
+  /// A point in words, for screen readers. Defaults to the [tooltip].
+  final String Function(int)? describe;
   final ValueChanged<int?>? onSelect;
   final ScrubMode scrub;
 
   /// Changing it replays the draw-in.
   final Object? animateKey;
 
-  bool get interactive => xs.isNotEmpty && (tooltip != null || onSelect != null);
+  bool get interactive =>
+      xs.isNotEmpty && (tooltip != null || onSelect != null);
 
   @override
   State<AxisChart> createState() => _AxisChartState();
@@ -141,9 +149,21 @@ class _AxisChartState extends State<AxisChart>
   @override
   void didUpdateWidget(AxisChart old) {
     super.didUpdateWidget(old);
-    if (old.animateKey != widget.animateKey) _play();
-    final i = _selected.value;
-    if (i != null && i >= widget.xs.length) _select(null);
+    final replaced = old.animateKey != widget.animateKey;
+    if (replaced) _play();
+    // The selection is an index, which now stands for another point.
+    if (_selected.value != null &&
+        (replaced ||
+            !listEquals(old.xs, widget.xs) ||
+            !listEquals(old.ys, widget.ys))) {
+      _pinned = false;
+      _selected.value = null;
+      if (widget.onSelect case final tell?) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _selected.value == null) tell(null);
+        });
+      }
+    }
   }
 
   @override
@@ -201,8 +221,7 @@ class _AxisChartState extends State<AxisChart>
         labelW + Space.sm,
         labelH / 2 + Space.xs,
         size.width - Space.sm,
-        size.height -
-            (widget.xLabels.isEmpty ? labelH / 2 : labelH + Space.xs),
+        size.height - (widget.xLabels.isEmpty ? labelH / 2 : labelH + Space.xs),
       ),
       y: widget.y,
       xMin: widget.xMin ?? (xs.isEmpty ? 0 : xs.reduce(math.min)),
@@ -214,8 +233,27 @@ class _AxisChartState extends State<AxisChart>
   Widget build(BuildContext context) {
     final style = ChartStyle.of(context);
     final scaler = MediaQuery.textScalerOf(context);
-    return ChartSemantics(
-      label: widget.semanticLabel,
+    final describe =
+        widget.describe ??
+        switch (widget.tooltip) {
+          final tooltip? => (int i) => tooltip(i).replaceAll('\n', ', '),
+          null => null,
+        };
+    return ValueListenableBuilder(
+      valueListenable: _selected,
+      builder: (_, selected, child) => ChartSemantics(
+        label: widget.semanticLabel,
+        points: widget.xs.length,
+        at: math.min(selected ?? widget.xs.length, widget.xs.length - 1),
+        describe: describe,
+        onStep: !widget.interactive
+            ? null
+            : (i) {
+                _pinned = true;
+                _select(i);
+              },
+        child: child!,
+      ),
       child: SizedBox(
         height: widget.height,
         child: LayoutBuilder(
@@ -319,6 +357,9 @@ class _AxisPainter extends CustomPainter {
   final Animation<double> t;
   final ValueListenable<int?> selected;
 
+  /// The part of a line that digits fill, so labels can be this close.
+  static const _lineShare = 0.75;
+
   @override
   void paint(Canvas canvas, Size size) {
     final g = geometry;
@@ -326,11 +367,19 @@ class _AxisPainter extends CustomPainter {
     final grid = Paint()
       ..color = style.grid
       ..strokeWidth = 1;
+    // From the bottom up. Large text leaves out the labels it has no room for.
+    var below = double.infinity;
     for (final v in yTicks) {
       final y = g.dy(v);
       canvas.drawLine(Offset(p.left, y), Offset(p.right, y), grid);
       final tp = _label(yLabel(v), style.label, scaler);
-      tp.paint(canvas, Offset(p.left - Space.sm - tp.width, y - tp.height / 2));
+      if (below - y >= tp.height * _lineShare) {
+        tp.paint(
+          canvas,
+          Offset(p.left - Space.sm - tp.width, y - tp.height / 2),
+        );
+        below = y;
+      }
       tp.dispose();
     }
     // Right to left so the newest label wins; skip labels that would collide.
@@ -372,7 +421,8 @@ class _AxisPainter extends CustomPainter {
       layer.shouldRepaint(old.layer);
 }
 
-/// Places the tooltip above its anchor, or below when there's no room.
+/// Places the tooltip above its anchor, or below when there's no room, and
+/// always inside the chart.
 class _TooltipLayout extends SingleChildLayoutDelegate {
   _TooltipLayout(this.anchor);
   final Offset anchor;
@@ -389,7 +439,8 @@ class _TooltipLayout extends SingleChildLayoutDelegate {
       math.min(anchor.dx - child.width / 2, size.width - child.width),
     );
     final above = anchor.dy - _gap - child.height;
-    return Offset(x, above >= 0 ? above : anchor.dy + _gap);
+    final below = math.min(anchor.dy + _gap, size.height - child.height);
+    return Offset(x, above >= 0 ? above : math.max(0, below));
   }
 
   @override
@@ -414,7 +465,12 @@ class ChartTooltip extends StatelessWidget {
             horizontal: Space.sm,
             vertical: Space.xs,
           ),
-          child: Text(text, style: style.tooltip),
+          child: Text(
+            text,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: style.tooltip,
+          ),
         ),
       ),
     );

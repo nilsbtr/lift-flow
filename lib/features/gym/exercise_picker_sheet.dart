@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
-import '../../data/exercise_repository.dart';
 import '../../domain/equipment.dart';
+import '../../domain/exercise_catalog.dart';
 import '../../domain/exercise_search.dart';
 import '../../providers.dart';
 import '../../theme/tokens.dart';
@@ -12,7 +14,8 @@ import '../../widgets/picker.dart';
 import 'exercise_editor_sheet.dart';
 
 /// Multi-select exercise picker. Returns the chosen exercises in tap order,
-/// or null when dismissed.
+/// or null when dismissed. It also offers the exercises of `exerciseCatalog`,
+/// which are stored once they are chosen.
 Future<List<Exercise>?> showExercisePicker(
   BuildContext context, {
   Set<int> exclude = const {},
@@ -22,14 +25,21 @@ Future<List<Exercise>?> showExercisePicker(
   (_) => ExercisePickerSheet(exclude: exclude, title: title),
 );
 
-/// Picks one exercise: a tap chooses it and closes the sheet.
+/// Picks one exercise: a tap chooses it and closes the sheet. It starts with
+/// those of [group].
 Future<Exercise?> pickExercise(
   BuildContext context, {
   Set<int> exclude = const {},
   String title = 'Choose exercise',
+  MuscleGroup? group,
 }) async => (await showAppSheet<List<Exercise>>(
   context,
-  (_) => ExercisePickerSheet(exclude: exclude, title: title, single: true),
+  (_) => ExercisePickerSheet(
+    exclude: exclude,
+    title: title,
+    single: true,
+    group: group,
+  ),
 ))?.firstOrNull;
 
 class ExercisePickerSheet extends ConsumerStatefulWidget {
@@ -38,6 +48,7 @@ class ExercisePickerSheet extends ConsumerStatefulWidget {
     this.exclude = const {},
     this.title = 'Add exercises',
     this.single = false,
+    this.group,
   });
 
   /// Already in the workout or template: shown for a search, but not offered.
@@ -46,6 +57,9 @@ class ExercisePickerSheet extends ConsumerStatefulWidget {
 
   /// A tap picks the exercise instead of ticking it.
   final bool single;
+
+  /// The muscle shown first. A search looks through all of them.
+  final MuscleGroup? group;
 
   @override
   ConsumerState<ExercisePickerSheet> createState() =>
@@ -57,8 +71,13 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
   final _focus = FocusNode();
   final _scroll = ScrollController();
   final List<Exercise> _selected = [];
-  MuscleGroup? _group;
+  final _chip = GlobalKey();
+  late MuscleGroup? _group = widget.group;
+
+  /// Whether a chip was tapped, which a search respects.
+  bool _filtered = false;
   bool _focusDecided = false;
+  bool _closing = false;
 
   @override
   void dispose() {
@@ -68,14 +87,36 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
     super.dispose();
   }
 
+  void _filter(MuscleGroup? group) => setState(() {
+    _group = group;
+    _filtered = true;
+  });
+
   void _search(String _) {
     setState(() {});
     // The best matches are at the top.
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
+  /// Closes with [chosen], storing the suggestions among them first.
+  Future<void> _choose(List<Exercise> chosen) async {
+    if (_closing) return;
+    _closing = true;
+    try {
+      final stored = [
+        for (final e in chosen)
+          e.isSuggestion ? await ref.read(exerciseRepoProvider).adopt(e) : e,
+      ];
+      if (mounted) Navigator.pop(context, stored);
+    } on Object {
+      // Another tap can try again.
+      _closing = false;
+      rethrow;
+    }
+  }
+
   void _toggle(Exercise e) {
-    if (widget.single) return Navigator.pop(context, [e]);
+    if (widget.single) return unawaited(_choose([e]));
     setState(() {
       final i = _selected.indexWhere((x) => x.id == e.id);
       if (i >= 0) {
@@ -92,7 +133,10 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       initialName: _query.text.trim(),
     );
     if (created == null || !mounted) return;
-    if (widget.single) return Navigator.pop(context, [created]);
+    // On its own there is nothing left to confirm.
+    if (widget.single || _selected.isEmpty) {
+      return Navigator.pop(context, [created]);
+    }
     setState(() {
       _selected.add(created);
       _query.clear();
@@ -111,9 +155,16 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       for (final e in all ?? const <Exercise>[])
         if (!widget.exclude.contains(e.id)) e,
     ];
-    final groups = {for (final e in available) e.muscleGroup};
+    final suggested = all == null
+        ? const <Exercise>[]
+        : suggestedExercises([...all, ...archived]);
+    final groups = {
+      for (final e in [...available, ...suggested]) e.muscleGroup,
+    };
     // A filter whose exercises are all gone no longer applies.
-    final group = groups.contains(_group) ? _group : null;
+    final group = groups.contains(_group) && (_filtered || q.isEmpty)
+        ? _group
+        : null;
     final ranked = rankExercises(
       available,
       query: q,
@@ -121,36 +172,59 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       usage: usage ?? const {},
       custom: custom,
     );
+    // In the order of the catalogue, the main lifts of each muscle first.
+    final suggestions = q.isEmpty
+        ? [
+            for (final e in suggested)
+              if (group == null || e.muscleGroup == group) e,
+          ]
+        : rankExercises(suggested, query: q, group: group).exercises;
+    final matches = ranked.exercises.length + suggestions.length;
     List<Exercise> found(List<Exercise> from) => q.isEmpty
         ? const []
         : rankExercises(from, query: q, custom: custom).exercises;
     // Matches the search finds but doesn't offer, so it never comes up blank.
-    final hidden = group == null
+    final hidden = group == null || q.isEmpty
         ? 0
-        : found(available).length - ranked.exercises.length;
+        : found([...available, ...suggested]).length - matches;
     final added = found([
       for (final e in all ?? const <Exercise>[])
         if (widget.exclude.contains(e.id)) e,
     ]);
     final shelved = found(archived);
-    final name = ExerciseRepository.normalizeName(q).toLowerCase();
+    final name = exerciseKey(q);
     final taken = [
       ...?all,
       ...archived,
-    ].any((e) => e.name.toLowerCase() == name);
-    final canCreate = all != null && (q.isEmpty ? all.isEmpty : !taken);
+      ...suggested,
+    ].any((e) => name.isNotEmpty && exerciseKey(e.name) == name);
+    final canCreate = all != null && (q.isEmpty ? available.isEmpty : !taken);
 
     // The keyboard would cover the recent exercises, which are one tap away.
     if (!_focusDecided && all != null && usage != null) {
       _focusDecided = true;
-      if (available.isNotEmpty && ranked.recent == 0) {
+      if (group != null) {
+        // Its chip may be off to the side.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_chip.currentContext case final chip?) {
+            unawaited(Scrollable.ensureVisible(chip, alignment: 0.5));
+          }
+        });
+      } else if (available.isNotEmpty && ranked.recent == 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _focus.requestFocus();
         });
       }
     }
 
-    final rows = rankedRows(ranked);
+    final rows = [
+      ...rankedRows(ranked),
+      if (suggestions.isNotEmpty) ...['Suggestions', ...suggestions],
+    ];
+    final create = PickerAction(
+      label: q.isEmpty ? 'Create exercise' : 'Create “$q”',
+      onTap: _create,
+    );
     return SearchPickerSheet(
       title: widget.title,
       controller: _scroll,
@@ -179,26 +253,21 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
                   ChoiceChip(
                     label: const Text('All'),
                     selected: group == null,
-                    onSelected: (_) => setState(() => _group = null),
+                    onSelected: (_) => _filter(null),
                   ),
                   for (final g in MuscleGroup.values)
                     if (groups.contains(g))
                       ChoiceChip(
+                        key: g == widget.group ? _chip : null,
                         label: Text(g.label),
                         selected: group == g,
-                        onSelected: (_) => setState(() => _group = g),
+                        onSelected: (_) => _filter(g),
                       ),
                 ],
               ),
             ),
           ),
-        if (canCreate)
-          SliverToBoxAdapter(
-            child: PickerAction(
-              label: q.isEmpty ? 'Create exercise' : 'Create “$q”',
-              onTap: _create,
-            ),
-          ),
+        if (canCreate && q.isEmpty) SliverToBoxAdapter(child: create),
         SliverList.builder(
           itemCount: rows.length,
           itemBuilder: (context, i) => switch (rows[i]) {
@@ -217,17 +286,19 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Below the matches: what is there is better than a new one.
+              if (canCreate && q.isNotEmpty) create,
               if (hidden > 0)
                 PickerNote(
                   hidden == 1
                       ? '1 more in another muscle group'
                       : '$hidden more in other muscle groups',
                   action: TextButton(
-                    onPressed: () => setState(() => _group = null),
+                    onPressed: () => _filter(null),
                     child: const Text('Show all'),
                   ),
                 )
-              else if (q.isNotEmpty && ranked.exercises.isEmpty)
+              else if (q.isNotEmpty && matches == 0)
                 PickerNote(
                   added.isEmpty && shelved.isEmpty
                       ? 'No exercises match “$q”'
@@ -236,7 +307,8 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
               if (q.isEmpty &&
                   all != null &&
                   all.isNotEmpty &&
-                  available.isEmpty)
+                  available.isEmpty &&
+                  suggestions.isEmpty)
                 const PickerNote('All your exercises are already added.'),
               if (added.isNotEmpty) ...[
                 const SectionLabel('Already added'),
@@ -254,13 +326,11 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       ],
       footer: widget.single
           ? null
-          : PickerFooter(
+          : SheetFooter(
               label: _selected.isEmpty
                   ? 'Select exercises'
                   : 'Add ${_selected.length}',
-              onPressed: _selected.isEmpty
-                  ? null
-                  : () => Navigator.pop(context, List.of(_selected)),
+              onPressed: _selected.isEmpty ? null : () => _choose(_selected),
             ),
     );
   }
@@ -280,39 +350,3 @@ class _Unavailable extends StatelessWidget {
     subtitle: Text(detail),
   );
 }
-
-/// The rows of a ranked list: its exercises, with a heading above the recent
-/// ones and above the rest when there are both.
-List<Object> rankedRows(RankedExercises ranked) => [
-  for (final (i, e) in ranked.exercises.indexed) ...[
-    if (ranked.recent > 0 && i == 0) 'Recent',
-    if (ranked.recent > 0 && i == ranked.recent) 'All exercises',
-    e,
-  ],
-];
-
-/// Muscle, equipment and type of an exercise in a picker, e.g.
-/// "Chest · Barbell".
-String exerciseDetail(Exercise e, [CustomEquipmentById custom = const {}]) =>
-    '${e.muscleGroup.label} · ${exerciseSubtitle(e, custom)}';
-
-/// Equipment and type for a list subtitle, e.g. "Barbell", "Bodyweight" or
-/// "Kettlebell · Distance + weight".
-String exerciseSubtitle(Exercise e, [CustomEquipmentById custom = const {}]) =>
-    [
-      if (e.equipment != Equipment.none) equipmentLabel(e, custom),
-      if (e.equipment == Equipment.none ||
-          e.trackingType != TrackingType.weights)
-        exerciseTypeLabel(e),
-    ].join(' · ');
-
-String exerciseTypeLabel(Exercise e) => switch ((e.trackingType, e.loadMode)) {
-  (TrackingType.weights, _) => 'Weights',
-  (TrackingType.duration, LoadMode.none) => 'Time',
-  (TrackingType.duration, _) => 'Time + weight',
-  (TrackingType.distance, LoadMode.none) => 'Distance',
-  (TrackingType.distance, _) => 'Distance + weight',
-  (_, LoadMode.none) => 'Bodyweight',
-  (_, LoadMode.added) => 'Bodyweight + weight',
-  (_, LoadMode.assisted) => 'Assisted bodyweight',
-};

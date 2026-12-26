@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -109,10 +111,7 @@ void expectRoundInk(WidgetTester tester) {
   expect(buttons, findsWidgets);
   for (final e in buttons.evaluate()) {
     final button = find.byWidget(e.widget);
-    final ink = find.descendant(
-      of: button,
-      matching: find.byType(InkResponse),
-    );
+    final ink = find.descendant(of: button, matching: find.byType(InkResponse));
     final w = tester.widget<InkResponse>(ink);
     expect(w.containedInkWell, isFalse);
     final circle = Rect.fromCircle(
@@ -174,6 +173,7 @@ void main() {
       expect(parsePlates(null, WeightUnit.kg), kg);
       expect(parsePlates('5, 20,x,-1,10,20', WeightUnit.kg), [20, 10, 5]);
       expect(parsePlates('', WeightUnit.kg), isEmpty);
+      expect(parsePlates('5,0.0000001,NaN,Infinity', WeightUnit.kg), [5]);
       expect(encodePlates([5, 20, 10, 20]), '20.0,10.0,5.0');
       final lb = defaultPlatesKg(WeightUnit.lb);
       expect(parsePlates(encodePlates(lb), WeightUnit.kg), lb);
@@ -239,10 +239,7 @@ void main() {
       expect(draft(open).warmups(), isEmpty, reason: 'no weight');
       expect(draft([set(1, kg: 100), set(2)]).warmups(), hasLength(4));
       final hinted = draft(open, previous: [set(9, kg: 60, reps: 8)]);
-      expect(
-        [for (final w in hinted.warmups()) w.loadKg],
-        [20, 30, 42.5, 50],
-      );
+      expect([for (final w in hinted.warmups()) w.loadKg], [20, 30, 42.5, 50]);
       final dumbbell = draft([
         set(1, kg: 30),
       ], of: exercise(equipment: Equipment.dumbbell));
@@ -396,7 +393,10 @@ void main() {
       expect(other.hintFor(0).load, 100);
       expect(other.hintFor(1), (load: 80.0, reps: 8, increase: false));
       // Missed last time.
-      final missed = draft(sets, previous: [set(10, kg: 95, reps: 3, plan: top)]);
+      final missed = draft(
+        sets,
+        previous: [set(10, kg: 95, reps: 3, plan: top)],
+      );
       expect(missed.hintFor(0).load, 100);
     });
 
@@ -437,6 +437,26 @@ void main() {
         ],
       );
       expect([for (var i = 0; i < 3; i++) ex.hintFor(i).reps], [8, 9, 6]);
+    });
+
+    test('a hint never asks for more reps than its load was lifted for', () {
+      const six = SetPlan(repsMin: 6, repsMax: 8);
+      final previous = [set(10, kg: 130, reps: 3), set(11, kg: 130, reps: 4)];
+      final ex = draft([
+        set(1, plan: six),
+        set(2, plan: six),
+        set(3, plan: six),
+      ], previous: previous);
+      expect(ex.hintFor(0), (load: 130.0, reps: 3, increase: false));
+      expect(ex.hintFor(1), (load: 130.0, reps: 4, increase: false));
+      expect(ex.hintFor(2).load, 130);
+      expect(ex.hintFor(2).reps, 4);
+      // With a lighter weight typed above, the target counts again.
+      final lighter = draft([
+        set(1, kg: 100, reps: 7, plan: six),
+        set(2, plan: six),
+      ], previous: previous);
+      expect(lighter.hintFor(1), (load: 100.0, reps: 7, increase: false));
     });
 
     test('suggest an increase once each set topped its own range', () {
@@ -496,6 +516,27 @@ void main() {
       expect(linkGroups([null, null], 1), [null, null], reason: 'last');
     });
 
+    test('an exercise is put back into its superset', () {
+      List<int?> put(
+        List<int?> groups,
+        int at, {
+        bool before = false,
+        bool after = false,
+      }) => normalizeGroups(
+        insertLinked(groups, at, before: before, after: after),
+      );
+      // The other of a pair, on either side.
+      expect(put([null, null], 1, before: true), [1, 1, null]);
+      expect(put([null, null], 0, after: true), [1, 1, null]);
+      // The middle of three.
+      expect(put([1, 1], 1, before: true, after: true), [1, 1, 1]);
+      // The other supersets stay as they are by now.
+      expect(put([1, 1, null], 3, before: true), [1, 1, 2, 2]);
+      expect(put([1, 1, null], 3), [1, 1, null, null]);
+      // It can’t split a pair that was linked since.
+      expect(put([1, 1], 1), [1, 1, 1]);
+    });
+
     test('stay together when reordering', () {
       const a = ('A', 1), b = ('B', 1), c = ('C', null), d = ('D', null);
       String move(List<(String, int?)> list, int from, int to) =>
@@ -531,7 +572,7 @@ void main() {
         a([set(11, kg: 60, reps: 8, done: true), set(12)]),
         b([set(21, kg: 20, reps: 8, done: true), set(22, kg: 20)]),
       ]);
-      expect(nextFocus(d, 2, 0), (setId: 12, field: SetField.load));
+      expect(nextFocus(d, 2, 0), (setId: 12, field: SetField.reps));
       expect(roundOpen(d, 2, 0), isFalse);
 
       // Done out of order, the round still ends with its last open set.
@@ -563,7 +604,7 @@ void main() {
         ]),
         b([set(21), set(22)]),
       ]);
-      expect(nextFocus(warm, 1, 0), (setId: 12, field: SetField.load));
+      expect(nextFocus(warm, 1, 0), (setId: 12, field: SetField.reps));
       expect(roundOpen(warm, 1, 0), isFalse);
       // The first working set is round one in both exercises.
       expect(nextFocus(warm, 1, 1), (setId: 21, field: SetField.load));
@@ -725,7 +766,20 @@ void main() {
       expect(drafts(id).map((e) => e.id), [b.id, a.id, c.id]);
       expect((await stored(id)).map((e) => e.row.id), [b.id, a.id, c.id]);
 
-      await editor.removeExercise(c.id);
+      // Undo brings it back into the superset, with its sets.
+      unawaited(editor.removeExercise(c.id));
+      expect(drafts(id).map((e) => e.id), [b.id, a.id]);
+      expect(editor.undoDelete(), isTrue);
+      await pumpEventQueue();
+      expect(drafts(id).map((e) => e.id), [b.id, a.id, c.id]);
+      expect(drafts(id).map((e) => e.supersetGroup), [null, 2, 2]);
+      expect(drafts(id).last.sets, c.sets);
+      expect(await stored(id), hasLength(3));
+
+      unawaited(editor.removeExercise(c.id));
+      await editor.commitDelete(setId: c.id);
+      expect(await stored(id), hasLength(3), reason: 'no set is pending');
+      await editor.commitDelete(exerciseId: c.id);
       expect(drafts(id).map((e) => e.supersetGroup), [null, null]);
       expect((await stored(id)).map((e) => e.row.supersetGroup), [null, null]);
     });
@@ -805,7 +859,7 @@ void main() {
         trackingType: TrackingType.weights,
         equipment: Equipment.kettlebell,
       );
-      expect(await editor.replaceExercise(a.id, curl), isFalse);
+      expect((await editor.replaceExercise(a.id, curl))!.cleared, isFalse);
       var now = drafts(id).first;
       expect(now.id, a.id);
       expect(now.exercise.id, curl.id);
@@ -815,17 +869,18 @@ void main() {
       );
       expect(now.sets.map((s) => (s.loadKg, s.reps, s.isCompleted)), [
         (60.0, 8, true),
-        (62.5, null, false),
+        // Typed for the old exercise.
+        (null, null, false),
       ]);
       expect(now.stepKg, 4, reason: 'kettlebell');
       await pumpEventQueue();
       var saved = await stored(id);
       expect(saved.map((e) => e.exercise.id), [curl.id, row.id]);
-      expect(saved.first.sets.map((s) => s.loadKg), [60, 62.5]);
+      expect(saved.first.sets.map((s) => s.loadKg), [60, null]);
 
       // Hints and bests come from the new exercise.
-      await editor.removeExercise(b.id);
-      expect(await editor.replaceExercise(a.id, row), isFalse);
+      unawaited(editor.removeExercise(b.id));
+      expect((await editor.replaceExercise(a.id, row))!.cleared, isFalse);
       now = drafts(id).single;
       expect(now.previous.single.loadKg, 40);
       expect(now.bests!.heaviest, 40);
@@ -837,7 +892,7 @@ void main() {
         muscleGroup: MuscleGroup.back,
         trackingType: TrackingType.bodyweight,
       );
-      expect(await editor.replaceExercise(a.id, pullUp), isTrue);
+      expect((await editor.replaceExercise(a.id, pullUp))!.cleared, isTrue);
       now = drafts(id).single;
       expect(now.previous, isEmpty);
       expect(now.bests, isNull);
@@ -847,7 +902,8 @@ void main() {
       ]);
 
       // Weights need a load, so a completed set is opened again.
-      expect(await editor.replaceExercise(a.id, bench), isFalse);
+      expect((await editor.replaceExercise(a.id, bench))!.cleared, isFalse);
+      expect(await editor.replaceExercise(a.id, bench), isNull);
       now = drafts(id).single;
       expect(now.sets.map((s) => (s.loadKg, s.reps, s.isCompleted)), [
         (null, 8, false),
@@ -866,11 +922,366 @@ void main() {
       );
       log(editor, now, 0, 60);
       container.read(restTimerProvider.notifier).skip();
-      expect(await editor.replaceExercise(a.id, dip), isTrue);
+      expect((await editor.replaceExercise(a.id, dip))!.cleared, isTrue);
       expect(drafts(id).single.sets.map((s) => (s.loadKg, s.isCompleted)), [
         (0.0, true),
         (null, false),
       ]);
+    });
+
+    test('a load for both hands is not one per dumbbell', () async {
+      final dumbbells = await exercises.create(
+        name: 'Dumbbell bench press',
+        muscleGroup: MuscleGroup.chest,
+        trackingType: TrackingType.weights,
+        equipment: Equipment.dumbbell,
+        perDumbbell: true,
+      );
+      final (id, editor) = await open([bench]);
+      final a = drafts(id).single;
+      log(editor, a, 0, 80);
+      final result = await editor.replaceExercise(a.id, dumbbells);
+      expect(result!.cleared, isTrue);
+      final s = drafts(id).single.sets.first;
+      expect((s.loadKg, s.reps, s.isCompleted), (null, 8, false));
+      await result.undo();
+      expect(drafts(id).single.sets.first.isCompleted, isTrue);
+    });
+
+    test('a done set whose number was erased is open again', () async {
+      final (id, editor) = await open([bench], sets: 3);
+      final a = drafts(id).single;
+      for (var i = 0; i < 3; i++) {
+        log(editor, a, i, 60);
+      }
+      List<bool> done() => [
+        for (final s in drafts(id).single.sets) s.isCompleted,
+      ];
+
+      // Typing over a number leaves the ✓ alone.
+      editor
+        ..setLoad(a.id, a.sets[0].id, null)
+        ..setLoad(a.id, a.sets[0].id, 62.5)
+        ..reopenErased();
+      expect(done(), [true, true, true]);
+
+      editor.setReps(a.id, a.sets[1].id, null);
+      expect(done(), [true, true, true], reason: 'still typing');
+      editor.reopenErased();
+      expect(done(), [true, false, true]);
+
+      // Finishing with the cursor still in the field doesn’t keep it either.
+      editor.setLoad(a.id, a.sets[2].id, null);
+      await finish(editor, id, 1);
+      expect(
+        [for (final s in (await stored(id)).single.sets) (s.loadKg, s.reps)],
+        [(62.5, 8)],
+      );
+    });
+
+    test('an added exercise gets the working sets of last time', () async {
+      final (first, before) = await open([row], sets: 3);
+      final a = drafts(first).single;
+      before.setLoad(a.id, a.sets[0].id, 60);
+      before.setReps(a.id, a.sets[0].id, 8);
+      await before.addWarmups(a.id);
+      expect(drafts(first).single.sets.length, greaterThan(3));
+      before.markAllDone();
+      await finish(before, first, 1);
+
+      final (id, editor) = await open([bench]);
+      await editor.addExercises([row]);
+      expect(drafts(id).last.sets, hasLength(3));
+    });
+
+    test('replacing only the open sets keeps what was lifted', () async {
+      final (id, editor) = await open([bench, row], sets: 3);
+      final [a, b] = drafts(id);
+      await editor.linkWithNext(a.id);
+      log(editor, a, 0, 60);
+      editor.setLoad(a.id, a.sets[1].id, 65);
+      final curl = await exercises.create(
+        name: 'Curl',
+        muscleGroup: MuscleGroup.biceps,
+        trackingType: TrackingType.weights,
+      );
+      List<(int, String)> cards() => [
+        for (final e in drafts(id))
+          (e.exercise.id, e.sets.map((s) => s.id).join(' ')),
+      ];
+      final before = cards();
+      final [s1, s2, s3] = [for (final s in a.sets) s.id];
+
+      final result = await editor.replaceExercise(a.id, curl, openOnly: true);
+      expect(result!.cleared, isFalse);
+      expect(cards(), [(bench.id, '$s1'), (curl.id, '$s2 $s3'), before.last]);
+      // The new one takes over the superset.
+      expect(drafts(id).map((e) => e.supersetGroup), [null, 1, 1]);
+      expect(drafts(id)[1].sets.map((s) => (s.loadKg, s.position)), [
+        (null, 0),
+        (null, 1),
+      ]);
+      await pumpEventQueue();
+      var saved = await stored(id);
+      expect(saved.map((e) => e.exercise.id), [bench.id, curl.id, row.id]);
+      expect(saved.map((e) => e.sets.length), [1, 2, 3]);
+      expect(saved.map((e) => e.row.supersetGroup), [null, 1, 1]);
+      expect(saved.first.sets.single.loadKg, 60);
+
+      // Undo joins them again, with what was typed.
+      await result.undo();
+      expect(cards(), before);
+      expect(drafts(id).first.sets.map((s) => s.loadKg), [60, 65, null]);
+      await pumpEventQueue();
+      saved = await stored(id);
+      expect(saved.map((e) => e.exercise.id), [bench.id, row.id]);
+      expect(saved.map((e) => e.row.supersetGroup), [1, 1]);
+      expect(saved.first.sets.map((s) => (s.id, s.position, s.loadKg)), [
+        (s1, 0, 60.0),
+        (s2, 1, 65.0),
+        (s3, 2, null),
+      ]);
+      expect(b.id, drafts(id).last.id);
+
+      // The second of a superset leaves it above the first, and comes back.
+      log(editor, b, 0, 40);
+      final second = await editor.replaceExercise(b.id, curl, openOnly: true);
+      expect(
+        drafts(id).map((e) => (e.exercise.id, e.supersetGroup, e.sets.length)),
+        [(row.id, null, 1), (bench.id, 1, 3), (curl.id, 1, 2)],
+      );
+      await second!.undo();
+      expect(
+        drafts(id).map((e) => (e.exercise.id, e.supersetGroup, e.sets.length)),
+        [(bench.id, 1, 3), (row.id, 1, 3)],
+      );
+    });
+
+    test('a partly replaced superset keeps its rounds', () async {
+      final (id, editor) = await open([bench, row], sets: 3);
+      final [a, b] = drafts(id);
+      await editor.linkWithNext(a.id);
+      editor.setExerciseNote(a.id, 'Rack taken');
+      log(editor, a, 0, 60);
+      log(editor, b, 0, 40);
+      container.read(restTimerProvider.notifier).skip();
+      final curl = await exercises.create(
+        name: 'Curl',
+        muscleGroup: MuscleGroup.biceps,
+        trackingType: TrackingType.weights,
+      );
+      await editor.replaceExercise(a.id, curl, openOnly: true);
+      final split = drafts(id)[1];
+      expect(split.note, isNull, reason: 'stays with what was lifted');
+      expect((split.roundOf(0), split.rounds), (1, 3));
+
+      // The second round goes on with the second set of the other exercise.
+      log(editor, split, 0, 20);
+      expect(container.read(restTimerProvider), isNull);
+      final draft = container.read(workoutEditorProvider(id)).requireValue;
+      expect(nextFocus(draft, split.id, 0)!.setId, b.sets[1].id);
+      log(editor, b, 1, 40);
+      expect(container.read(restTimerProvider), isNotNull);
+      container.read(restTimerProvider.notifier).skip();
+    });
+
+    test('a replaced set without its ✓ waits for a new number', () async {
+      // Row has history, so its weight would be suggested.
+      final (first, before) = await open([row], sets: 1);
+      log(before, drafts(first).single, 0, 40);
+      await finish(before, first, 1);
+      final pullUp = await exercises.create(
+        name: 'Pull-up',
+        muscleGroup: MuscleGroup.back,
+        trackingType: TrackingType.bodyweight,
+      );
+      final (id, editor) = await open([pullUp]);
+      final a = drafts(id).single;
+      WorkoutDraft now() =>
+          container.read(workoutEditorProvider(id)).requireValue;
+      editor
+        ..setReps(a.id, a.sets[0].id, 8)
+        ..setReps(a.id, a.sets[1].id, 7);
+      expect(editor.toggleDone(a.id, a.sets[0].id), CompleteResult.ok);
+      expect((now().completedSets, now().enteredSets), (1, 1));
+
+      await editor.replaceExercise(a.id, row);
+      expect(drafts(id).single.hintFor(0).load, 40);
+      expect((now().completedSets, now().enteredSets), (0, 0));
+      expect(drafts(id).single.sets.map((s) => s.reps), [8, 7]);
+
+      // Its exercise is in no superset, so its rounds start at the first set.
+      expect(drafts(id).single.roundsBefore, 0);
+
+      // It counts again once someone types in it.
+      editor.setLoad(a.id, a.sets[0].id, 45);
+      expect(now().enteredSets, 1);
+      expect(await editor.finish(), isTrue);
+      final saved = (await stored(id)).single.sets.single;
+      expect((saved.loadKg, saved.reps), (45, 8));
+    });
+
+    test(
+      'a typed set counts as lifted when the exercise is replaced',
+      () async {
+        final (id, editor) = await open([bench], sets: 3);
+        final a = drafts(id).single;
+        log(editor, a, 0, 60);
+        editor
+          ..setLoad(a.id, a.sets[1].id, 60)
+          ..setReps(a.id, a.sets[1].id, 7);
+        await editor.replaceExercise(a.id, row, openOnly: true);
+        expect(drafts(id).map((e) => (e.exercise.id, e.sets.length)), [
+          (bench.id, 2),
+          (row.id, 1),
+        ]);
+        expect(drafts(id).first.sets.map((s) => s.reps), [8, 7]);
+      },
+    );
+
+    test(
+      'a typed set keeps its suggested weight when sets move away',
+      () async {
+        // Last time 60 and 80 kg, so the second set suggests 80.
+        final (first, before) = await open([bench]);
+        log(before, drafts(first).single, 0, 60);
+        log(before, drafts(first).single, 1, 80);
+        await finish(before, first, 1);
+        final (id, editor) = await open([bench]);
+        final a = drafts(id).single;
+        expect(a.hintFor(1).load, 80);
+        editor.setReps(a.id, a.sets[1].id, 8);
+        final result = await editor.replaceExercise(a.id, row, openOnly: true);
+        final kept = drafts(id).first;
+        expect((kept.sets.single.loadKg, kept.hintFor(0).load), (80, 60));
+        await result!.undo();
+        expect(drafts(id).single.sets.map((s) => s.loadKg), [null, null]);
+        await editor.replaceExercise(a.id, row, openOnly: true);
+        expect(await editor.finish(), isTrue);
+        expect((await stored(id)).single.sets.single.loadKg, 80);
+      },
+    );
+
+    test('undoing a replacement brings back loads and later sets', () async {
+      final (id, editor) = await open([bench]);
+      final a = drafts(id).single;
+      log(editor, a, 0, 60);
+      editor.setLoad(a.id, a.sets[1].id, 62.5);
+      final pullUp = await exercises.create(
+        name: 'Pull-up',
+        muscleGroup: MuscleGroup.back,
+        trackingType: TrackingType.bodyweight,
+      );
+      final result = await editor.replaceExercise(a.id, pullUp);
+      expect(result!.cleared, isTrue);
+      await editor.addSet(a.id);
+      await result.undo();
+      final now = drafts(id).single;
+      expect(now.exercise.id, bench.id);
+      expect(now.stepKg, 2.5);
+      expect(now.sets.map((s) => (s.loadKg, s.isCompleted)), [
+        (60.0, true),
+        (62.5, false),
+        (null, false),
+      ]);
+      await pumpEventQueue();
+      final saved = (await stored(id)).single;
+      expect(saved.exercise.id, bench.id);
+      expect(saved.sets.map((s) => (s.position, s.loadKg)), [
+        (0, 60.0),
+        (1, 62.5),
+        (2, null),
+      ]);
+    });
+
+    test('finishing keeps typed sets, but no emptied ✓ or warm-up', () async {
+      final (first, before) = await open([bench], sets: 1);
+      log(before, drafts(first).single, 0, 50);
+      await finish(before, first, 1);
+
+      final (id, opened) = await open([bench], sets: 4);
+      var editor = opened;
+      final a = drafts(id).single;
+      WorkoutDraft now() =>
+          container.read(workoutEditorProvider(id)).requireValue;
+      log(editor, a, 0, 60);
+      log(editor, a, 1, 60);
+      // Its weight is the suggested one.
+      editor.setReps(a.id, a.sets[2].id, 7);
+      editor.setLoad(a.id, a.sets[3].id, 70);
+      await editor.addWarmups(a.id);
+      expect((now().completedSets, now().enteredSets), (2, 1));
+
+      // Taking the ✓ away is a choice, also after a restart; new numbers are
+      // one too, a note isn’t.
+      editor.toggleDone(a.id, a.sets[1].id);
+      expect((now().completedSets, now().enteredSets), (1, 1));
+      expect(now().openSets, now().totalSets - 2);
+      editor.setNote(a.id, a.sets[1].id, 'Too heavy');
+      await pumpEventQueue();
+      container.invalidate(workoutEditorProvider(id));
+      await container.read(workoutEditorProvider(id).future);
+      expect((now().completedSets, now().enteredSets), (1, 1));
+      editor = container.read(workoutEditorProvider(id).notifier);
+      editor.setLoad(a.id, a.sets[1].id, 6);
+      editor.setLoad(a.id, a.sets[1].id, null);
+      expect(now().enteredSets, 1, reason: 'erasing is not typing');
+      editor.setLoad(a.id, a.sets[1].id, 60);
+      expect(now().enteredSets, 2);
+      editor.toggleDone(a.id, a.sets[1].id);
+      editor.toggleDone(a.id, a.sets[1].id);
+      expect(now().enteredSets, 1);
+
+      expect(await editor.finish(), isTrue);
+      final saved = (await stored(id)).single.sets;
+      expect(saved.map((s) => (s.loadKg, s.reps, s.isCompleted)), [
+        (60.0, 8, true),
+        (60.0, 7, true),
+      ]);
+    });
+
+    test('an empty past workout can take over a template', () async {
+      final tid = await TemplateRepository(db).save(
+        name: 'Push',
+        items: [
+          TemplateItem.uniform(
+            exercise: bench,
+            targetSets: 3,
+            repsMin: 8,
+            repsMax: 10,
+            targetWeightKg: 60,
+            restSeconds: 90,
+          ),
+          TemplateItem.uniform(exercise: row, targetSets: 1),
+        ],
+      );
+      final template = (await TemplateRepository(db).get(tid))!;
+      final day = DateTime(2025, 3, 1, 18);
+      final id = await repo.createPast(
+        day,
+        day.add(const Duration(hours: 1)),
+        bodyweightKg: null,
+      );
+      container.listen(workoutEditorProvider(id), (_, _) {});
+      await container.read(workoutEditorProvider(id).future);
+      final editor = container.read(workoutEditorProvider(id).notifier);
+      await editor.useTemplate(template);
+      final w = container.read(workoutEditorProvider(id)).requireValue;
+      expect((w.workout.name, w.workout.templateId), ('Push', tid));
+      expect(w.workout.startedAt, day);
+      expect(w.isLive, isFalse);
+      expect(w.exercises.map((e) => e.sets.length), [3, 1]);
+      expect(w.exercises.first.restSeconds, 90);
+      expect(w.exercises.first.hintFor(0), (
+        load: 60,
+        reps: 8,
+        increase: false,
+      ));
+
+      // Logged from the plan like a live one.
+      editor.markAllDone();
+      expect(await editor.finish(), isTrue);
+      expect((await stored(id)).first.sets.map((s) => s.loadKg), [60, 60, 60]);
     });
 
     test('warm-up sets go before the first working set', () async {
@@ -936,39 +1347,43 @@ void main() {
       );
     });
 
-    test('an added set takes the reps of the last one, not its weight', () async {
-      final tid = await TemplateRepository(db).save(
-        name: 'Push',
-        items: [
-          TemplateItem(
-            exercise: bench,
-            sets: const [
-              SetPlan(loadKg: 100, repsMin: 3, repsMax: 5),
-              SetPlan(type: SetType.drop, loadKg: 60, repsMin: 12),
-            ],
-          ),
-        ],
-      );
-      final id = await repo.start(templateId: tid);
-      container.listen(workoutEditorProvider(id), (_, _) {});
-      await container.read(workoutEditorProvider(id).future);
-      final editor = container.read(workoutEditorProvider(id).notifier);
-      await editor.addSet(drafts(id).single.id);
-      final added = drafts(id).single.sets.last;
-      expect(added.setType, SetType.normal);
-      expect(
-        added.plan.sameTarget(const SetPlan(repsMin: 3, repsMax: 5)),
-        isTrue,
-      );
+    test(
+      'an added set takes the reps of the last one, not its weight',
+      () async {
+        final tid = await TemplateRepository(db).save(
+          name: 'Push',
+          items: [
+            TemplateItem(
+              exercise: bench,
+              sets: const [
+                SetPlan(loadKg: 100, repsMin: 3, repsMax: 5),
+                SetPlan(type: SetType.drop, loadKg: 60, repsMin: 12),
+              ],
+            ),
+          ],
+        );
+        final id = await repo.start(templateId: tid);
+        container.listen(workoutEditorProvider(id), (_, _) {});
+        await container.read(workoutEditorProvider(id).future);
+        final editor = container.read(workoutEditorProvider(id).notifier);
+        await editor.addSet(drafts(id).single.id);
+        final added = drafts(id).single.sets.last;
+        expect(added.setType, SetType.normal);
+        expect(
+          added.plan.sameTarget(const SetPlan(repsMin: 3, repsMax: 5)),
+          isTrue,
+        );
 
-      // Another exercise keeps the reps and drops the weight.
-      expect(await editor.replaceExercise(drafts(id).single.id, row), isFalse);
-      editor.flush();
-      await pumpEventQueue();
-      final stored = (await repo.load(id))!.exercises.single.sets;
-      expect([for (final s in stored) s.targetLoadKg], [null, null, null]);
-      expect([for (final s in stored) s.targetRepsMin], [3, 12, 3]);
-    });
+        // Another exercise keeps the reps and drops the weight.
+        final swap = await editor.replaceExercise(drafts(id).single.id, row);
+        expect(swap!.cleared, isFalse);
+        editor.flush();
+        await pumpEventQueue();
+        final stored = (await repo.load(id))!.exercises.single.sets;
+        expect([for (final s in stored) s.targetLoadKg], [null, null, null]);
+        expect([for (final s in stored) s.targetRepsMin], [3, 12, 3]);
+      },
+    );
 
     test('a template’s range and target weight drive the hints', () async {
       final tid = await TemplateRepository(db).save(
@@ -1122,7 +1537,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Superset · 1 of 2'), findsOneWidget);
         expect(find.text('Superset · 2 of 2'), findsOneWidget);
-        expect(find.text('Target 8-12 reps · Rest 2:00'), findsOneWidget);
+        expect(find.text('Target 8–12 reps · Rest 2:00'), findsOneWidget);
         expect(find.textContaining('Try +2.5 kg'), findsOneWidget);
         expect(find.text('Left knee sore'), findsOneWidget);
         expect(find.text('Short on sleep'), findsOneWidget);
@@ -1146,11 +1561,11 @@ void main() {
         await settle(tester);
         expect(tester.takeException(), isNull);
         expect(find.text('2:00'), findsOneWidget);
-        await tester.tap(find.byTooltip('Longer'));
+        await tester.tap(find.byTooltip('More rest'));
         await tester.pump();
         await tester.tap(find.text('Save'));
         await settle(tester);
-        expect(find.text('Target 8-12 reps · Rest 2:15'), findsOneWidget);
+        expect(find.text('Target 8–12 reps · Rest 2:15'), findsOneWidget);
 
         await tester.tap(find.text('Add warm-up').first);
         await settle(tester);
@@ -1186,16 +1601,71 @@ void main() {
         expectRoundInk(tester);
         // The sets differ, so each shows its own instead of the card.
         expect(find.text('Rest 2:00'), findsOneWidget);
-        expect(find.text('Target 100 kg $kTimes 8-12'), findsOneWidget);
-        expect(find.text('Target 80 kg $kTimes 8-12'), findsOneWidget);
+        expect(find.text('Target 100 kg $kTimes 8–12'), findsOneWidget);
+        expect(find.text('Target 80 kg $kTimes 8–12'), findsOneWidget);
         // A target that isn’t reached yet holds back the suggested increase.
         expect(find.textContaining('Try +'), findsNothing);
         await tester.tap(find.byTooltip('Complete set').first);
         await settle(tester);
-        expect(find.text('Target 100 kg $kTimes 8-12'), findsNothing);
+        expect(find.text('Target 100 kg $kTimes 8–12'), findsNothing);
         await close(tester);
       });
     }
+
+    testWidgets('replacing asks about done sets and can be undone', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(411, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await seed(tester);
+      await tester.pumpWidget(app(WorkoutScreen(workoutId: id)));
+      await settle(tester);
+      Future<void> replaceWith(String name) async {
+        await tester.tap(find.byTooltip('Exercise options').first);
+        await settle(tester);
+        await tester.tap(find.text('Replace exercise'));
+        await settle(tester);
+        await tester.enterText(find.byType(TextField).last, name);
+        await settle(tester);
+        await tester.tap(find.widgetWithText(ListTile, name).last);
+        await settle(tester);
+      }
+
+      // Nothing is done yet, so there is nothing to ask.
+      await replaceWith('Cable fly');
+      expect(find.text('Only the open sets'), findsNothing);
+      expect(find.text('Replaced with Cable fly'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      expect(find.text('Cable fly'), findsNothing);
+      expect(find.text('Incline dumbbell bench press'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Complete set').first);
+      await settle(tester);
+      await replaceWith('Cable fly');
+      expect(
+        find.text('The done set stays with Incline dumbbell bench press'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Only the open sets'));
+      await settle(tester);
+      expect(find.text('Cable fly'), findsOneWidget);
+      expect(find.text('Superset · 1 of 2'), findsOneWidget);
+      expect(find.text('Superset · 2 of 2'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+
+      // Once a set changes, undoing would lose it. A load alone logs nothing.
+      final fields = find.byType(EditableText);
+      await tester.enterText(fields.at(fields.evaluate().length - 2), '20');
+      await settle(tester);
+      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Cable fly'), findsOneWidget);
+      // The picker’s streams end in the test zone, which [close] would block.
+      addTearDown(db.close);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
 
     testWidgets('typing moves through a superset and shows plates', (
       tester,
@@ -1216,25 +1686,31 @@ void main() {
       await tester.showKeyboard(find.byType(TextField).at(0));
       await tester.pump();
       expect(find.textContaining('Per side'), findsNothing, reason: 'pictured');
+      expect(find.text('Next: Set 1'), findsOneWidget);
+
+      // The picture follows the cursor and goes back with it.
       await tester.showKeyboard(find.byType(TextField).at(2));
       await tester.pump();
-      expect(find.text('Per side: 20 · 1.25'), findsOneWidget);
+      expect(find.text('Next: Set 1'), findsNothing);
+      expect(find.text('Set 2'), findsOneWidget);
+      expect(find.textContaining('Per side'), findsNothing, reason: 'pictured');
       await tester.enterText(find.byType(TextField).at(2), '100');
       await tester.pump();
-      expect(find.text('Per side: 25 · 15'), findsOneWidget);
+      expect(find.textContaining('100 kg'), findsWidgets);
       await tester.enterText(find.byType(TextField).at(2), '');
       await tester.pump();
+      expect(find.bySemanticsLabel(RegExp('^Set 2, weight')), findsWidgets);
 
       await tester.showKeyboard(find.byType(TextField).at(1));
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
-      expect(focused(4), isTrue, reason: 'row, set 1');
+      expect(focused(5), isTrue, reason: 'row, set 1: its weight is hinted');
       expect(find.textContaining('Per side'), findsNothing, reason: 'no bar');
 
       await tester.showKeyboard(find.byType(TextField).at(5));
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
-      expect(focused(2), isTrue, reason: 'bench, set 2');
+      expect(focused(3), isTrue, reason: 'bench, set 2');
       expect(find.text('2 / 4 sets · 0 min'), findsOneWidget);
       await close(tester);
     });
@@ -1270,6 +1746,24 @@ void main() {
       await settle(tester);
       await tester.tap(find.widgetWithText(FilterChip, '0.5'));
       await settle(tester);
+      expect(
+        (await tester.runAsync(SettingsRepository(db).get))!.plates,
+        isNull,
+        reason: 'staged until Done',
+      );
+      // So small that it would take thousands.
+      await tester.enterText(find.byType(TextField), '0.0001');
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      expect(find.text('Enter 0.1 to 100 kg'), findsOneWidget);
+      // Two plates never look the same.
+      await tester.enterText(find.byType(TextField), '2.501');
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      expect(find.text('2.5 kg is already there'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.tap(find.text('Done'));
+      await settle(tester);
       final s = (await tester.runAsync(SettingsRepository(db).get))!;
       expect(s.barWeightKg, 15);
       expect(parsePlates(s.plates, WeightUnit.kg), [
@@ -1281,7 +1775,11 @@ void main() {
         2.5,
         0.5,
       ]);
+      await tester.tap(find.text('Plates'));
+      await settle(tester);
       await tester.tap(find.text('Use default'));
+      await settle(tester);
+      await tester.tap(find.text('Done'));
       await settle(tester);
       expect(
         (await tester.runAsync(SettingsRepository(db).get))!.plates,

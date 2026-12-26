@@ -5,6 +5,7 @@ import 'package:lift_flow/data/database.dart';
 import 'package:lift_flow/domain/stats.dart';
 import 'package:lift_flow/domain/units.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/widgets/charts/axis_chart.dart';
 import 'package:lift_flow/widgets/charts/balance_bars.dart';
 import 'package:lift_flow/widgets/charts/dot_calendar.dart';
 import 'package:lift_flow/widgets/charts/scale.dart';
@@ -49,6 +50,12 @@ void main() {
       expect(NiceScale(0.1, 0.9).ticks.last, 1);
     });
 
+    test('whole steps for reps and seconds', () {
+      expect(NiceScale(60, 61, whole: true).ticks, [60, 61]);
+      expect(NiceScale(100, 110, whole: true).step, 5);
+      expect(NiceScale(0, 100, whole: true).step, 25);
+    });
+
     test('flat and empty ranges', () {
       final s = NiceScale(80, 80);
       expect(s.min, lessThan(80));
@@ -62,6 +69,7 @@ void main() {
 
   test('fmtCompact and fmtDelta', () {
     expect(fmtCompact(950), '950');
+    expect(fmtCompact(-20), '${kMinus}20');
     expect(fmtCompact(12500), '12.5K');
     expect(fmtCompact(1200), '1.2K');
     expect(fmtDelta(2.5), '+2.5');
@@ -97,7 +105,7 @@ void main() {
               ScatterChart(
                 points: [
                   for (var i = 0; i < 20; i++)
-                    ScatterPoint(DateTime(2025, 1, 1 + i), 60.0 + i, 3 + i % 8),
+                    ScatterPoint(DateTime(2025, 1, 1 + i), 60.0 + i, [3 + i % 8]),
                 ],
                 semanticLabel: 'Sets',
               ),
@@ -153,7 +161,7 @@ void main() {
       for (final label in ['Sets', 'Weeks', 'Calendar', 'Timeline']) {
         expect(find.bySemanticsLabel(label), findsOneWidget);
       }
-      expect(find.bySemanticsLabel('Chest: 12 sets a week'), findsOneWidget);
+      expect(find.bySemanticsLabel('Chest: 12 sets a week, on target'), findsOneWidget);
     });
 
     testWidgets('long weekly ranges, averages and bands at 320 dp ($theme)', (
@@ -212,7 +220,7 @@ void main() {
       expect(find.bySemanticsLabel('Average 2'), findsOneWidget);
       // 288 dp of width fit 15 week columns.
       expect(find.bySemanticsLabel('15 weeks shown'), findsOneWidget);
-      expect(find.bySemanticsLabel('Chest: 5 sets a week'), findsOneWidget);
+      expect(find.bySemanticsLabel('Chest: 5 sets a week, on target'), findsOneWidget);
     });
   }
 
@@ -289,6 +297,80 @@ void main() {
     }
   });
 
+  testWidgets('a tap near a training day opens it, by touch and by voice', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final opened = <DateTime>[];
+    // A Wednesday; the grid ends with this week, Monday on top.
+    final now = DateTime(2025, 3, 12);
+    await tester.pumpWidget(
+      host(
+        DotCalendar(
+          activity: DayActivity({
+            DateTime(2025, 3, 10): 12,
+            DateTime(2025, 1, 6): 9,
+          }),
+          now: now,
+          semanticLabel: 'Calendar',
+          onTapDay: opened.add,
+        ),
+      ),
+    );
+    final grid = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(DotCalendar),
+            matching: find.byType(CustomPaint),
+          )
+          .first,
+    );
+    // Below Monday: a near miss counts, the middle of Tuesday is Tuesday.
+    final cell = (grid.bottom - grid.top - 6 * 3 - 20) / 7;
+    expect(cell, greaterThan(14));
+    await tester.tapAt(Offset(grid.right - 8, grid.top + 42));
+    expect(opened, [DateTime(2025, 3, 10)]);
+    // Far from any training day.
+    await tester.tapAt(Offset(grid.right - 8, grid.bottom - 8));
+    expect(opened, hasLength(1));
+
+    // A screen reader starts at the latest day and steps through them all.
+    final node = find.semantics.byLabel('Calendar');
+    expect(node.evaluate().single.value, 'Monday 10 March, 12 sets');
+    tester.semantics.decrease(node);
+    await tester.pump();
+    expect(node.evaluate().single.value, 'Monday 6 January, 9 sets');
+    tester.semantics.tap(node);
+    expect(opened.last, DateTime(2025, 1, 6));
+    handle.dispose();
+  });
+
+  testWidgets('the muscle split sums up what it can’t color', (tester) async {
+    await tester.pumpWidget(
+      host(
+        const SplitBar(
+          split: {
+            MuscleGroup.calves: 1,
+            MuscleGroup.chest: 9,
+            MuscleGroup.back: 8,
+            MuscleGroup.biceps: 1.5,
+            MuscleGroup.triceps: 3,
+            MuscleGroup.core: 2,
+            MuscleGroup.quads: 7,
+          },
+        ),
+      ),
+    );
+    // Largest first, whatever the order they were logged in.
+    expect(
+      tester.getTopLeft(find.text('Chest')).dx,
+      lessThan(tester.getTopLeft(find.text('Back')).dx),
+    );
+    expect(find.text('Other'), findsOneWidget);
+    expect(find.text('Calves'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('dragging shows a tooltip until release', (tester) async {
     int? selected;
     final points = trend(10);
@@ -341,5 +423,39 @@ void main() {
     await tester.tapAt(right);
     await tester.pump();
     expect(find.text('Point 2'), findsNothing);
+  });
+
+  testWidgets('a trend shows the best from before its range', (tester) async {
+    int? selected = -1;
+    Widget chart(List<TrendPoint> points) => host(
+      TrendChart(
+        points: points,
+        semanticLabel: 'Trend',
+        describe: (i) => 'Point $i',
+        onSelect: (i) => selected = i,
+      ),
+    );
+    final points = [
+      TrendPoint(DateTime(2026, 5), 80, best: 120),
+      TrendPoint(DateTime(2026, 5, 8), 85, best: 120),
+    ];
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(chart(points));
+    await tester.pumpAndSettle();
+    final axis = tester.widget<AxisChart>(find.byType(AxisChart));
+    expect(axis.y.max, greaterThanOrEqualTo(120));
+
+    // A screen reader goes from the latest point to the one before.
+    final node = find.semantics.byLabel('Trend');
+    expect(node.evaluate().single.value, 'Point 1');
+    tester.semantics.decrease(node);
+    await tester.pump();
+    expect((node.evaluate().single.value, selected), ('Point 0', 0));
+
+    // Other data drops the selection, and the owner hears of it.
+    await tester.pumpWidget(chart([...points, TrendPoint(DateTime(2026, 6), 90)]));
+    await tester.pumpAndSettle();
+    expect((node.evaluate().single.value, selected), ('Point 2', null));
+    handle.dispose();
   });
 }
