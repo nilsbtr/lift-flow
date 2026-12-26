@@ -750,16 +750,13 @@ void main() {
       Future<void> tapBody(Offset at) async {
         final map = find.byType(BodyMap);
         final scale = tester.getSize(map).height / 218;
-        // The picture starts 2 points from the left.
-        await tester.tapAt(
-          tester.getTopLeft(map) + (at - const Offset(2, 0)) * scale,
-        );
+        await tester.tapAt(tester.getTopLeft(map) + at * scale);
         await settle(tester);
       }
 
-      const chest = Offset(42, 48);
-      const back = Offset(148, 60);
-      const quads = Offset(66, 125);
+      const chest = Offset(46, 50);
+      const back = Offset(173, 50);
+      const quads = Offset(71, 125);
       await tap(tester, find.text('Main muscle'));
       await tapBody(quads);
       expect(find.byType(BodyMap), findsNothing);

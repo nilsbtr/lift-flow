@@ -357,28 +357,30 @@ void main() {
 
   test('a tap on the body finds each muscle', () {
     for (final (at, group) in const [
-      (Offset(62, 50), MuscleGroup.chest),
-      (Offset(78, 48), MuscleGroup.shoulders),
-      (Offset(79, 68), MuscleGroup.biceps),
-      (Offset(88, 88), MuscleGroup.forearms),
-      (Offset(55, 78), MuscleGroup.core),
-      (Offset(68, 125), MuscleGroup.quads),
-      (Offset(67, 175), MuscleGroup.calves),
-      // The second body, 98 further right.
-      (Offset(152, 45), MuscleGroup.back),
-      (Offset(166, 55), MuscleGroup.back),
-      (Offset(162, 75), MuscleGroup.back),
-      (Offset(152, 98), MuscleGroup.back),
-      (Offset(176, 68), MuscleGroup.triceps),
-      (Offset(160, 115), MuscleGroup.glutes),
-      (Offset(165, 140), MuscleGroup.hamstrings),
-      (Offset(164, 172), MuscleGroup.calves),
+      (Offset(68, 50), MuscleGroup.chest),
+      (Offset(85, 47), MuscleGroup.shoulders),
+      (Offset(88, 66), MuscleGroup.biceps),
+      (Offset(96, 87), MuscleGroup.forearms),
+      (Offset(61, 78), MuscleGroup.core),
+      (Offset(72, 75), MuscleGroup.core),
+      (Offset(71, 125), MuscleGroup.quads),
+      (Offset(69, 172), MuscleGroup.calves),
+      // The second body.
+      (Offset(173, 45), MuscleGroup.back),
+      (Offset(183, 70), MuscleGroup.back),
+      (Offset(172, 94), MuscleGroup.back),
+      (Offset(196, 46), MuscleGroup.shoulders),
+      (Offset(200, 66), MuscleGroup.triceps),
+      (Offset(208, 87), MuscleGroup.forearms),
+      (Offset(179, 112), MuscleGroup.glutes),
+      (Offset(184, 135), MuscleGroup.hamstrings),
+      (Offset(184, 167), MuscleGroup.calves),
     ]) {
       expect(BodyMap.muscleAt(at), group, reason: '$at');
       // The other half of the same body.
-      final middle = at.dx < 98 ? 50 : 148;
+      final middle = at.dx < 112 ? 56 : 168;
       expect(BodyMap.muscleAt(Offset(2 * middle - at.dx, at.dy)), group);
     }
-    expect(BodyMap.muscleAt(const Offset(50, 10)), isNull);
+    expect(BodyMap.muscleAt(const Offset(56, 10)), isNull);
   });
 }
