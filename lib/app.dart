@@ -16,6 +16,22 @@ import 'services/notifications.dart';
 import 'theme/app_theme.dart';
 import 'widgets/adaptive.dart';
 
+/// The light and the dark theme. They stay the same until a setting they are
+/// made from changes, or the app would fade to an equal theme on every other
+/// one and what depends on a state, like the color of an app bar, would blink.
+final _themesProvider = Provider<(ThemeData, ThemeData)>((ref) {
+  final (dynamicColor, pureBlack) = ref.watch(
+    settingsProvider.select((s) => (s.dynamicColor, s.pureBlack)),
+  );
+  final system = dynamicColor ? ref.watch(dynamicSchemesProvider) : null;
+  return system == null
+      ? (AppTheme.light(), AppTheme.dark(pureBlack: pureBlack))
+      : (
+          AppTheme.dynamicTheme(system.light),
+          AppTheme.dynamicTheme(system.dark, pureBlack: pureBlack),
+        );
+});
+
 class LiftFlowApp extends ConsumerStatefulWidget {
   const LiftFlowApp({super.key});
 
@@ -151,19 +167,13 @@ class _LiftFlowAppState extends ConsumerState<LiftFlowApp> {
     final live = ref.watch(liveWorkoutProvider);
     final router = ref.watch(routerProvider);
     _syncWakelock(settings.keepScreenOn && live != null);
-    final system = settings.dynamicColor
-        ? ref.watch(dynamicSchemesProvider)
-        : null;
+    final (light, dark) = ref.watch(_themesProvider);
 
     return MaterialApp.router(
       title: 'Lift Flow',
       debugShowCheckedModeBanner: false,
-      theme: system == null
-          ? AppTheme.light()
-          : AppTheme.dynamicTheme(system.light),
-      darkTheme: system == null
-          ? AppTheme.dark(pureBlack: settings.pureBlack)
-          : AppTheme.dynamicTheme(system.dark, pureBlack: settings.pureBlack),
+      theme: light,
+      darkTheme: dark,
       themeMode: switch (settings.themeMode) {
         ThemePref.system => ThemeMode.system,
         ThemePref.light => ThemeMode.light,
