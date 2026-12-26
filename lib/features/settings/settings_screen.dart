@@ -10,7 +10,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/bodyweight_dialog.dart';
 import '../../widgets/control_tile.dart';
 import 'appearance_settings.dart';
-import 'barbell_settings.dart';
+import 'equipment_settings.dart';
 import 'data_settings.dart';
 import 'privacy_settings.dart';
 import 'reminder_settings.dart';
@@ -40,7 +40,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const _BodySettings(),
           const RestSettings(),
           const WorkoutSettings(),
-          const BarbellSettings(),
+          const EquipmentSettings(),
           const ReminderSettings(),
           const AppearanceSettings(),
           const PrivacySettings(),

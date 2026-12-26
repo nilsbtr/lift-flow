@@ -30,12 +30,7 @@ class RepMaxCard extends StatelessWidget {
     final stacked = textScaleOf(context) > 1.3;
 
     String load(double kg) {
-      final v = fmtLoad(
-        type: exercise.trackingType,
-        mode: exercise.loadMode,
-        loadKg: kg,
-        unit: unit,
-      );
+      final v = fmtLoad(type: exercise.trackingType, loadKg: kg, unit: unit);
       return weights || kg != 0 ? '$v ${unit.label}' : v;
     }
 

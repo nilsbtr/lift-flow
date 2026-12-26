@@ -25,14 +25,8 @@ const _abbreviations = <String, List<List<String>>>{
   'db': [
     ['dumbbell'],
   ],
-  'dbs': [
-    ['dumbbell'],
-  ],
   'bb': [
     ['barbell'],
-  ],
-  'ez': [
-    ['sz', 'ez'],
   ],
   'kb': [
     ['kettlebell'],
@@ -68,17 +62,19 @@ const _abbreviations = <String, List<List<String>>>{
 
 final _separators = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 
-List<String> _tokens(String s) => [
+/// The words of a name in a common form: lower case and singular.
+List<String> exerciseWords(String s) => [
   for (final t in s.toLowerCase().split(_separators))
-    if (t.isNotEmpty) _singular(t),
+    // The EZ bar is an SZ bar in German.
+    if (t.isNotEmpty) t == 'sz' ? 'ez' : _singular(t),
 ];
 
 /// [name] without what people write differently: “Push-ups” and “Pushup” are
 /// the same exercise.
-String exerciseKey(String name) => _tokens(name).join();
+String exerciseKey(String name) => exerciseWords(name).join();
 
 String _singular(String t) =>
-    t.length > 3 && t.endsWith('s') && !t.endsWith('ss')
+    t.length > 2 && t.endsWith('s') && !t.endsWith('ss')
     ? t.substring(0, t.length - 1)
     : t;
 
@@ -91,16 +87,17 @@ double? matchScore(
   String query, {
   CustomEquipmentById custom = const {},
 }) {
-  final words = _tokens(query);
+  final words = exerciseWords(query);
   if (words.isEmpty) return 0;
-  final name = _tokens(e.name);
+  final name = exerciseWords(e.name);
   final other = [
-    ..._tokens(equipmentLabel(e, custom)),
+    ...exerciseWords(equipmentLabel(e, custom)),
     if (e.trackingType == TrackingType.bodyweight) 'bodyweight',
+    if (e.trackingType == TrackingType.reps) 'reps',
     if (e.trackingType == TrackingType.duration) 'time',
     if (e.trackingType == TrackingType.distance) 'distance',
-    ..._tokens(e.muscleGroup.label),
-    for (final g in e.secondaryMuscles) ..._tokens(g.label),
+    ...exerciseWords(e.muscleGroup.label),
+    for (final g in e.secondaryMuscles) ...exerciseWords(g.label),
   ];
   var score = 0.0;
   for (final w in words) {
@@ -127,7 +124,7 @@ double? matchScore(
       score += best;
     }
   }
-  if (_tokens(e.name).join(' ').startsWith(words.join(' '))) score += 1;
+  if (exerciseWords(e.name).join(' ').startsWith(words.join(' '))) score += 1;
   return score;
 }
 
@@ -203,7 +200,7 @@ RankedExercises rankExercises(
       if (group == null || e.muscleGroup == group) e,
   ];
 
-  if (_tokens(query).isNotEmpty) {
+  if (exerciseWords(query).isNotEmpty) {
     final scored = <(Exercise, double)>[
       for (final e in pool)
         if (matchScore(e, query, custom: custom) case final s?) (e, s),

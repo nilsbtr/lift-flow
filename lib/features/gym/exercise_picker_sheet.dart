@@ -138,7 +138,11 @@ class _ExercisePickerSheetState extends ConsumerState<ExercisePickerSheet> {
       return Navigator.pop(context, [created]);
     }
     setState(() {
-      _selected.add(created);
+      // It may have got the name of a chosen suggestion.
+      final key = exerciseKey(created.name);
+      _selected
+        ..removeWhere((e) => e.isSuggestion && exerciseKey(e.name) == key)
+        ..add(created);
       _query.clear();
     });
   }

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../domain/set_plan.dart';
+import '../domain/units.dart';
 import '../domain/supersets.dart';
 import 'database.dart';
 
@@ -353,7 +354,8 @@ class TemplateRepository {
           for (final s in sets)
             if (!s.setType.isWarmup) ?s.reps,
         ]..sort();
-        if (reps.isNotEmpty) {
+        // More can be logged than planned.
+        if (reps.isNotEmpty && reps.last <= kMaxPlannedReps) {
           range = (
             min: reps.first,
             max: reps.last == reps.first ? null : reps.last,

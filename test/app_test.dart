@@ -43,16 +43,16 @@ void main() {
       expect(parseRepsRange('abc'), isNull);
     });
 
-    test('fmtLoad for bodyweight modes', () {
-      String f(LoadMode m, double? kg) => fmtLoad(
+    test('fmtLoad on top of the body weight', () {
+      String f(double? kg) => fmtLoad(
         type: TrackingType.bodyweight,
-        mode: m,
         loadKg: kg,
         unit: WeightUnit.kg,
       );
-      expect(f(LoadMode.none, null), 'BW');
-      expect(f(LoadMode.added, 10), '+10');
-      expect(f(LoadMode.assisted, -20), '${kMinus}20');
+      expect(f(null), 'BW');
+      expect(f(0), 'BW');
+      expect(f(10), '+10');
+      expect(f(-20), '${kMinus}20');
     });
 
     test('fmtClock / fmtDuration', () {

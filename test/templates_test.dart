@@ -979,6 +979,28 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
     });
 
+    testWidgets('screen readers hear that targets are per side', (
+      tester,
+    ) async {
+      narrow(tester);
+      final items = (await tester.runAsync(() async {
+        settings = await SettingsRepository(db).get();
+        final lunge = await exercise(db, 'Lunge');
+        return [
+          TemplateItem(
+            exercise: lunge.copyWith(perSide: true),
+            sets: const [SetPlan(repsMin: 8, repsMax: 12)],
+          ),
+        ];
+      }))!;
+      await tester.pumpWidget(app(TemplateEditorScreen(initialItems: items)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lunge'));
+      await tester.pumpAndSettle();
+      expect(field('Min reps per side', '1'), findsOneWidget);
+      expect(field('Max reps per side', '1'), findsOneWidget);
+    });
+
     testWidgets('a set keeps its fields when others come and go', (
       tester,
     ) async {

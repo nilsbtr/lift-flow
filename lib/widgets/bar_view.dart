@@ -27,7 +27,7 @@ class BarView extends StatelessWidget {
   /// Loads the right end only. The other one is drawn as a pivot.
   final bool oneEnd;
 
-  /// Draws the bends of an SZ bar.
+  /// Draws the bends of an EZ bar.
   final bool curved;
 
   static const double height = 40;

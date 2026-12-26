@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
+import '../domain/equipment.dart';
 import '../domain/records.dart';
 import '../domain/units.dart';
 import '../theme/app_icons.dart';
@@ -40,11 +41,11 @@ class SetList extends StatelessWidget {
       for (final s in sets)
         setParts(
           type: exercise.trackingType,
-          mode: exercise.loadMode,
           loadKg: s.loadKg,
           reps: s.reps,
           durationSeconds: s.durationSeconds,
           distanceM: s.distanceM,
+          distanceUnit: exercise.distanceIn(unit),
           unit: unit,
         ),
     ];

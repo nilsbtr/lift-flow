@@ -7,8 +7,8 @@ import '../../domain/units.dart';
 import '../../providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/picker.dart';
-import '../gym/exercise_editor_sheet.dart';
 import '../gym/exercise_picker_sheet.dart';
+import 'edit_exercise.dart';
 import 'set_menu_sheet.dart';
 import 'workout_controller.dart';
 
@@ -50,11 +50,6 @@ class ExerciseMenu extends ConsumerWidget {
     final ex = exercise;
     final provider = workoutEditorProvider(workoutId);
     final editor = ref.read(provider.notifier);
-
-    Future<void> edit() async {
-      final updated = await showExerciseEditor(context, existing: ex.exercise);
-      if (updated != null) editor.refreshExercise(updated);
-    }
 
     Future<void> setRest() async {
       final rest = await showDialog<({int? seconds})>(
@@ -133,7 +128,10 @@ class ExerciseMenu extends ConsumerWidget {
       tooltip: 'Exercise options',
       onCard: true,
       actions: [
-        MenuAction('Edit exercise', edit),
+        MenuAction(
+          'Edit exercise',
+          () => editExercise(context, ref, ex.exercise, workoutId: workoutId),
+        ),
         MenuAction(
           ex.note == null ? 'Add note' : 'Edit note',
           () => editExerciseNote(context, editor, ex),

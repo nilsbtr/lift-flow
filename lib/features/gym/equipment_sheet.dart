@@ -6,6 +6,7 @@ import '../../data/exercise_repository.dart';
 import '../../domain/loading.dart';
 import '../../domain/units.dart';
 import '../../providers.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import 'exercise_form.dart';
@@ -19,6 +20,26 @@ Future<CustomEquipment?> showEquipmentSheet(
   form: true,
   (_) => _EquipmentSheet(existing: existing),
 );
+
+/// Opens custom equipment, with its bar weight if it has one.
+class EquipmentButton extends ConsumerWidget {
+  const EquipmentButton(this.equipment, {super.key});
+  final CustomEquipment equipment;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final q = equipment;
+    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
+    final bar = q.barWeightKg ?? 0;
+    return LinkButton(
+      bar > 0
+          ? '${q.name}: ${fmtWeight(bar, unit)} ${unit.label}'
+          : 'Edit ${q.name}',
+      icon: AppIcons.edit,
+      onPressed: () => showEquipmentSheet(context, existing: q),
+    );
+  }
+}
 
 class _EquipmentSheet extends ConsumerStatefulWidget {
   const _EquipmentSheet({this.existing});
@@ -163,7 +184,7 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
               textCapitalization: TextCapitalization.sentences,
               maxLength: 40,
               decoration: InputDecoration(
-                hintText: 'Name, e.g. Trap bar',
+                hintText: 'Name, e.g. Trap bar or Smith machine',
                 errorText: _nameError,
                 counterText: '',
               ),
@@ -172,7 +193,7 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
           ),
           const SizedBox(height: Space.sm),
           FormSwitch(
-            title: 'Takes plates',
+            title: 'Loaded with plates',
             subtitle: 'Shows which plates to load on each side.',
             value: _plates,
             onChanged: (v) => setState(() {
@@ -182,13 +203,17 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
           ),
           const SizedBox(height: Space.sm),
           LabeledField(
-            _plates ? 'Weight without plates' : 'Smallest weight step',
+            _plates
+                ? 'Weight without plates'
+                : 'Smallest weight step (optional)',
             field: NumberField(
               key: ValueKey(_plates),
               controller: _plates ? _bar : _step,
               focusNode: _weightFocus,
               unit: _unit.label,
-              hint: _plates ? 'E.g. 20' : usual,
+              hint: _plates
+                  ? 'E.g. ${_unit == WeightUnit.lb ? 45 : 20}'
+                  : usual,
               error: _weightError,
               onChanged: (_) => setState(() => _weightError = null),
               onSubmitted: _save,
@@ -198,8 +223,7 @@ class _EquipmentSheetState extends ConsumerState<_EquipmentSheet> {
             _plates
                 ? 'Part of the weight you log. Enter 0 if you only count the '
                       'plates.'
-                : 'For suggested increases. Leave it empty for '
-                      '$usual ${_unit.label}.',
+                : 'For suggested increases, $usual ${_unit.label} if empty.',
           ),
           const SizedBox(height: Space.sm),
         ],

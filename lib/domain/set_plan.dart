@@ -1,6 +1,8 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 
 import '../data/database.dart';
+import 'equipment.dart';
 import 'units.dart';
 
 /// Most sets one exercise of a template can have.
@@ -72,11 +74,12 @@ class SetPlan {
     metres: metres != null ? metres() : this.metres,
   );
 
-  /// This plan without what [e] doesn't record, or a load it can't have.
+  /// This plan without what [e] doesn't record, or a type or load it can't
+  /// have.
   SetPlan fitting(Exercise e) {
     final t = e.trackingType;
     return SetPlan(
-      type: type,
+      type: setTypeFits(e, type) ? type : SetType.normal,
       loadKg: fitsLoad(e, loadKg) ? loadKg : null,
       repsMin: t.hasReps ? repsMin : null,
       repsMax: t.hasReps && type != SetType.amrap ? repsMax : null,
@@ -136,6 +139,20 @@ extension PlannedSet on WorkoutSet {
     seconds: targetSeconds,
     metres: targetDistanceM,
   );
+
+  /// This open set without the type and the targets that [e] can't have.
+  WorkoutSet fitting(Exercise e) {
+    final p = plan.fitting(e);
+    return copyWith(
+      setType: setTypeFits(e, setType) ? setType : SetType.normal,
+      targetType: Value(targetType == null ? null : p.type),
+      targetLoadKg: Value(p.loadKg),
+      targetRepsMin: Value(p.repsMin),
+      targetRepsMax: Value(p.repsMax),
+      targetSeconds: Value(p.seconds),
+      targetDistanceM: Value(p.metres),
+    );
+  }
 }
 
 /// Reps from a min and a max field, whatever is in them: a lone max is the
@@ -190,7 +207,7 @@ String fmtPlan(SetPlan p, Exercise e, WeightUnit unit) {
   final load = kg == null
       ? null
       : '$sign${fmtWeight(kg.abs(), unit)} ${unit.label}';
-  final du = DistanceUnit.of(unit, e.loadMode);
+  final du = e.distanceIn(unit);
   final value = switch (e.trackingType) {
     TrackingType.duration => p.seconds == null ? '' : fmtHms(p.seconds!),
     TrackingType.distance =>

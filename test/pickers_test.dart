@@ -58,10 +58,15 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final settings = db == null
+        ? null
+        : await tester.runAsync(SettingsRepository(db).get);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           if (db != null) databaseProvider.overrideWithValue(db),
+          if (settings != null)
+            initialSettingsProvider.overrideWithValue(settings),
           exercisesProvider.overrideWith((ref) => Stream.value(own ?? library)),
           archivedExercisesProvider.overrideWith(
             (ref) => Stream.value([
@@ -320,14 +325,45 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     await tester.tap(tile('Plank'));
-    await create('Farmer hold');
+    await create('Grip thing');
     expect(picked, isNull);
     await tester.tap(find.text('Add 2'));
     await tester.pumpAndSettle();
     expect(
       [for (final e in picked! as List<Exercise>) e.name],
-      ['Plank', 'Farmer hold'],
+      ['Plank', 'Grip thing'],
     );
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(db.close);
+  });
+
+  testWidgets('one created under the name of a chosen suggestion replaces it', (
+    tester,
+  ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    Object? picked;
+    await pump(
+      tester,
+      (c) => showExercisePicker(c),
+      db: db,
+      size: tall,
+      result: (r) => picked = r,
+    );
+    await search(tester, 'Overhead press');
+    await tester.tap(tile('Overhead press'));
+    await search(tester, 'Grip thing');
+    await tester.tap(find.text('Create “Grip thing”'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Overhead press');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add 1'));
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+    final e = (picked! as List<Exercise>).single;
+    expect((e.name, e.isSuggestion), ('Overhead press', false));
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(db.close);
   });

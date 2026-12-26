@@ -19,6 +19,7 @@ import 'package:lift_flow/features/gym/exercise_editor_sheet.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/widgets/body_map.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -61,7 +62,13 @@ void main() {
         expect((trap.name, trap.barWeightKg), ('Trap bar', 25));
         final taken = throwsA(isA<DuplicateNameException>());
         await expectLater(equipment.save(name: 'trap BAR'), taken);
-        await expectLater(equipment.save(name: 'sz bar'), taken);
+        await expectLater(equipment.save(name: 'ez bar'), taken);
+        // A built-in kind that came later may have the same name.
+        final id = await db
+            .into(db.customEquipments)
+            .insert(CustomEquipmentsCompanion.insert(name: 'Band'));
+        await equipment.save(id: id, name: 'Band', stepKg: 1);
+        await expectLater(equipment.save(id: trap.id, name: 'Band'), taken);
         // Keeping its own name is fine, and plates rule out a step.
         final edited = await equipment.save(
           id: trap.id,
@@ -73,10 +80,10 @@ void main() {
           (edited.id, edited.barWeightKg, edited.stepKg),
           (trap.id, 30, null),
         );
-        await equipment.save(name: 'band', stepKg: 5);
+        await equipment.save(name: 'tube', stepKg: 5);
         expect(
           [for (final q in (await equipment.all()).values) q.name],
-          ['band', 'Trap bar'],
+          ['Band', 'Trap bar', 'tube'],
         );
       },
     );
@@ -115,7 +122,7 @@ void main() {
 
     test('bar, step, label and search follow the equipment', () async {
       final trap = await equipment.save(name: 'Trap bar', barWeightKg: 25);
-      final band = await equipment.save(name: 'Band', stepKg: 1);
+      final band = await equipment.save(name: 'Tube', stepKg: 1);
       final custom = {trap.id: trap, band.id: band};
       final s = await SettingsRepository(db).get();
       final onTrap = await create(Equipment.other, customId: trap.id);
@@ -133,8 +140,8 @@ void main() {
       expect(loadingOf(machine, s, custom), (barKg: null, stepKg: 2.5));
 
       expect(exerciseSubtitle(onTrap, custom), 'Trap bar');
-      expect(exerciseSubtitle(onTrap), 'Other');
-      expect(exerciseSubtitle(sz), 'SZ bar');
+      expect(exerciseSubtitle(onTrap), 'Weights');
+      expect(exerciseSubtitle(sz), 'EZ bar');
       List<String> find(String q) => [
         for (final e in rankExercises(
           [onTrap, onBand, sz, machine],
@@ -148,7 +155,7 @@ void main() {
       expect(find('sz'), ['Preacher curl']);
     });
 
-    test('a backup keeps custom equipment and the SZ bar', () async {
+    test('a backup keeps custom equipment and the EZ bar', () async {
       final trap = await equipment.save(name: 'Trap bar', barWeightKg: 25);
       await create(Equipment.other, customId: trap.id);
       await SettingsRepository(db)
@@ -185,6 +192,19 @@ void main() {
         () => parseBackup(encode(json()..['equipment'] = <Object?>[])),
         throwsA(isA<BackupFormatException>()),
       );
+    });
+
+    test('a backup may hold equipment with a built-in name', () async {
+      await db.batch((b) {
+        b.insertAll(db.customEquipments, [
+          CustomEquipmentsCompanion.insert(name: 'Band'),
+          CustomEquipmentsCompanion.insert(name: 'EZ bar'),
+        ]);
+      });
+      final backup = BackupService(db);
+      await backup.import(await backup.export());
+      final names = [for (final q in (await equipment.all()).values) q.name];
+      expect(names, ['Band', 'EZ bar']);
     });
 
     test('CSV names custom equipment', () async {
@@ -289,19 +309,19 @@ void main() {
       ),
     );
     await tap(find.text('Open'));
-    await tester.enterText(find.byType(TextField).first, 'Deadlift');
+    await tester.enterText(find.byType(TextField).first, 'Zercher thing');
     await tap(find.text('Main muscle'));
     await tap(find.widgetWithText(ListTile, 'Back'));
 
-    // The SZ bar shows its weight and can be changed on the spot.
-    await tap(find.widgetWithText(ChoiceChip, 'SZ bar'));
+    // The EZ bar shows its weight and can be changed on the spot.
+    await tap(find.widgetWithText(ChoiceChip, 'EZ bar'));
     await tap(find.text('Bar: 10 kg'));
     await tester.enterText(find.byType(TextField).last, '7.5');
     await tap(find.text('Save'));
     expect(find.text('Bar: 7.5 kg'), findsOneWidget);
 
     await tap(find.text('Add your own'));
-    await tap(find.text('Takes plates'));
+    await tap(find.text('Loaded with plates'));
     await tap(find.text('Add'));
     expect(find.text('Give it a name'), findsOneWidget);
     expect(find.text('Enter a weight'), findsOneWidget);
@@ -314,7 +334,7 @@ void main() {
           .selected,
       isTrue,
     );
-    expect(find.text('Edit Trap bar'), findsOneWidget);
+    expect(find.text('Trap bar: 25 kg'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'Other'), findsNothing);
 
     await tap(find.text('Create'));
@@ -326,12 +346,41 @@ void main() {
     ))!;
     expect(
       (e.name, e.equipment, e.customEquipmentId),
-      ('Deadlift', Equipment.other, q.id),
+      ('Zercher thing', Equipment.other, q.id),
     );
     expect((q.name, q.barWeightKg), ('Trap bar', 25));
 
     await tester.pumpWidget(const SizedBox());
     await settle();
     await tester.runAsync(db.close);
+  });
+
+  test('a tap on the body finds each muscle', () {
+    for (final (at, group) in const [
+      (Offset(68, 50), MuscleGroup.chest),
+      (Offset(85, 47), MuscleGroup.shoulders),
+      (Offset(88, 66), MuscleGroup.biceps),
+      (Offset(96, 87), MuscleGroup.forearms),
+      (Offset(61, 78), MuscleGroup.core),
+      (Offset(72, 75), MuscleGroup.core),
+      (Offset(71, 125), MuscleGroup.quads),
+      (Offset(69, 172), MuscleGroup.calves),
+      // The second body.
+      (Offset(173, 45), MuscleGroup.back),
+      (Offset(183, 70), MuscleGroup.back),
+      (Offset(172, 94), MuscleGroup.back),
+      (Offset(196, 46), MuscleGroup.shoulders),
+      (Offset(200, 66), MuscleGroup.triceps),
+      (Offset(208, 87), MuscleGroup.forearms),
+      (Offset(179, 112), MuscleGroup.glutes),
+      (Offset(184, 135), MuscleGroup.hamstrings),
+      (Offset(184, 167), MuscleGroup.calves),
+    ]) {
+      expect(BodyMap.muscleAt(at), group, reason: '$at');
+      // The other half of the same body.
+      final middle = at.dx < 112 ? 56 : 168;
+      expect(BodyMap.muscleAt(Offset(2 * middle - at.dx, at.dy)), group);
+    }
+    expect(BodyMap.muscleAt(const Offset(56, 10)), isNull);
   });
 }

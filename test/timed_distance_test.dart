@@ -11,6 +11,7 @@ import 'package:lift_flow/data/exercise_repository.dart';
 import 'package:lift_flow/data/settings_repository.dart';
 import 'package:lift_flow/data/workout_repository.dart';
 import 'package:lift_flow/domain/equipment.dart';
+import 'package:lift_flow/domain/exercise_catalog.dart';
 import 'package:lift_flow/domain/exercise_search.dart';
 import 'package:lift_flow/domain/records.dart';
 import 'package:lift_flow/domain/set_plan.dart';
@@ -207,11 +208,24 @@ void main() {
       expect(parseHms(hmsInput('130')), 90);
     });
 
-    test('the distance unit follows kg or lb and whether there is a load', () {
-      expect(DistanceUnit.of(WeightUnit.kg, LoadMode.none), DistanceUnit.km);
-      expect(DistanceUnit.of(WeightUnit.kg, LoadMode.added), DistanceUnit.m);
-      expect(DistanceUnit.of(WeightUnit.lb, LoadMode.none), DistanceUnit.mi);
-      expect(DistanceUnit.of(WeightUnit.lb, LoadMode.added), DistanceUnit.yd);
+    test('the distance unit follows kg or lb, the load and the exercise', () {
+      Exercise e(LoadMode mode, [DistanceUnit? own]) => exerciseCatalog.first
+          .copyWith(
+            trackingType: dist,
+            loadMode: mode,
+            distanceUnit: Value(own),
+          );
+      const kg = WeightUnit.kg;
+      const lb = WeightUnit.lb;
+      expect(e(LoadMode.none).distanceIn(kg), DistanceUnit.km);
+      expect(e(LoadMode.added).distanceIn(kg), DistanceUnit.m);
+      expect(e(LoadMode.none).distanceIn(lb), DistanceUnit.mi);
+      expect(e(LoadMode.added).distanceIn(lb), DistanceUnit.yd);
+      // Swims and sprints without a load are short too.
+      expect(e(LoadMode.none, DistanceUnit.m).distanceIn(kg), DistanceUnit.m);
+      // Rowers count metres everywhere, and runners in Britain miles.
+      expect(e(LoadMode.none, DistanceUnit.m).distanceIn(lb), DistanceUnit.m);
+      expect(e(LoadMode.none, DistanceUnit.mi).distanceIn(kg), DistanceUnit.mi);
     });
 
     test('distances are stored in metres', () {
@@ -248,34 +262,40 @@ void main() {
     test('fmtSet shows time and distance sets', () {
       String f(
         TrackingType type, {
-        LoadMode mode = LoadMode.none,
         double? kg,
         int? reps,
         int? secs,
         double? metres,
+        DistanceUnit? distance,
         WeightUnit unit = WeightUnit.kg,
       }) => fmtSet(
         type: type,
-        mode: mode,
         loadKg: kg,
         reps: reps,
         durationSeconds: secs,
         distanceM: metres,
+        distanceUnit: distance,
         unit: unit,
       );
       expect(f(time, secs: 90), '1:30');
       expect(f(time), '–');
-      expect(f(time, mode: LoadMode.added, kg: 20, secs: 90), '20 $kTimes 1:30');
-      expect(f(time, mode: LoadMode.added, kg: 0, secs: 90), '1:30');
+      expect(f(time, kg: 20, secs: 90), '20 $kTimes 1:30');
+      expect(f(time, kg: 0, secs: 90), '1:30');
       expect(f(dist, metres: 5000), '5 km');
       expect(f(dist, metres: 5000, secs: 1650), '5 km in 27:30');
       expect(f(dist, metres: 5000, unit: WeightUnit.lb), '3.11 mi');
       expect(
-        f(dist, mode: LoadMode.added, kg: 40, metres: 30, secs: 25),
+        f(dist, distance: DistanceUnit.m, kg: 40, metres: 30, secs: 25),
         '40 $kTimes 30 m in 0:25',
       );
       expect(
-        f(dist, mode: LoadMode.added, kg: 40, metres: 30, unit: WeightUnit.lb),
+        f(
+          dist,
+          distance: DistanceUnit.yd,
+          kg: 40,
+          metres: 30,
+          unit: WeightUnit.lb,
+        ),
         '88.18 $kTimes 32.81 yd',
       );
     });
@@ -285,7 +305,6 @@ void main() {
       expect(
         fmtSet(
           type: time,
-          mode: LoadMode.none,
           loadKg: 80,
           reps: 8,
           unit: WeightUnit.kg,
@@ -295,7 +314,6 @@ void main() {
       expect(
         fmtSet(
           type: time,
-          mode: LoadMode.none,
           loadKg: null,
           reps: 12,
           unit: WeightUnit.kg,
@@ -306,7 +324,6 @@ void main() {
       expect(
         fmtSet(
           type: TrackingType.weights,
-          mode: LoadMode.none,
           loadKg: null,
           reps: null,
           durationSeconds: 60,
@@ -318,7 +335,6 @@ void main() {
       expect(
         fmtSet(
           type: TrackingType.weights,
-          mode: LoadMode.none,
           loadKg: 80,
           reps: 8,
           unit: WeightUnit.kg,
@@ -328,7 +344,6 @@ void main() {
       expect(
         fmtSet(
           type: TrackingType.bodyweight,
-          mode: LoadMode.none,
           loadKg: null,
           reps: null,
           unit: WeightUnit.kg,
@@ -768,12 +783,12 @@ void main() {
       expect(fmtMetric(TrendMetric.distance, 5000, kg), '5 km');
       expect(fmtMetric(TrendMetric.distance, 5000, lb), '3.11 mi');
       expect(
-        fmtMetric(TrendMetric.totalDistance, 90, kg, mode: LoadMode.added),
+        fmtMetric(TrendMetric.totalDistance, 90, kg, distance: DistanceUnit.m),
         '90 m',
       );
       expect(fmtMetric(TrendMetric.pace, 5000 / 1650, kg), '5:30 /km');
       expect(
-        fmtMetric(TrendMetric.pace, 1, kg, mode: LoadMode.added),
+        fmtMetric(TrendMetric.pace, 1, kg, distance: DistanceUnit.m),
         '1:40 /100 m',
       );
       expect(fmtMetricDelta(TrendMetric.time, 15, kg), '+0:15');
@@ -786,7 +801,7 @@ void main() {
       expect(metricDisplay(TrendMetric.time, 90, lb), 90);
       expect(metricDisplay(TrendMetric.distance, 5000, kg), 5);
       expect(
-        metricDisplay(TrendMetric.distance, 50, kg, mode: LoadMode.added),
+        metricDisplay(TrendMetric.distance, 50, kg, distance: DistanceUnit.m),
         50,
       );
       expect(metricDisplay(TrendMetric.pace, 3, kg), 3);
@@ -1028,8 +1043,8 @@ void main() {
       final backup = BackupService(db);
       final bytes = await backup.export();
       final json = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
-      expect(kBackupVersion, 7);
-      expect(json['version'], 7);
+      expect(kBackupVersion, 8);
+      expect(json['version'], 8);
       expect(
         [
           for (final e in json['exercises']! as List<Object?>)
@@ -1051,11 +1066,11 @@ void main() {
           for (final e in loaded.exercises)
             fmtSet(
               type: e.exercise.trackingType,
-              mode: e.exercise.loadMode,
               loadKg: e.sets.single.loadKg,
               reps: e.sets.single.reps,
               durationSeconds: e.sets.single.durationSeconds,
               distanceM: e.sets.single.distanceM,
+              distanceUnit: e.exercise.distanceIn(WeightUnit.kg),
               unit: WeightUnit.kg,
             ),
         ];
@@ -1349,20 +1364,20 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(find.text('Load'), findsNothing);
+    expect(find.text('Unweighted'), findsNothing);
     await tester.ensureVisible(find.text('Time'));
     await tester.tap(find.text('Time'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.widgetWithText(ChoiceChip, 'No weight'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'Extra weight'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Unweighted'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Weighted'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'Assisted'), findsNothing);
-    expect(find.textContaining('Enter the time of one side'), findsOneWidget);
+    expect(find.text('Time per side'), findsOneWidget);
+    expect(find.text('Distance in'), findsNothing);
     await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Dumbbell'));
     await tester.tap(find.widgetWithText(ChoiceChip, 'Dumbbell'));
     await tester.pumpAndSettle();
-    expect(find.text('Two dumbbells'), findsNothing);
-    expect(find.text('One side at a time'), findsOneWidget);
+    expect(find.text('Each of two'), findsNothing, reason: 'no weight');
   });
 
   testWidgets('logging a plank with the keyboard and the stopwatch', (

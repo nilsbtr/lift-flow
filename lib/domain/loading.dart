@@ -30,7 +30,7 @@ List<double> _toKg(List<double> values, WeightUnit unit) => [
 double defaultBarKg(WeightUnit unit) =>
     unitToKg(unit == WeightUnit.kg ? 20 : 45, unit);
 
-/// SZ bar used when none is set: 10 kg or 25 lb.
+/// EZ bar used when none is set: 10 kg or 25 lb.
 double defaultSzBarKg(WeightUnit unit) =>
     unitToKg(unit == WeightUnit.kg ? 10 : 25, unit);
 
@@ -130,7 +130,7 @@ class BarSetup {
 
   final PlateEntry entry;
 
-  /// Whether the bar is an SZ bar.
+  /// Whether the bar is an EZ bar.
   final bool curved;
 
   bool get oneEnd => entry == PlateEntry.oneEnd;

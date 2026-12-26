@@ -9,7 +9,7 @@ import '../domain/set_plan.dart';
 import '../domain/units.dart';
 import 'database.dart';
 
-const int kBackupVersion = 7;
+const int kBackupVersion = 8;
 const int kMaxBackupBytes = 20 * 1024 * 1024;
 
 class BackupFormatException implements Exception {
@@ -107,6 +107,7 @@ class BackupService {
             'secondaryMuscles': [for (final g in e.secondaryMuscles) g.name],
             'takesPlates': e.takesPlates,
             'plateEntry': e.plateEntry.name,
+            'distanceUnit': e.distanceUnit?.name,
           },
       ],
       'folders': [
@@ -454,16 +455,19 @@ int? _restOrNull(Map<String, Object?> m) =>
 
 /// An assisted exercise has a negative target.
 double? _targetOrNull(Map<String, Object?> m, [String k = 'targetWeightKg']) =>
-    _numOrNull(m, k, min: -2000, max: 2000);
+    _numOrNull(m, k, min: -kMaxSetKg, max: kMaxSetKg);
 
+/// Older versions could plan as many reps as had been logged. More than
+/// [kMaxPlannedReps] are no target.
 ({int? min, int? max}) _repsOrNull(
   Map<String, Object?> m,
   String minKey,
   String maxKey,
 ) {
-  final min = _intOrNull(m, minKey, min: 1, max: 100);
-  final max = _intOrNull(m, maxKey, min: 1, max: 100);
+  final min = _intOrNull(m, minKey, min: 1, max: kMaxSetReps);
+  final max = _intOrNull(m, maxKey, min: 1, max: kMaxSetReps);
   if (min != null && max != null && max < min) _fail('invalid reps range');
+  if ((max ?? min ?? 0) > kMaxPlannedReps) return (min: null, max: null);
   return (min: min, max: max);
 }
 
@@ -527,6 +531,7 @@ ParsedBackup parseBackup(Uint8List bytes) {
   final v5 = version >= 5;
   final v6 = version >= 6;
   final v7 = version >= 7;
+  final v8 = version >= 8;
 
   // Settings
   final s = _map(m['settings'], 'settings');
@@ -576,11 +581,10 @@ ParsedBackup parseBackup(Uint8List bytes) {
     ),
   );
 
-  // Custom equipment
+  // Custom equipment. It may have the name of a built-in kind that was added
+  // later.
   final equipmentIds = <int>{};
-  final equipmentNames = {
-    for (final q in Equipment.values) q.label.toLowerCase(),
-  };
+  final equipmentNames = <String>{};
   final equipment = <CustomEquipmentsCompanion>[];
   for (final raw in v5 ? _list(m, 'equipment') : const <Object?>[]) {
     final q = _map(raw, 'equipment');
@@ -602,7 +606,7 @@ ParsedBackup parseBackup(Uint8List bytes) {
   }
 
   // Exercises
-  final exerciseInfo = <int, (TrackingType, LoadMode)>{};
+  final exerciseTypes = <int, TrackingType>{};
   final names = <String>{};
   final exercises = <ExercisesCompanion>[];
   for (final raw in _list(m, 'exercises')) {
@@ -611,12 +615,10 @@ ParsedBackup parseBackup(Uint8List bytes) {
     final name = _str(e, 'name', min: 1, max: 60).trim();
     if (name.isEmpty) _fail('exercise name is empty');
     if (!names.add(name.toLowerCase())) _fail('duplicate exercise “$name”');
-    if (exerciseInfo.containsKey(id)) _fail('duplicate exercise id $id');
+    if (exerciseTypes.containsKey(id)) _fail('duplicate exercise id $id');
     final type = _enum(TrackingType.values, e, 'trackingType');
-    final mode = type == TrackingType.weights
-        ? LoadMode.none
-        : _enum(LoadMode.values, e, 'loadMode');
-    exerciseInfo[id] = (type, mode);
+    final mode = _enum(LoadMode.values, e, 'loadMode').forType(type);
+    exerciseTypes[id] = type;
     final group = _enum(MuscleGroup.values, e, 'muscleGroup');
     final kind = v3
         ? _enum(Equipment.values, e, 'equipment')
@@ -647,13 +649,18 @@ ParsedBackup parseBackup(Uint8List bytes) {
         plateEntry: Value(
           v6 ? _enum(PlateEntry.values, e, 'plateEntry') : PlateEntry.total,
         ),
+        distanceUnit: Value(
+          v8 && e['distanceUnit'] != null
+              ? _enum(DistanceUnit.values, e, 'distanceUnit')
+              : null,
+        ),
       ),
     );
   }
 
   int exerciseRef(Map<String, Object?> m) {
     final id = _int(m, 'exerciseId');
-    if (!exerciseInfo.containsKey(id)) _fail('unknown exercise id $id');
+    if (!exerciseTypes.containsKey(id)) _fail('unknown exercise id $id');
     return id;
   }
 
@@ -784,7 +791,7 @@ ParsedBackup parseBackup(Uint8List bytes) {
     for (final rawEx in _list(w, 'exercises')) {
       final e = _map(rawEx, 'workout exercise');
       final exId = exerciseRef(e);
-      final (type, mode) = exerciseInfo[exId]!;
+      final type = exerciseTypes[exId]!;
       // Before version 7 the targets were those of the exercise.
       final legacyReps = v7
           ? null
@@ -792,14 +799,12 @@ ParsedBackup parseBackup(Uint8List bytes) {
       final sets = <WorkoutSetsCompanion>[];
       for (final rawSet in _list(e, 'sets')) {
         final st = _map(rawSet, 'set');
-        final load = _numOrNull(st, 'loadKg', min: -2000, max: 2000);
-        final ok = switch ((type, mode)) {
-          (TrackingType.weights, _) => load == null || load >= 0,
-          (_, LoadMode.none) => load == null || load == 0,
-          (_, LoadMode.added) => load == null || load >= 0,
-          (_, LoadMode.assisted) => load == null || load <= 0,
-        };
-        if (!ok) _fail('set load does not match exercise type');
+        final load = _numOrNull(st, 'loadKg', min: -kMaxSetKg, max: kMaxSetKg);
+        // Older versions let the load mode change after sets were logged, so
+        // any sign is fine on top of the body weight.
+        if (type == TrackingType.weights && load != null && load < 0) {
+          _fail('set load does not match exercise type');
+        }
         final setType = switch (version) {
           1 => SetType.normal,
           2 => _bool(st, 'isWarmup') ? SetType.warmup : SetType.normal,
@@ -814,19 +819,16 @@ ParsedBackup parseBackup(Uint8List bytes) {
           WorkoutSetsCompanion.insert(
             workoutExerciseId: 0,
             position: _int(st, 'position', min: 0),
-            loadKg: Value(
-              type != TrackingType.weights && mode == LoadMode.none
-                  ? null
-                  : load,
-            ),
-            reps: Value(_intOrNull(st, 'reps', min: 0, max: 1000)),
+            // Reps only has none, and it wouldn’t show.
+            loadKg: Value(type == TrackingType.reps ? null : load),
+            reps: Value(_intOrNull(st, 'reps', min: 0, max: kMaxSetReps)),
             isCompleted: Value(_bool(st, 'isCompleted')),
             completedAt: Value(_dateOrNull(st, 'completedAt')),
             setType: Value(setType),
             rpe: Value(v3 ? _numOrNull(st, 'rpe', min: 1, max: 10) : null),
             note: Value(v3 ? _strOrNull(st, 'note', max: 500) : null),
             durationSeconds: Value(
-              v3 ? _intOrNull(st, 'durationSeconds', min: 0, max: 86400) : null,
+              v3 ? _intOrNull(st, 'durationSeconds', min: 0, max: kMaxSetSeconds) : null,
             ),
             distanceM: Value(
               v3 ? _numOrNull(st, 'distanceM', min: 0, max: 1000000) : null,

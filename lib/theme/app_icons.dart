@@ -16,7 +16,7 @@ class AppIconData {
 /// solid for active states. The free set has no icon of its own for these, so
 /// they follow the shapes it draws inside others:
 /// - plus, minus and close: `zoom-in` and `incorrect-password`
-/// - arrow_left and sort: the arrowhead of `login-1`, flatter
+/// - arrow_left, arrow_right and sort: the arrowhead of `login-1`, flatter
 /// - chevron_right: `increase-indent`, flatter
 /// - more and drag: the dots of `dice-5`; list: with the rows of
 ///   `horizontal-slider-2`
@@ -30,6 +30,7 @@ abstract final class AppIcons {
   static const close = AppIconData('close');
   static const chevronRight = AppIconData('chevron_right');
   static const arrowLeft = AppIconData('arrow_left');
+  static const arrowRight = AppIconData('arrow_right');
   static const more = AppIconData('more');
   static const drag = AppIconData('drag');
   static const playSolid = AppIconData('play_solid');

@@ -55,14 +55,13 @@ String fmtDelta(double d, [String Function(double) fmt = fmtNum]) {
 /// Short "load" label for a set, e.g. "80", "BW", "+10", "−20".
 String fmtLoad({
   required TrackingType type,
-  required LoadMode mode,
   required double? loadKg,
   required WeightUnit unit,
 }) {
   if (type == TrackingType.weights) {
     return loadKg == null ? '–' : fmtWeight(loadKg, unit);
   }
-  if (loadKg == null || loadKg == 0 || mode == LoadMode.none) return 'BW';
+  if (loadKg == null || loadKg == 0) return 'BW';
   if (loadKg > 0) return '+${fmtWeight(loadKg, unit)}';
   return '$kMinus${fmtWeight(-loadKg, unit)}';
 }
@@ -73,14 +72,14 @@ String fmtLoad({
 typedef SetParts = ({String? load, String? loadUnit, String value});
 
 /// A set is shown by what it holds, so sets logged before an exercise changed
-/// its type stay readable.
+/// its type stay readable. Without a [distanceUnit] it is km or mi.
 SetParts setParts({
   required TrackingType type,
-  required LoadMode mode,
   required double? loadKg,
   required int? reps,
   int? durationSeconds,
   double? distanceM,
+  DistanceUnit? distanceUnit,
   required WeightUnit unit,
 }) {
   SetParts weighted(String value) => (
@@ -90,7 +89,7 @@ SetParts setParts({
   );
   final timed = durationSeconds != null || distanceM != null;
   if (reps == null ? timed || !type.hasReps : timed && !type.hasReps) {
-    final du = DistanceUnit.of(unit, mode);
+    final du = distanceUnit ?? DistanceUnit.of(unit);
     final value = [
       if (distanceM != null) '${fmtDistance(distanceM, du)} ${du.label}',
       if (durationSeconds != null) fmtHms(durationSeconds),
@@ -105,7 +104,11 @@ SetParts setParts({
         ? (load: null, loadUnit: null, value: '$reps reps')
         : weighted('$reps');
   }
-  final load = fmtLoad(type: type, mode: mode, loadKg: loadKg, unit: unit);
+  if (type == TrackingType.reps) {
+    final value = reps == null ? '–' : fmtCount(reps, 'rep');
+    return (load: null, loadUnit: null, value: value);
+  }
+  final load = fmtLoad(type: type, loadKg: loadKg, unit: unit);
   return (
     load: load,
     loadUnit: load == 'BW' || load == '–' ? null : unit.label,
@@ -117,20 +120,20 @@ SetParts setParts({
 /// "1:30", "20 × 1:30", "5 km in 27:30" or "40 × 30 m".
 String fmtSet({
   required TrackingType type,
-  required LoadMode mode,
   required double? loadKg,
   required int? reps,
   int? durationSeconds,
   double? distanceM,
+  DistanceUnit? distanceUnit,
   required WeightUnit unit,
 }) {
   final p = setParts(
     type: type,
-    mode: mode,
     loadKg: loadKg,
     reps: reps,
     durationSeconds: durationSeconds,
     distanceM: distanceM,
+    distanceUnit: distanceUnit,
     unit: unit,
   );
   return p.load == null ? p.value : '${p.load} $kTimes ${p.value}';
@@ -172,6 +175,12 @@ String fmtClock(int seconds) {
 /// Longest time of a set in seconds, as backups accept it.
 const int kMaxSetSeconds = 86400;
 
+/// The most reps of a set, and of a planned one, and the most weight. A backup
+/// with more can’t be imported.
+const int kMaxSetReps = 1000;
+const int kMaxPlannedReps = 100;
+const double kMaxSetKg = 2000;
+
 /// Longest distance of a set in metres, as backups accept it.
 const double kMaxSetMetres = 1000000;
 
@@ -207,40 +216,6 @@ String hmsInput(String text) {
   if (head.length <= 2) return '$head:$tail';
   return '${head.substring(0, head.length - 2)}:'
       '${head.substring(head.length - 2)}:$tail';
-}
-
-/// Distances are stored in metres and shown in one of these.
-enum DistanceUnit {
-  m('m', 1, 100, '/100 m'),
-  km('km', 1000, 1000, '/km'),
-  yd('yd', 0.9144, 91.44, '/100 yd'),
-  mi('mi', 1609.344, 1609.344, '/mi');
-
-  const DistanceUnit(this.label, this.metres, this.paceMetres, this.paceLabel);
-  final String label;
-
-  /// Metres in one unit.
-  final double metres;
-
-  /// The distance a pace is given over, in metres.
-  final double paceMetres;
-  final String paceLabel;
-
-  bool get isImperial => this == yd || this == mi;
-
-  /// "km/h" or "mph".
-  String get speedLabel => isImperial ? 'mph' : 'km/h';
-
-  /// The unit an exercise is logged and shown in. There is no distance
-  /// setting: kg means metric and lb imperial. Loaded exercises (carries, sled
-  /// pushes) are short and use m or yd, the others (runs, rows) km or mi.
-  static DistanceUnit of(WeightUnit unit, LoadMode mode) =>
-      switch ((unit, mode == LoadMode.none)) {
-        (WeightUnit.kg, true) => km,
-        (WeightUnit.kg, false) => m,
-        (WeightUnit.lb, true) => mi,
-        (WeightUnit.lb, false) => yd,
-      };
 }
 
 /// Formats metres in [unit] without the unit label.

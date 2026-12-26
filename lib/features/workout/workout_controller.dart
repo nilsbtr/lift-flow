@@ -179,6 +179,7 @@ class DraftExercise {
         }
         return topped ? step : null;
       case TrackingType.bodyweight:
+      case TrackingType.reps:
       case TrackingType.duration:
       case TrackingType.distance:
         return null;
@@ -290,7 +291,7 @@ class DraftExercise {
   /// Whether [s] has the numbers its ✓ stands for.
   bool isFilled(WorkoutSet s) => switch (type) {
     TrackingType.weights => s.loadKg != null && (s.reps ?? 0) > 0,
-    TrackingType.bodyweight => (s.reps ?? 0) > 0,
+    TrackingType.bodyweight || TrackingType.reps => (s.reps ?? 0) > 0,
     TrackingType.duration => (s.durationSeconds ?? 0) > 0,
     TrackingType.distance => (s.distanceM ?? 0) > 0,
   };
@@ -339,6 +340,7 @@ class DraftExercise {
             (loadKg: entry.fromTotal(w.loadKg, bar), reps: w.reps),
         ];
       case TrackingType.bodyweight:
+      case TrackingType.reps:
       case TrackingType.duration:
       case TrackingType.distance:
         return const [];
@@ -381,6 +383,8 @@ class DraftExercise {
                 bodyweightKg: bodyweightKg,
                 durationSeconds: s.durationSeconds,
                 distanceM: s.distanceM,
+                perSide: exercise.perSide,
+                doubleLoad: exercise.doubleLoad,
               )
             : null,
     ]);
@@ -406,11 +410,13 @@ class DraftExercise {
     final reps = s.reps ?? hint.reps;
     final seconds = s.durationSeconds ?? timed.seconds;
     final metres = s.distanceM ?? timed.metres;
-    double? load = hasLoad ? (s.loadKg ?? hint.load) : null;
+    // A load from before the exercise stopped having one stays.
+    double? load = s.loadKg ?? (hasLoad ? hint.load : null);
     final missing = switch (type) {
       TrackingType.weights when load == null => CompleteResult.needsWeight,
-      TrackingType.weights || TrackingType.bodyweight =>
-        (reps ?? 0) > 0 ? null : CompleteResult.needsReps,
+      TrackingType.weights ||
+      TrackingType.bodyweight ||
+      TrackingType.reps => (reps ?? 0) > 0 ? null : CompleteResult.needsReps,
       TrackingType.duration =>
         (seconds ?? 0) > 0 ? null : CompleteResult.needsTime,
       TrackingType.distance =>
@@ -1135,13 +1141,12 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     if (!ref.mounted) return null;
     final old = _draft.byId(exerciseId);
     if (old == null) return null;
-    final weights = e.trackingType == TrackingType.weights;
+    _stopTiming(old, e);
     final same =
         old.type == e.trackingType &&
-        (weights
-            ? old.exercise.plateEntry == e.plateEntry &&
-                  old.exercise.perDumbbell == e.perDumbbell
-            : old.mode == e.loadMode);
+        old.mode == e.loadMode &&
+        old.exercise.plateEntry == e.plateEntry &&
+        old.exercise.perDumbbell == e.perDumbbell;
     // A typed set takes its suggested numbers along: they depend on its place
     // and on the exercise.
     final lifted = {
@@ -1159,7 +1164,7 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       final metres = type == TrackingType.distance ? s.distanceM : null;
       final enough = switch (type) {
         TrackingType.weights => false,
-        TrackingType.bodyweight => (reps ?? 0) > 0,
+        TrackingType.bodyweight || TrackingType.reps => (reps ?? 0) > 0,
         TrackingType.duration => (seconds ?? 0) > 0,
         TrackingType.distance => (metres ?? 0) > 0,
       };
@@ -1192,6 +1197,8 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
           ? done
           : cleared(done);
       final u = kept.copyWith(
+        setType: setTypeFits(e, s.setType) ? s.setType : SetType.normal,
+        targetType: Value(s.targetType == null ? null : plan.type),
         targetLoadKg: const Value(null),
         targetRepsMin: Value(plan.repsMin),
         targetRepsMax: Value(plan.repsMax),
@@ -1408,17 +1415,64 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     );
   }
 
-  /// Keeps exercise settings (e.g. load mode) in sync after editing.
-  void refreshExercise(Exercise e) {
-    final d = _draft;
-    state = AsyncData(
-      d.copyWith(
-        exercises: [
-          for (final x in d.exercises)
-            x.exercise.id == e.id ? _withLoading(x.copyWith(exercise: e)) : x,
-        ],
-      ),
+  /// Drops a running stopwatch of [old] when [now] records no time.
+  void _stopTiming(DraftExercise old, Exercise now) {
+    if (now.trackingType == TrackingType.duration) return;
+    ref.read(setStopwatchProvider.notifier).cancel(old.sets.map((s) => s.id));
+  }
+
+  /// Takes over the settings of [e] after editing it, and its sets as they are
+  /// stored now: their numbers may have been converted. Open sets lose the
+  /// targets and the set type that it no longer has, and the bests are counted
+  /// its way.
+  Future<void> refreshExercise(Exercise e) async {
+    if (!ref.mounted) return;
+    final same = [
+      for (final x in _draft.exercises)
+        if (x.exercise.id == e.id) x.id,
+    ];
+    if (same.isEmpty) return;
+    final w = _draft.workout;
+    final loaded = await _repo.load(workoutId);
+    final previous = await _repo.previousSets(
+      e.id,
+      excludeWorkoutId: w.id,
+      before: w.startedAt,
     );
+    final bests = bestsBefore(await _repo.setFacts([e.id]), w.id, w.startedAt);
+    if (!ref.mounted) return;
+    final stored = {
+      for (final x in loaded?.exercises ?? const <LoadedExercise>[])
+        for (final s in x.sets) s.id: s,
+    };
+    final reps = e.trackingType == TrackingType.reps;
+    WorkoutSet fitted(WorkoutSet s) {
+      final kg = reps ? null : s.loadKg;
+      // Stored that way already, see [ExerciseRepository.update].
+      if (s.isCompleted) return s.copyWith(loadKg: Value(kg));
+      final u = s.copyWith(loadKg: Value(kg)).fitting(e);
+      return u == s ? s : _dirty[s.id] = u;
+    }
+
+    for (final id in same) {
+      final x = _draft.byId(id);
+      if (x == null || x.exercise.id != e.id) continue;
+      _stopTiming(x, e);
+      _replaceExercise(
+        _withLoading(
+          x.copyWith(
+            exercise: e,
+            sets: [
+              for (final s in x.sets)
+                fitted(_dirty[s.id] ?? stored[s.id] ?? s),
+            ],
+            previous: previous,
+            bests: () => bests[e.id],
+          ),
+        ),
+      );
+    }
+    flush();
   }
 
   Future<void> rename(String name) async {
@@ -1458,6 +1512,14 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
   void flush() {
     _debounce?.cancel();
     unawaited(_writeDirty());
+  }
+
+  /// Stores everything, also a delete that could still be undone.
+  Future<void> writeOut() async {
+    reopenErased();
+    await commitDelete();
+    _debounce?.cancel();
+    await _writeDirty();
   }
 
   /// Leaving the app: a delete can't wait for its snackbar any longer.

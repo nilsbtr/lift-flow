@@ -1,4 +1,5 @@
 import '../../data/database.dart';
+import '../../domain/equipment.dart';
 import '../../domain/records.dart';
 import '../../domain/stats.dart';
 import '../../domain/units.dart';
@@ -12,8 +13,7 @@ List<(String, String)> exerciseStats(
   required WeightUnit unit,
 }) {
   final type = exercise.trackingType;
-  final mode = exercise.loadMode;
-  final distance = DistanceUnit.of(unit, mode);
+  final distance = exercise.distanceIn(unit);
   final heaviest = switch (bests.heaviest) {
     final kg? => ('${fmtWeight(kg, unit)} ${unit.label}', 'Heaviest'),
     _ => null,
@@ -28,8 +28,8 @@ List<(String, String)> exerciseStats(
     ] else if (type == TrackingType.weights)
       ?heaviest
     else ...[
-      if (bests.bestLoad case final kg? when mode != LoadMode.none)
-        (fmtMetric(TrendMetric.bestLoad, kg, unit, mode: mode), 'Best load'),
+      if (bests.bestLoad case final kg? when exercise.loadMode != LoadMode.none)
+        (fmtMetric(TrendMetric.bestLoad, kg, unit), 'Best load'),
       if (bests.mostReps case final reps?) ('$reps', 'Most reps'),
     ],
     if (bests.e1rm case final kg?)

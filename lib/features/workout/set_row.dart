@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
+import '../../domain/equipment.dart';
 import '../../domain/loading.dart';
 import '../../domain/records.dart';
 import '../../domain/set_plan.dart';
@@ -85,7 +86,7 @@ class _SetRowState extends ConsumerState<SetRow> {
   bool get _assisted =>
       widget.exercise.type == TrackingType.bodyweight &&
       widget.exercise.mode == LoadMode.assisted;
-  DistanceUnit get _du => DistanceUnit.of(widget.unit, widget.exercise.mode);
+  DistanceUnit get _du => widget.exercise.exercise.distanceIn(widget.unit);
 
   WorkoutEditor get _editor =>
       ref.read(workoutEditorProvider(widget.workoutId).notifier);
@@ -198,7 +199,7 @@ class _SetRowState extends ConsumerState<SetRow> {
     final sameDistance = metres == null || s.distanceM == null
         ? metres == s.distanceM
         : (metres - s.distanceM!).abs() < 0.005;
-    if (!sameDistance || _du != DistanceUnit.of(old.unit, old.exercise.mode)) {
+    if (!sameDistance || _du != old.exercise.exercise.distanceIn(old.unit)) {
       _distance.text = _distanceText(s.distanceM);
     }
     if (parseEffort(_effort.text, widget.effort) != s.rpe ||
@@ -309,19 +310,21 @@ class _SetRowState extends ConsumerState<SetRow> {
     final prev = ex.previousFor(widget.index);
     // While typing in a set on a bar, its plates show under the row.
     final plates = _typing && !done && !widget.pictured ? _plates() : null;
-    final target = widget.showTarget && !done && s.plan.hasTarget
-        ? 'Target ${fmtPlan(s.plan, ex.exercise, widget.unit)}'
+    final plan = fmtPlan(s.plan, ex.exercise, widget.unit);
+    final target =
+        widget.showTarget && !done && s.plan.hasTarget && plan.isNotEmpty
+        ? 'Target $plan'
         : null;
 
     final prevText = prev == null
         ? '–'
         : fmtSet(
             type: ex.type,
-            mode: ex.mode,
             loadKg: prev.loadKg,
             reps: prev.reps,
             durationSeconds: prev.durationSeconds,
             distanceM: prev.distanceM,
+            distanceUnit: _du,
             unit: widget.unit,
           );
 
@@ -424,7 +427,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                         input(
                           w.load,
                           '${_assisted ? 'assistance' : 'weight'} in '
-                          '${widget.unit.label}',
+                          '${widget.unit.label}${ex.exercise.loadPart}',
                           TextField(
                             controller: _load,
                             focusNode: _loadFocus,
@@ -482,7 +485,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                       if (ex.type.hasReps)
                         input(
                           w.reps,
-                          'reps',
+                          'reps${ex.exercise.countPart}',
                           TextField(
                             controller: _reps,
                             focusNode: _repsFocus,
@@ -511,7 +514,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                       else
                         input(
                           w.reps,
-                          'time',
+                          'time${ex.exercise.countPart}',
                           timing != null
                               ? PeriodicBuilder(
                                   period: const Duration(seconds: 1),
