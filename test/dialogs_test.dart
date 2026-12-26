@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lift_flow/data/enums.dart';
 import 'package:lift_flow/domain/stats.dart';
-import 'package:lift_flow/features/settings/balance_band_dialog.dart';
+import 'package:lift_flow/features/progress/balance_band_dialog.dart';
 import 'package:lift_flow/theme/app_theme.dart';
 import 'package:lift_flow/widgets/bodyweight_dialog.dart';
 import 'package:material_ui/material_ui.dart';

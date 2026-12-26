@@ -8,10 +8,10 @@ import '../../widgets/common.dart';
 import 'balance_card.dart';
 import 'bodyweight_card.dart';
 import 'consistency_card.dart';
-import 'lifetime_card.dart';
 import 'progress_providers.dart';
 import 'records_card.dart';
 import 'top_lifts_card.dart';
+import 'totals_card.dart';
 import 'weekly_card.dart';
 
 class ProgressScreen extends ConsumerWidget {
@@ -63,7 +63,7 @@ class ProgressScreen extends ConsumerWidget {
             const BalanceCard(),
             const TopLiftsCard(),
             const RecordsCard(),
-            LifetimeCard(history),
+            TotalsCard(history),
           ],
           BodyweightCard(weights),
         ],

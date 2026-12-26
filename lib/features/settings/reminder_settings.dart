@@ -47,11 +47,9 @@ class ReminderSettings extends ConsumerWidget {
       'Reminders',
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.lg,
-            Space.md,
-            Space.lg,
-            Space.sm,
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.lg,
+            vertical: Space.sm,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

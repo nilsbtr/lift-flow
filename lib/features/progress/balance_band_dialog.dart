@@ -63,8 +63,10 @@ class _BalanceBandDialogState extends State<_BalanceBandDialog> {
 
   @override
   Widget build(BuildContext context) => InputDialog(
-    title: 'Muscle balance band',
-    message: 'Weekly sets per muscle that count as on target.',
+    title: 'Weekly target',
+    message:
+        'Working sets per muscle to aim for. Secondary muscles count half a '
+        'set.',
     onSubmit: _submit,
     reset: widget.initial == kBalanceDefault
         ? null

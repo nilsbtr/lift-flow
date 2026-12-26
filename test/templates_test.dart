@@ -1192,6 +1192,19 @@ void main() {
       expect(find.text('Save'), findsNothing);
     });
 
+    testWidgets('the folder shows before there is one', (tester) async {
+      narrow(tester, height: 900);
+      settings = (await tester.runAsync(() => SettingsRepository(db).get()))!;
+      repo = TemplateRepository(db);
+      await tester.pumpWidget(app(const TemplateEditorScreen()));
+      await settle(tester);
+      await tester.tap(find.text('No folder'));
+      await tester.pumpAndSettle();
+      expect(find.text('No folder'), findsNWidgets(2));
+      expect(find.text('New folder'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a double tap saves once', (tester) async {
       narrow(tester, height: 1200);
       settings = (await tester.runAsync(() => SettingsRepository(db).get()))!;

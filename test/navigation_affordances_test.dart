@@ -112,7 +112,6 @@ void main() {
         'SZ bar weight',
         'Plates',
         'Reminder time',
-        'Muscle balance band',
         'Licenses',
       ]) {
         expect(
@@ -124,13 +123,6 @@ void main() {
       // Values stay next to their chevron.
       expect(
         find.descendant(of: row('Body weight'), matching: find.text('Not set')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: row('Muscle balance band'),
-          matching: find.text('10–20 sets'),
-        ),
         findsOneWidget,
       );
 
@@ -152,10 +144,10 @@ void main() {
           reason: title,
         );
       }
-      expect(_chevron, findsNWidgets(7));
+      expect(_chevron, findsNWidgets(6));
 
       // A chevron row still opens its dialog.
-      await tester.tap(row('Muscle balance band'));
+      await tester.tap(row('SZ bar weight'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
       await close(tester);
@@ -165,7 +157,7 @@ void main() {
       await pump(tester, width: 320, textScale: 2);
       expect(tester.takeException(), isNull);
       // The title keeps room next to its value.
-      final title = tester.getSize(find.text('Muscle balance band'));
+      final title = tester.getSize(find.text('SZ bar weight'));
       expect(title.width, greaterThan(60));
       // Segments that don't fit drop below their title.
       final theme = tester.getTopLeft(find.text('Theme'));

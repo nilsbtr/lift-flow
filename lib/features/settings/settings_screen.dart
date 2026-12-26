@@ -10,7 +10,6 @@ import '../../theme/tokens.dart';
 import '../../widgets/bodyweight_dialog.dart';
 import '../../widgets/control_tile.dart';
 import 'appearance_settings.dart';
-import 'balance_band_dialog.dart';
 import 'barbell_settings.dart';
 import 'data_settings.dart';
 import 'privacy_settings.dart';
@@ -44,7 +43,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const BarbellSettings(),
           const ReminderSettings(),
           const AppearanceSettings(),
-          const _ProgressSettings(),
           const PrivacySettings(),
           DataSettings(
             onBusy: (v) {
@@ -86,42 +84,6 @@ class _BodySettings extends ConsumerWidget {
               : '${fmtWeight(kg, unit)} ${unit.label}',
           valueMuted: kg == null,
           onTap: () => logBodyweight(context, ref),
-        ),
-      ],
-    );
-  }
-}
-
-class _ProgressSettings extends ConsumerWidget {
-  const _ProgressSettings();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final (min, max) = ref.watch(
-      settingsProvider.select((s) => (s.balanceMin, s.balanceMax)),
-    );
-
-    Future<void> edit() async {
-      final band = await askBalanceBand(context, min: min, max: max);
-      if (band == null) return;
-      await ref
-          .read(settingsProvider.notifier)
-          .update(
-            AppSettingsCompanion(
-              balanceMin: Value(band.$1),
-              balanceMax: Value(band.$2),
-            ),
-          );
-    }
-
-    return SettingsSection(
-      'Progress',
-      children: [
-        SettingTile(
-          title: 'Muscle balance band',
-          subtitle: 'Weekly sets per muscle on target',
-          value: '$min–$max sets',
-          onTap: edit,
         ),
       ],
     );

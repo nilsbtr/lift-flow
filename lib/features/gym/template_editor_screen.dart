@@ -291,7 +291,7 @@ class _EditorState extends ConsumerState<_Editor> {
                     .where((f) => f.id == _folderId)
                     .firstOrNull
                     ?.name,
-                onFolder: folders.isEmpty ? null : _pickFolder,
+                onFolder: _pickFolder,
                 counts: items.isEmpty ? null : templateCounts(_draft.result),
               ),
             ],
@@ -349,11 +349,9 @@ class _EditorState extends ConsumerState<_Editor> {
 /// The line below the name: the folder, which opens the folder picker, and
 /// what the template holds.
 class _Info extends StatelessWidget {
-  const _Info({this.folder, this.onFolder, this.counts});
+  const _Info({this.folder, required this.onFolder, this.counts});
   final String? folder;
-
-  /// Null without folders to pick from.
-  final VoidCallback? onFolder;
+  final VoidCallback onFolder;
   final String? counts;
 
   @override
@@ -363,15 +361,14 @@ class _Info extends StatelessWidget {
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (onFolder != null)
-          Tooltip(
-            message: 'Move to folder',
-            child: LinkButton(
-              folder ?? 'No folder',
-              icon: AppIcons.folder,
-              onPressed: onFolder!,
-            ),
+        Tooltip(
+          message: 'Move to folder',
+          child: LinkButton(
+            folder ?? 'No folder',
+            icon: AppIcons.folder,
+            onPressed: onFolder,
           ),
+        ),
         if (counts case final c?)
           Padding(
             padding: const EdgeInsets.symmetric(
