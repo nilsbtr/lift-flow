@@ -180,20 +180,18 @@ class _BodyPainter extends CustomPainter {
   }
 
   void _half(Canvas canvas, {required bool back}) {
-    _shape(canvas, _silhouette, skin, 2.5);
+    for (final p in _silhouette) {
+      _shape(canvas, p, skin, 0.6);
+    }
     for (final (i, m) in _muscles.indexed) {
       if (m.back != back) continue;
       for (final p in m.paths) {
-        _shape(canvas, p, _color(tones[i]), 1.6);
+        _shape(canvas, p, _color(tones[i]), 0.8);
       }
     }
   }
 
   void _body(Canvas canvas, {required bool back}) {
-    canvas.drawOval(
-      const Rect.fromLTRB(41.2, 2, 58.8, 23.2),
-      Paint()..color = skin,
-    );
     _half(canvas, back: back);
     canvas
       ..save()
@@ -226,148 +224,180 @@ class _BodyPainter extends CustomPainter {
       old.pale != pale;
 }
 
-/// Reads the path commands M, L, H, V, C and Z with absolute numbers.
-Path _path(String d) {
-  final path = Path();
-  var at = Offset.zero;
-  for (final m in RegExp('([MLHVCZ])([^MLHVCZ]*)').allMatches(d)) {
-    final n = [
-      for (final x in RegExp(r'[\d.]+').allMatches(m[2]!)) double.parse(x[0]!),
-    ];
-    switch (m[1]) {
-      case 'M':
-        at = Offset(n[0], n[1]);
-        path.moveTo(at.dx, at.dy);
-      case 'C':
-        for (var i = 0; i < n.length; i += 6) {
-          path.cubicTo(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], n[i + 5]);
-          at = Offset(n[i + 4], n[i + 5]);
-        }
-      case 'Z':
-        path.close();
-      case final c:
-        at = switch (c) {
-          'H' => Offset(n[0], at.dy),
-          'V' => Offset(at.dx, n[0]),
-          _ => Offset(n[0], n[1]),
-        };
-        path.lineTo(at.dx, at.dy);
-    }
+/// A smooth outline through the points of [d], "x y x y …". A "!" after a point
+/// keeps it a corner.
+Path _outline(String d) {
+  final t = d.split(' ');
+  final points = [
+    for (var i = 0; i < t.length; i += 2)
+      (
+        at: Offset(
+          double.parse(t[i]),
+          double.parse(t[i + 1].replaceFirst('!', '')),
+        ),
+        corner: t[i + 1].endsWith('!'),
+      ),
+  ];
+  final n = points.length;
+  Offset direction(int i) {
+    if (points[i].corner) return Offset.zero;
+    final along = points[(i + 1) % n].at - points[(i - 1) % n].at;
+    return along / along.distance;
   }
-  return path;
+
+  final path = Path()..moveTo(points.first.at.dx, points.first.at.dy);
+  for (var i = 0; i < n; i++) {
+    final from = points[i].at;
+    final to = points[(i + 1) % n].at;
+    final reach = (to - from).distance / 3;
+    final a = from + direction(i) * reach;
+    final b = to - direction((i + 1) % n) * reach;
+    path.cubicTo(a.dx, a.dy, b.dx, b.dy, to.dx, to.dy);
+  }
+  return path..close();
 }
 
-/// The right half of a body 100 wide and 218 tall. The left one mirrors it.
-final _silhouette = _path(
-  'M50 20H55.4L55.8 28.5C57.8 33.8 66.5 35 73 38C79.5 41 82.5 47 82.5 55'
-  'L83.5 67C85.5 77 88.5 85 90 95L92 107C94 114.5 93 121.5 89.5 122.5'
-  'C86 123 85 117 84 111L79.5 97C76.5 89 73.5 81 72.5 71L71 62'
-  'C70 71 67.5 80 66.5 88C66.5 95 69.5 102 71.5 110C73.5 126 70.5 143 67.5 156'
-  'C70.5 168 69.5 182 65.5 195C65.5 201 71 206 71 210.5C71 214 69 215.5 66 215.5'
-  'H60C57.5 215.5 56.8 213.5 57 210.5C57.5 205 58 200 57.8 194'
-  'C56 182 54.8 168 56.5 156C55.5 142 52.5 130 50.5 119H50Z',
-);
+/// The right half of a body 100 wide and 218 tall: ear, head, trunk with leg,
+/// and arm. The left one mirrors it.
+final _silhouette = [
+  for (final s in const [
+    '58 11.8 59.8 11.6 59.6 15 58 17.4',
+    '50 1.8! 55.4 3.2 58.4 8.4 58.4 14.6 56.9 20.6 54 25 50 26.6!',
+    '50 20! 55 21 55.4 28 58.4 33 66 36.2 73 38.8 77 46 74.4 56 72.8 65 '
+        '70.6 75.5 67.8 85.5 67 92.5 68.8 100.5 71.6 108.5 73 118.5 72.4 131 '
+        '70.2 145 67.8 156 68.6 164 70.4 172.5 69.6 183 65.8 195.5 63.8 203.5 '
+        '65.8 208.4 69.6 212.4 68.4 215.6 61.6 216 57.8 213.8 57.7 206 57.7 199 '
+        '56.3 189 54 176 54.4 165 55 156.5 53.6 146 51.8 130 50.7 119 50 115.5!',
+    '66 37 75 38.6 81.4 43.4 84 52 84.6 62.6 87 72 90.4 83 92.9 94 94 103.5 '
+        '95.8 109.5 96.2 116.5 94.8 123 92.2 125.4 90 122.4 89.2 116.5 '
+        '87.4 118.2 86 115.8 86.8 110 87.4 104.6 83.4 95.4 78.6 86.4 75.2 77 '
+        '73.6 67 72.4 57 68 48',
+  ])
+    _outline(s),
+];
 
-const _delt =
-    'M66.5 37.5C74 38.5 80 44 80 54C76.5 53.5 74 51 72.3 47.5'
-    'C70.5 43.5 69 40 66.5 37.5Z';
-const _forearm =
-    'M77.8 79.5C80.3 78 82 76 82.5 73C85 83 88 93 89.3 104.5L85 106.5'
-    'C82 97 78.8 90 77.8 79.5Z';
+const _forearm = [
+  '85 74.6 87.4 80 89.9 88.4 91.4 97.6 90 98.6 87.4 91.6 84.8 84 84 78',
+  '79.4 80.4 82.2 82.8 85.4 91 88.4 101 87 100.8 83 92.6 80 85.6',
+];
 
-/// The first entry of a muscle is the side that shows it best.
 final _muscles = [
   for (final (group, back, shapes) in const [
-    (MuscleGroup.shoulders, false, [_delt]),
-    (MuscleGroup.shoulders, true, [_delt]),
+    (
+      MuscleGroup.back,
+      false,
+      ['56.8 31.4 60 34.6 66.6 37.4 62.6 38.6 58.4 37.6'],
+    ),
+    (
+      MuscleGroup.shoulders,
+      false,
+      [
+        '68.6 39.8 75 40.2 80 44.6 82.2 51.8 82.4 58.6 79.4 56.4 75.6 51.2 '
+            '71.8 45.2',
+      ],
+    ),
     (
       MuscleGroup.chest,
       false,
       [
-        'M51.8 41.5C57 38 64.5 38 68.8 43.5C71.5 48.5 69.5 55.5 63 57.8'
-            'C58 59.3 53 57.5 51.8 54.5Z',
+        '51 43.4! 55.4 41.4 62.4 41 68.6 43.2 72.6 49 73.2 55.2 69.6 59.6 '
+            '63 61.8 56.4 61.2 51 58.6!',
       ],
     ),
     (
       MuscleGroup.biceps,
       false,
-      [
-        'M73.8 56C77 57.5 79.8 58.5 80.2 64.5C80.5 70 79.8 73.5 78 75'
-            'C75.5 72.5 73.5 65 73.8 56Z',
-      ],
+      ['75.2 57.6 78.8 59.2 82 63.4 82.8 70.4 81.6 77.4 78.6 76 76 69.2'],
     ),
     (
       MuscleGroup.core,
       false,
       [
-        'M51.8 62.5H57.8C58.8 65 59.2 68 59.2 71H51.8Z',
-        'M51.8 74.5H59.2C59.2 77.5 59 80.5 58.7 83.5H51.8Z',
-        'M51.8 87H58.3C57.9 90.5 57.3 94 56.5 97H51.8Z',
-        'M51.8 100.5H55.5C54.5 104 53.3 107 51.8 110Z',
-        'M62.2 62C64.8 61.3 67 60 68.5 58.5C68 68.5 65.5 77 64.3 86'
-            'C64.3 91.5 65.5 95.5 66.8 99.5C64.5 99 62 98.2 60.3 97.2'
-            'C61.8 86 63 74 62.2 62Z',
+        '51 64.4! 56 64.2 59 66 59.2 69.6 56.6 71.8 51 71.8!',
+        '51 74! 56.4 73.9 59.4 75.6 59.4 79 56.8 81.1 51 81.1!',
+        '51 83.3! 56.6 83.2 59.3 84.8 59.1 88.4 56.4 90.4 51 90.4!',
+        '51 92.6! 56.2 92.5 58.6 94.4 57.6 99.6 54.8 105.6 51 111!',
+        '70.6 63.2 70 72 67.4 81.4 65.2 89.8 66.4 98 64.2 99.4 61.4 95 '
+            '61.4 84 61.6 74 63.4 66.6 67.2 64.4',
       ],
     ),
-    (MuscleGroup.forearms, false, [_forearm]),
-    (MuscleGroup.forearms, true, [_forearm]),
+    (MuscleGroup.forearms, false, _forearm),
     (
       MuscleGroup.quads,
       false,
       [
-        'M62.3 110.5C67 109.5 70 113 70.5 119C71.5 131 69 142 66.5 149.5'
-            'C64.5 151.5 62.8 149.5 62.3 146.5C61 136 60.5 122 62.3 110.5Z',
-        'M58.5 113.5C57.3 125 58 138 59 148C57.5 148 56.5 145.5 56 143'
-            'C54.5 134.5 52.5 127 52 120.5C54 118.5 56.5 116 58.5 113.5Z',
+        '66.8 107.4 70.4 114 71.4 124 70.4 137 67.8 149 65.8 146.6 66 133 '
+            '65.6 118',
+        '61.6 109.4 64 114.4 64.5 126 64.2 138 62.8 147 60.8 138.6 59 126 '
+            '59.2 115',
+        '56.8 131.6 58.6 139 60.6 148.6 59.4 154 57 151 55.6 141.4',
+        '53 119 56.8 113 57.3 120 56.3 128.4 54.2 127',
+      ],
+    ),
+    (
+      MuscleGroup.calves,
+      false,
+      [
+        '66.8 164.6 68.4 173 67.2 183.6 65.6 189 65.2 177.6',
+        '56.6 167 58.6 175.4 59.6 187 58.2 185.6 56.2 176',
       ],
     ),
     (
       MuscleGroup.back,
       true,
       [
-        'M51.8 30.5C55.5 34.5 61 36.5 65 39C62.5 47.5 57 57 51.8 68Z',
-        'M69.3 53C71 60 70.5 67 68.5 73.5C65.5 81 60.5 85.5 55.5 88.5'
-            'C54 84 53.5 79.5 54 75C59 67.5 64.5 61 69.3 53Z',
-        'M51.8 93.5C56 92.5 60 90.5 63.5 88C64 91.5 64.8 94.5 65.5 97'
-            'C60.5 98 55.5 100 51.8 103.5Z',
+        '51 26! 53.8 28 55.8 33.4 61 37.2 68 39.8 66.4 43 61.4 48 57.4 56.6 '
+            '54.4 67 51 76.4!',
+        '66.6 46 70.4 50 73.6 55.2 70.6 58.4 64.6 60 59.8 59.6 61.4 53.6',
+        '72 60.4 71.4 68 69 77.4 66 86.4 62.4 93.2 58.4 93.4 56 86 '
+            '55.8 75.6 58 66 64.8 62.4',
+        '51 80! 53 82.8 54.4 89 57 95.4 59 100 56 104 51 108.8!',
+      ],
+    ),
+    (
+      MuscleGroup.shoulders,
+      true,
+      [
+        '70.8 40.6 76.4 41 81 45.4 82.8 52.4 82.8 58.8 78.2 55 73.6 50 '
+            '69 45',
       ],
     ),
     (
       MuscleGroup.triceps,
       true,
       [
-        'M73.5 55C77.5 56 80 59.5 80.2 66C80.3 71.5 79 74.5 77 74.5'
-            'C74 70 72.8 62 73.5 55Z',
+        '75 57.2 77.8 59.4 78.9 66.4 79 75 77 73.4 75.2 65.4',
+        '80 59.6 82.4 63.8 83.4 69.8 82.6 75.4 81 73.4 80.4 66.6',
       ],
     ),
+    (MuscleGroup.forearms, true, _forearm),
     (
       MuscleGroup.glutes,
       true,
       [
-        'M51.8 108C57.5 101 66 102 69.5 110C71 119.5 66.5 125 60 125'
-            'C55 125 51.8 121.5 51.8 117.5Z',
+        '51.2 112! 55 106.2 61.8 103.6 68.4 106.4 71.4 114 70 121.8 '
+            '63.8 126 56.2 125.2 51.2 120.4!',
       ],
     ),
     (
       MuscleGroup.hamstrings,
       true,
       [
-        'M62.8 129.5C66 129.5 69 128 71 125.5C71.5 137 69 146.5 67 154'
-            'C64.5 152.5 63.3 151.5 62.8 149.5Z',
-        'M59.3 129.3C57 129 55 128.2 53.5 127C54 136.5 56 146 57.7 154.5'
-            'C58.8 153.2 59.3 151.5 59.3 149.5Z',
+        '63.6 130 67.4 128.4 70.4 127.2 70.4 137 68.6 148 66.8 156 65 151.4 '
+            '63.6 141.4',
+        '53.8 127.2 57.4 129.2 61.5 130.2 61.8 140 60.6 150 58.2 157 '
+            '56.4 149 54.8 138',
       ],
     ),
     (
       MuscleGroup.calves,
       true,
       [
-        'M64.3 159.5C66.5 160 68 161.5 68.2 164.5C69.5 173 68 180 65.5 185'
-            'C64 180 63.8 170 64.3 159.5Z',
-        'M61.3 159.5C59 160.5 57.8 162.5 57.7 165.5C57.2 173 58.5 180 61 184'
-            'C62 178 62 169 61.3 159.5Z',
+        '63.2 161.4 66.2 162 68.8 167.6 69 176 67 184 64.2 182 63 172',
+        '61.2 161.4 58 162.4 55.8 168 55.6 176.6 57.9 185.6 60.6 184 '
+            '61.6 173',
       ],
     ),
   ])
-    (group: group, back: back, paths: [for (final s in shapes) _path(s)]),
+    (group: group, back: back, paths: [for (final s in shapes) _outline(s)]),
 ];

@@ -19,6 +19,7 @@ import 'package:lift_flow/features/gym/exercise_editor_sheet.dart';
 import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/widgets/body_map.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -352,5 +353,32 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await settle();
     await tester.runAsync(db.close);
+  });
+
+  test('a tap on the body finds each muscle', () {
+    for (final (at, group) in const [
+      (Offset(62, 50), MuscleGroup.chest),
+      (Offset(78, 48), MuscleGroup.shoulders),
+      (Offset(79, 68), MuscleGroup.biceps),
+      (Offset(88, 88), MuscleGroup.forearms),
+      (Offset(55, 78), MuscleGroup.core),
+      (Offset(68, 125), MuscleGroup.quads),
+      (Offset(67, 175), MuscleGroup.calves),
+      // The second body, 98 further right.
+      (Offset(152, 45), MuscleGroup.back),
+      (Offset(166, 55), MuscleGroup.back),
+      (Offset(162, 75), MuscleGroup.back),
+      (Offset(152, 98), MuscleGroup.back),
+      (Offset(176, 68), MuscleGroup.triceps),
+      (Offset(160, 115), MuscleGroup.glutes),
+      (Offset(165, 140), MuscleGroup.hamstrings),
+      (Offset(164, 172), MuscleGroup.calves),
+    ]) {
+      expect(BodyMap.muscleAt(at), group, reason: '$at');
+      // The other half of the same body.
+      final middle = at.dx < 98 ? 50 : 148;
+      expect(BodyMap.muscleAt(Offset(2 * middle - at.dx, at.dy)), group);
+    }
+    expect(BodyMap.muscleAt(const Offset(50, 10)), isNull);
   });
 }
