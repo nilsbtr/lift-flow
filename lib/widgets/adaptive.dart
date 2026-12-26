@@ -103,6 +103,38 @@ Color appBarColor(BuildContext context, {required bool scrolled}) {
   );
 }
 
+/// Tells whether a scrolling [child] has content hidden above it, for the
+/// [appBarColor] of a header that can’t follow its list by itself.
+class ScrolledListener extends StatelessWidget {
+  const ScrolledListener({
+    super.key,
+    required this.onChanged,
+    required this.child,
+  });
+
+  /// Called on every scroll, also while the answer stays the same.
+  final ValueChanged<bool> onChanged;
+  final Widget child;
+
+  bool _update(int depth, ScrollMetrics m) {
+    if (depth == 0 && m.axis == Axis.vertical) {
+      final reversed = m.axisDirection == AxisDirection.up;
+      onChanged((reversed ? m.extentAfter : m.extentBefore) > 0);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (n) => _update(n.depth, n.metrics),
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (n) => _update(n.depth, n.metrics),
+          child: child,
+        ),
+      );
+}
+
 /// How wide the list of a [ListDetail] is.
 double listPaneWidth(BuildContext context) =>
     (MediaQuery.sizeOf(context).width * 0.36).clamp(320, 400);

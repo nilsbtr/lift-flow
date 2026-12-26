@@ -79,23 +79,15 @@ class _GymScreenState extends ConsumerState<GymScreen> {
     // Closes the keyboard when the templates cover the search field.
     child: ExcludeFocus(
       excluding: tab != widget.tab,
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: (n) => n.depth == 0 && _onScroll(tab, n.metrics),
-        child: NotificationListener<ScrollUpdateNotification>(
-          onNotification: (n) => n.depth == 0 && _onScroll(tab, n.metrics),
-          child: list,
-        ),
+      child: ScrolledListener(
+        onChanged: (scrolled) {
+          if (scrolled == _scrolled.contains(tab)) return;
+          setState(() => scrolled ? _scrolled.add(tab) : _scrolled.remove(tab));
+        },
+        child: list,
       ),
     ),
   );
-
-  bool _onScroll(GymTab tab, ScrollMetrics metrics) {
-    final scrolled = metrics.extentBefore > 0;
-    if (scrolled != _scrolled.contains(tab)) {
-      setState(() => scrolled ? _scrolled.add(tab) : _scrolled.remove(tab));
-    }
-    return false;
-  }
 
   Future<void> _pickGrouping() async {
     // Read before the sheet: a resize meanwhile replaces this screen.

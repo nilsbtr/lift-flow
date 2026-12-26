@@ -10,6 +10,7 @@ import '../../domain/template_sections.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../../widgets/picker.dart';
 import '../workout/workout_actions.dart';
@@ -73,6 +74,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   late final TextEditingController _query = TextEditingController(
     text: _view.query,
   )..addListener(() => _view.query = _query.text);
+
+  /// Whether results are hidden behind the header.
+  bool _scrolled = false;
 
   bool get _searching => _view.searching;
   set _searching(bool v) => _view.searching = v;
@@ -225,14 +229,17 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     }
 
     final hasHistory = all?.isNotEmpty ?? false;
+    final headColor = appBarColor(context, scrolled: _scrolled);
+    final calendar = _calendar;
     return SearchBack(
       isOpen: _searching && hasHistory,
       onClose: _toggleSearch,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('History'),
-          // The search and the filters are below it, so the edge is there.
+          // The search and the filters below it change their color with it.
           notificationPredicate: (_) => false,
+          backgroundColor: headColor,
           actions: [
             if (hasHistory) ...[
               SearchToggle(isOpen: _searching, onPressed: _toggleSearch),
@@ -254,65 +261,79 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           children: [
             LayoutId(
               id: _Part.head,
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Reveal(
-                      child: _searching && hasHistory
-                          ? SearchField(
-                              controller: _query,
-                              hintText: 'Search by name',
-                              onChanged: (_) => setState(() {}),
-                              onClose: _toggleSearch,
-                            )
-                          : null,
-                    ),
-                    if (hasHistory)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.lg,
-                          0,
-                          Space.lg,
-                          Space.xs,
-                        ),
-                        child: ChipWrap(
-                          children: [
-                            _FilterChip(
-                              label: 'Template',
-                              value: templateName,
-                              onTap: templates == null
-                                  ? null
-                                  : () => _pickTemplate(templates),
-                              onClear: () => ref
-                                  .read(_templateFilterProvider.notifier)
-                                  .set(null),
-                            ),
-                            _FilterChip(
-                              label: 'Exercise',
-                              value: exerciseName,
-                              onTap: _pickExercise,
-                              onClear: () => ref
-                                  .read(_exerciseFilterProvider.notifier)
-                                  .set(null),
-                            ),
-                          ],
-                        ),
+              child: Material(
+                color: headColor,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Reveal(
+                        child: _searching && hasHistory
+                            ? SearchField(
+                                controller: _query,
+                                hintText: 'Search by name',
+                                onChanged: (_) => setState(() {}),
+                                onClose: _toggleSearch,
+                              )
+                            : null,
                       ),
-                  ],
+                      if (hasHistory)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            Space.lg,
+                            0,
+                            Space.lg,
+                            Space.sm,
+                          ),
+                          child: ChipWrap(
+                            children: [
+                              _FilterChip(
+                                label: 'Template',
+                                value: templateName,
+                                onTap: templates == null
+                                    ? null
+                                    : () => _pickTemplate(templates),
+                                onClear: () => ref
+                                    .read(_templateFilterProvider.notifier)
+                                    .set(null),
+                              ),
+                              _FilterChip(
+                                label: 'Exercise',
+                                value: exerciseName,
+                                onTap: _pickExercise,
+                                onClear: () => ref
+                                    .read(_exerciseFilterProvider.notifier)
+                                    .set(null),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
             LayoutId(
               id: _Part.results,
               child: ScrollEdge(
-                top: true,
+                // Wide windows keep the header in the color of the page.
+                top: WindowSize.of(context) != WindowSize.compact,
                 bottom: false,
                 child: AnimatedSwitcher(
                   duration: Motion.of(context, Motion.medium),
                   switchInCurve: Motion.curve,
                   switchOutCurve: Motion.curve.flipped,
-                  child: KeyedSubtree(key: ValueKey(_calendar), child: body),
+                  child: ScrolledListener(
+                    key: ValueKey(calendar),
+                    onChanged: (scrolled) {
+                      // The view that fades out has no say.
+                      if (calendar != _calendar || scrolled == _scrolled) {
+                        return;
+                      }
+                      setState(() => _scrolled = scrolled);
+                    },
+                    child: body,
+                  ),
                 ),
               ),
             ),
