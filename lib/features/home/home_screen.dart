@@ -19,6 +19,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/plan_list.dart';
+import '../../widgets/text_metrics.dart';
 import '../gym/template_card.dart';
 import '../gym/template_folders.dart';
 import '../history/workout_day_sheet.dart';
@@ -377,6 +378,10 @@ class _BackupNudge extends ConsumerWidget {
       lastBackupAt: lastBackup,
       snoozedAt: snoozed,
     );
+    const label = 'Back up now';
+    void backUp() => unawaited(exportBackup(context, ref));
+    // Large text needs the width of the button.
+    final below = textScaleOf(context) > 1.3;
     return Padding(
       padding: const EdgeInsets.fromLTRB(Space.lg, Space.lg, Space.lg, 0),
       child: FlatCard(
@@ -386,27 +391,31 @@ class _BackupNudge extends ConsumerWidget {
           Space.xs,
           Space.md,
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: CardHeading(
-                'Back up your data',
-                support:
-                    '$n workouts since '
-                    '${lastBackup == null ? 'you started' : 'your last backup'}.',
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: CardHeading(
+                    'Back up your data',
+                    support:
+                        '$n workouts since '
+                        '${lastBackup == null ? 'you started' : 'your last backup'}.',
+                  ),
+                ),
+                if (!below)
+                  TextButton(onPressed: backUp, child: const Text(label)),
+                IconButton(
+                  tooltip: 'Dismiss',
+                  onPressed: () => unawaited(
+                    ref.read(settingsProvider.notifier).snoozeBackupNudge(),
+                  ),
+                  icon: const AppIcon(AppIcons.close),
+                ),
+              ],
             ),
-            TextButton(
-              onPressed: () => exportBackup(context, ref),
-              child: const Text('Back up now'),
-            ),
-            IconButton(
-              tooltip: 'Dismiss',
-              onPressed: () => unawaited(
-                ref.read(settingsProvider.notifier).snoozeBackupNudge(),
-              ),
-              icon: const AppIcon(AppIcons.close),
-            ),
+            if (below) LinkButton(label, onPressed: backUp),
           ],
         ),
       ),
