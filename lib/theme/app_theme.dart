@@ -250,7 +250,8 @@ abstract final class AppTheme {
         height: 64,
         indicatorColor: scheme.primaryContainer,
         indicatorShape: const StadiumBorder(),
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        // The label fades in and the icon slides up when a tab is selected.
+        labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
         iconTheme: WidgetStateProperty.resolveWith(
           (s) => IconThemeData(
             size: IconSizes.md,
