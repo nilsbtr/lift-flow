@@ -20,6 +20,7 @@ import 'package:lift_flow/features/workout/workout_screen.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/router.dart';
 import 'package:lift_flow/services/notifications.dart';
+import 'package:lift_flow/theme/app_icons.dart';
 import 'package:lift_flow/theme/app_theme.dart';
 import 'package:lift_flow/widgets/adaptive.dart';
 import 'package:lift_flow/widgets/common.dart';
@@ -377,14 +378,50 @@ void main() {
     await tap(tester, tab('History'));
     expect(tester.getSize(find.byType(HistoryScreen)).width, phone.width);
     expect(find.byType(DetailPlaceholder), findsNothing);
-    // Every tab says what it is, not only the selected one.
-    for (final tab in ['Home', 'History', 'Progress', 'Gym', 'Settings']) {
-      final label = find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text(tab),
-      );
-      expect(label.hitTestable(), findsOneWidget, reason: tab);
+    // Only the selected tab shows its label.
+    double opacity(String text) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.descendant(
+                  of: find.byType(NavigationBar),
+                  matching: find.text(text),
+                ),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    double iconTop(AppIconData icon) => tester
+        .getTopLeft(
+          find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.byWidgetPredicate(
+              (w) => w is AppIcon && w.icon == icon,
+            ),
+          ),
+        )
+        .dy;
+    void expectLabel(String selected) {
+      for (final tab in ['Home', 'History', 'Progress', 'Gym', 'Settings']) {
+        expect(opacity(tab), tab == selected ? 1 : 0, reason: tab);
+      }
     }
+
+    expectLabel('History');
+    // It fades in while the icon slides up to make room.
+    final low = iconTop(AppIcons.progress);
+    await tester.tap(tab('Progress'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(opacity('Progress'), inExclusiveRange(0, 1));
+    expect(opacity('History'), inExclusiveRange(0, 1));
+    await settle(tester);
+    expectLabel('Progress');
+    expect(iconTop(AppIcons.progressSolid), lessThan(low));
+    await tap(tester, tab('History'));
+    expectLabel('History');
 
     await tap(tester, find.text('Push day'));
     expect(location(), '/history/1');
