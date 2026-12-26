@@ -38,7 +38,7 @@ class ReminderSettings extends ConsumerWidget {
     }
 
     Future<void> editTime() async {
-      final t = await showTimePicker(context: context, initialTime: time);
+      final t = await pickTime(context, initial: time);
       if (t == null) return;
       await settings.setReminders(minutes: t.hour * 60 + t.minute);
     }
