@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Monochrome dumbbell used as the notification small icon. -->
+<!-- Notification small icon: dumbbell_solid.svg in white. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M2,10h2v4H2z M5,7h3v10H5z M9,11h6v2H9z M16,7h3v10h-3z M20,10h2v4h-2z" />
+    <group
+        android:scaleX="1.5"
+        android:scaleY="1.5"
+        android:translateX="1.5"
+        android:translateY="1.5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M2.84 11.35c-.08-.9-.14-2.51-.14-4.35s.06-3.45.14-4.35c.04-.49.29-.85.66-.95c.24-.06.54-.1.9-.1s.66.04.9.1c.37.1.62.46.66.95c.08.9.14 2.51.14 4.35s-.06 3.45-.14 4.35c-.04.49-.29.85-.66.95c-.24.06-.54.1-.9.1s-.66-.04-.9-.1c-.37-.1-.62-.46-.66-.95zM8.04 11.35c-.08-.9-.14-2.51-.14-4.35s.06-3.45.14-4.35c.04-.49.29-.85.66-.95c.24-.06.54-.1.9-.1s.66.04.9.1c.37.1.62.46.66.95c.08.9.14 2.51.14 4.35s-.06 3.45-.14 4.35c-.04.49-.29.85-.66.95c-.24.06-.54.1-.9.1s-.66-.04-.9-.1c-.37-.1-.62-.46-.66-.95zM3.4 9.75c-.62 0-1.12-.03-1.58-.1a1.62 1.62 0 0 1-1.4-1.35C.3 7.85.25 7.43.25 7s.05-.85.17-1.3a1.62 1.62 0 0 1 1.4-1.35c.46-.07.96-.1 1.58-.1zM10.6 4.25c.62 0 1.12.03 1.58.1a1.62 1.62 0 0 1 1.4 1.35c.12.45.17.87.17 1.3s-.05.85-.17 1.3a1.62 1.62 0 0 1-1.4 1.35c-.46.07-.96.1-1.58.1zM5.5 6.25h3v1.5h-3z" />
+    </group>
 </vector>

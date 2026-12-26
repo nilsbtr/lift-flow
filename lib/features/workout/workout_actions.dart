@@ -79,11 +79,10 @@ Future<void> _pickFirst(int workoutId) async {
 /// times can be set. It is not live, so this also works during a running one.
 Future<void> logPastWorkout(BuildContext context, WidgetRef ref) async {
   final now = DateTime.now();
-  final day = await showDatePicker(
-    context: context,
-    initialDate: now,
-    firstDate: DateTime(2000),
-    lastDate: now,
+  final day = await pickDate(
+    context,
+    initial: now,
+    last: now,
     helpText: 'Workout date',
   );
   if (day == null || !context.mounted) return;

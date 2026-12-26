@@ -48,7 +48,7 @@ class DataSettings extends ConsumerWidget {
           onTap: () => run(() => exportBackup(context, ref)),
         ),
         ListTile(
-          leading: const AppIcon(AppIcons.list),
+          leading: const AppIcon(AppIcons.table),
           title: const Text('Export sets as CSV'),
           subtitle: const Text('One row per set, for spreadsheets'),
           onTap: () => run(() => exportSetsCsv(context, ref)),
