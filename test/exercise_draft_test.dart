@@ -139,4 +139,82 @@ void main() {
       isFalse,
     );
   });
+
+  group('a name', () {
+    ExerciseDraft of(String name, [Map<int, CustomEquipment> own = const {}]) =>
+        ExerciseDraft.fromName(name, own).fitted(null);
+
+    test('of the catalogue means what the catalogue does', () {
+      for (final e in exerciseCatalog) {
+        expect(of(e.name), ExerciseDraft.of(e).fitted(null), reason: e.name);
+      }
+    });
+
+    test('that says nothing leaves the form as it is', () {
+      for (final n in ['', 'Zercher thing', 'My finisher']) {
+        expect(ExerciseDraft.fromName(n, const {}), const ExerciseDraft());
+      }
+    });
+
+    test('is done with the equipment it mentions', () {
+      final press = of('Dumbbell floor press');
+      expect(
+        (press.group, press.equipment, press.perDumbbell),
+        (MuscleGroup.chest, Equipment.dumbbell, true),
+      );
+      // A row with both hands needn’t go one arm at a time, a lunge does.
+      final row = of('Kettlebell bent row');
+      expect((row.equipment, row.perSide), (Equipment.kettlebell, false));
+      final lunge = of('Barbell lunge');
+      expect((lunge.equipment, lunge.perSide), (Equipment.barbell, true));
+      final squat = of('Bodyweight squat');
+      expect(
+        (squat.type, squat.equipment, squat.group),
+        (TrackingType.bodyweight, Equipment.none, MuscleGroup.quads),
+      );
+      final plates = of('Plate-loaded leg curl');
+      expect((plates.equipment, plates.takesPlates), (Equipment.machine, true));
+      final landmine = of('Landmine row');
+      expect(
+        (landmine.equipment, landmine.entry),
+        (Equipment.barbell, PlateEntry.oneEnd),
+      );
+      final carry = of('Kettlebell carry');
+      expect((carry.type, carry.mode), (TrackingType.distance, LoadMode.added));
+    });
+
+    test('says what a band does', () {
+      final push = of('Banded push-up');
+      expect((push.type, push.equipment), (TrackingType.reps, Equipment.band));
+      final pull = of('Band-assisted pull-up');
+      expect(
+        (pull.type, pull.mode, pull.equipment),
+        (TrackingType.bodyweight, LoadMode.assisted, Equipment.band),
+      );
+      expect(of('Banded pull-up').mode, LoadMode.assisted);
+    });
+
+    test('can add a weight, help or a side', () {
+      expect(of('Weighted push-up').mode, LoadMode.added);
+      expect(of('Weighted plank').mode, LoadMode.added);
+      expect(of('Weighted crunch').type, TrackingType.weights);
+      expect(of('Assisted chin-up').mode, LoadMode.assisted);
+      final curl = of('Alternating dumbbell curl');
+      expect((curl.perDumbbell, curl.perSide), (false, true));
+      expect(of('Single-leg RDL').perSide, isTrue);
+    });
+
+    test('finds the user’s own equipment', () {
+      const own = {
+        7: CustomEquipment(id: 7, name: 'Trap bar', barWeightKg: 25),
+        8: CustomEquipment(id: 8, name: 'Bag'),
+      };
+      final d = ExerciseDraft.fromName('Trap bar deadlift', own);
+      expect(
+        (d.equipment, d.customId, d.group),
+        (Equipment.other, 7, MuscleGroup.back),
+      );
+      expect(ExerciseDraft.fromName('Baggy squat', own).customId, isNull);
+    });
+  });
 }

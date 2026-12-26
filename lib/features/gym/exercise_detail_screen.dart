@@ -16,8 +16,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../../widgets/exercise_entry_card.dart';
-import '../workout/workout_controller.dart';
-import 'exercise_editor_sheet.dart';
+import '../workout/edit_exercise.dart';
 import 'exercise_stats.dart';
 import 'exercise_trend_card.dart';
 import 'rep_max_card.dart';
@@ -141,7 +140,7 @@ class _ExercisePage extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: 'Edit exercise',
-            onPressed: () => _edit(context, ref, exercise),
+            onPressed: () => editExercise(context, ref, exercise),
             icon: const AppIcon(AppIcons.edit),
           ),
           OverflowMenu(
@@ -238,7 +237,7 @@ class _About extends ConsumerWidget {
                 ),
               ),
               TextButton(
-                onPressed: () => _edit(context, ref, e),
+                onPressed: () => editExercise(context, ref, e),
                 child: const Text('Refile'),
               ),
             ],
@@ -250,18 +249,6 @@ class _About extends ConsumerWidget {
           ),
       ],
     );
-  }
-}
-
-/// Edits the exercise. An open workout has its own copy, which follows.
-Future<void> _edit(BuildContext context, WidgetRef ref, Exercise e) async {
-  final updated = await showExerciseEditor(context, existing: e);
-  if (!context.mounted || updated == null) return;
-  final live = ref.read(liveWorkoutProvider);
-  if (live == null) return;
-  final editor = workoutEditorProvider(live.id);
-  if (ref.exists(editor) && ref.read(editor).hasValue) {
-    await ref.read(editor.notifier).refreshExercise(updated);
   }
 }
 

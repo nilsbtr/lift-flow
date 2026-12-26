@@ -121,10 +121,14 @@ class SheetHeader extends StatelessWidget {
           else
             heading,
           if (message case final m?)
-            Text(
-              m,
-              style: t.bodyMedium?.copyWith(
-                color: LiftColors.of(context).muted,
+            Padding(
+              // Only the button goes out to the edge.
+              padding: EdgeInsets.only(right: closable ? Space.md : 0),
+              child: Text(
+                m,
+                style: t.bodyMedium?.copyWith(
+                  color: LiftColors.of(context).muted,
+                ),
               ),
             ),
         ],

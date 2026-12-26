@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 
 import '../../data/database.dart';
+import '../../domain/equipment.dart';
+import '../../domain/exercise_guess.dart';
+import '../../domain/exercise_search.dart';
 
 /// Everything the exercise editor asks for besides the name and the notes.
 @immutable
@@ -50,6 +53,42 @@ class ExerciseDraft {
           e.equipment == Equipment.other && e.plateEntry != PlateEntry.total
           ? (customId: e.customEquipmentId)
           : null;
+
+  /// What the [name] of a new exercise gives away: the one of the catalogue it
+  /// sounds like, with the equipment, the sides and the weight it mentions.
+  factory ExerciseDraft.fromName(String name, CustomEquipmentById custom) {
+    final g = guessExercise(name);
+    final like = g.like;
+    var d = like == null ? const ExerciseDraft() : ExerciseDraft.of(like);
+    final helped = g.mode == LoadMode.assisted;
+
+    // The user's own equipment, by its whole name.
+    final words = ' ${exerciseWords(name).join(' ')} ';
+    final own = custom.values.where((q) {
+      final own = exerciseWords(q.name).join(' ');
+      return own.isNotEmpty && words.contains(' $own ');
+    }).firstOrNull;
+    final said = own != null
+        ? Equipment.other
+        : g.plateLoaded
+        ? Equipment.machine
+        : g.equipment;
+    if (said != null && said != d.equipment) {
+      d = d._doneWith(said, customId: own?.id, helped: helped);
+    }
+    if (own == null && g.plateLoaded) d = d.copyWith(takesPlates: true);
+    if (g.oneEnd && d.equipment.isBar) d = d.copyWith(entry: PlateEntry.oneEnd);
+
+    if (g.mode case final mode? when said == null || said == Equipment.none) {
+      if (d.type == TrackingType.reps && mode == LoadMode.added) {
+        d = d.copyWith(type: TrackingType.weights);
+      } else if (d.type.hasLoadMode) {
+        d = d.copyWith(mode: mode.forType(d.type));
+      }
+    }
+    if (g.oneArm) return d.copyWith(pair: false, perSide: true);
+    return g.oneLeg ? d.copyWith(perSide: true) : d;
+  }
 
   final MuscleGroup? group;
   final Set<MuscleGroup> secondary;
@@ -180,6 +219,62 @@ class ExerciseDraft {
     distanceUnit: distanceUnit,
     entryOf: _entryOf,
   );
+
+  /// The same movement with another [equipment], logged the way that is usual
+  /// for it. Lunges still go one leg at a time, whatever is in the hands, but a
+  /// row with both needn’t go one arm at a time.
+  ExerciseDraft _doneWith(
+    Equipment equipment, {
+    required int? customId,
+    required bool helped,
+  }) {
+    final timed =
+        type == TrackingType.duration || type == TrackingType.distance;
+    final (newType, newMode) = switch (equipment) {
+      Equipment.none =>
+        type == TrackingType.weights
+            ? (TrackingType.bodyweight, LoadMode.none)
+            : (type, mode),
+      Equipment.band || Equipment.machine when helped => (
+        TrackingType.bodyweight,
+        LoadMode.assisted,
+      ),
+      Equipment.band || Equipment.machine when timed => (type, mode),
+      // It helps with a pull-up and makes a push-up harder.
+      Equipment.band
+          when type == TrackingType.bodyweight && mode != LoadMode.none =>
+        (type, LoadMode.assisted),
+      Equipment.band => (TrackingType.reps, LoadMode.none),
+      _ when timed => (type, LoadMode.added),
+      _ => (TrackingType.weights, LoadMode.none),
+    };
+    return ExerciseDraft(
+      group: group,
+      secondary: secondary,
+      type: newType,
+      mode: newMode,
+      equipment: equipment,
+      customId: customId,
+      perSide: perSide && (pair ?? true),
+    );
+  }
+
+  /// With other muscles, or none yet.
+  ExerciseDraft withMuscles(MuscleGroup? group, Set<MuscleGroup> secondary) =>
+      ExerciseDraft._(
+        group: group,
+        secondary: secondary,
+        type: type,
+        mode: mode,
+        equipment: equipment,
+        customId: customId,
+        perSide: perSide,
+        pair: pair,
+        takesPlates: takesPlates,
+        entry: entry,
+        distanceUnit: distanceUnit,
+        entryOf: _entryOf,
+      );
 
   @override
   bool operator ==(Object other) =>

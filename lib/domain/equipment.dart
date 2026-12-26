@@ -91,14 +91,18 @@ String exerciseDetail(Exercise e, [CustomEquipmentById custom = const {}]) =>
     '${e.muscleGroup.label} · ${exerciseSubtitle(e, custom)}';
 
 /// Equipment and type for a list subtitle, e.g. "Barbell", "Bodyweight" or
-/// "Kettlebell · Distance + weight".
-String exerciseSubtitle(Exercise e, [CustomEquipmentById custom = const {}]) =>
-    [
-      if (e.equipment != Equipment.none) equipmentLabel(e, custom),
-      if (e.equipment == Equipment.none ||
-          e.trackingType != TrackingType.weights)
-        exerciseTypeLabel(e),
-    ].join(' · ');
+/// "Kettlebell · Distance + weight". "Other" says nothing, so it is left out.
+String exerciseSubtitle(Exercise e, [CustomEquipmentById custom = const {}]) {
+  final named = switch (e.equipment) {
+    Equipment.none => false,
+    Equipment.other => custom.containsKey(e.customEquipmentId),
+    _ => true,
+  };
+  return [
+    if (named) equipmentLabel(e, custom),
+    if (!named || e.trackingType != TrackingType.weights) exerciseTypeLabel(e),
+  ].join(' · ');
+}
 
 String exerciseTypeLabel(Exercise e) => switch ((e.trackingType, e.loadMode)) {
   (TrackingType.weights, _) => 'Weights',

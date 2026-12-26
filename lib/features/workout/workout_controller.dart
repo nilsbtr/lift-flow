@@ -1421,10 +1421,30 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
     ref.read(setStopwatchProvider.notifier).cancel(old.sets.map((s) => s.id));
   }
 
-  /// Takes over the settings of [e] after editing it. Open sets lose the
+  /// Takes over the settings of [e] after editing it, and its sets as they are
+  /// stored now: their numbers may have been converted. Open sets lose the
   /// targets and the set type that it no longer has, and the bests are counted
   /// its way.
   Future<void> refreshExercise(Exercise e) async {
+    if (!ref.mounted) return;
+    final same = [
+      for (final x in _draft.exercises)
+        if (x.exercise.id == e.id) x.id,
+    ];
+    if (same.isEmpty) return;
+    final w = _draft.workout;
+    final loaded = await _repo.load(workoutId);
+    final previous = await _repo.previousSets(
+      e.id,
+      excludeWorkoutId: w.id,
+      before: w.startedAt,
+    );
+    final bests = bestsBefore(await _repo.setFacts([e.id]), w.id, w.startedAt);
+    if (!ref.mounted) return;
+    final stored = {
+      for (final x in loaded?.exercises ?? const <LoadedExercise>[])
+        for (final s in x.sets) s.id: s,
+    };
     final reps = e.trackingType == TrackingType.reps;
     WorkoutSet fitted(WorkoutSet s) {
       final kg = reps ? null : s.loadKg;
@@ -1444,28 +1464,25 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
       return u == s ? s : _dirty[s.id] = u;
     }
 
-    final same = [
-      for (final x in _draft.exercises)
-        if (x.exercise.id == e.id) x.id,
-    ];
     for (final id in same) {
-      final x = _draft.byId(id)!;
+      final x = _draft.byId(id);
+      if (x == null || x.exercise.id != e.id) continue;
       _stopTiming(x, e);
       _replaceExercise(
         _withLoading(
-          x.copyWith(exercise: e, sets: [for (final s in x.sets) fitted(s)]),
+          x.copyWith(
+            exercise: e,
+            sets: [
+              for (final s in x.sets)
+                fitted(_dirty[s.id] ?? stored[s.id] ?? s),
+            ],
+            previous: previous,
+            bests: () => bests[e.id],
+          ),
         ),
       );
     }
     flush();
-    final w = _draft.workout;
-    final bests = bestsBefore(await _repo.setFacts([e.id]), w.id, w.startedAt);
-    if (!ref.mounted) return;
-    for (final id in same) {
-      if (_draft.byId(id) case final x? when x.exercise.id == e.id) {
-        _replaceExercise(x.copyWith(bests: () => bests[e.id]));
-      }
-    }
   }
 
   Future<void> rename(String name) async {
@@ -1505,6 +1522,14 @@ class WorkoutEditor extends AsyncNotifier<WorkoutDraft> {
   void flush() {
     _debounce?.cancel();
     unawaited(_writeDirty());
+  }
+
+  /// Stores everything, also a delete that could still be undone.
+  Future<void> writeOut() async {
+    reopenErased();
+    await commitDelete();
+    _debounce?.cancel();
+    await _writeDirty();
   }
 
   /// Leaving the app: a delete can't wait for its snackbar any longer.

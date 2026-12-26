@@ -26,6 +26,7 @@ import 'package:lift_flow/features/workout/workout_controller.dart';
 import 'package:lift_flow/features/workout/workout_screen.dart';
 import 'package:lift_flow/providers.dart';
 import 'package:lift_flow/theme/app_theme.dart';
+import 'package:lift_flow/widgets/body_map.dart';
 import 'package:lift_flow/widgets/section_label.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -486,6 +487,7 @@ void main() {
       WidgetTester tester,
       Future<Exercise?> Function() seed, {
       double? bodyweightKg = 80,
+      String? name,
     }) async {
       tester.view.physicalSize = const Size(411, 890);
       tester.view.devicePixelRatio = 1;
@@ -510,6 +512,7 @@ void main() {
                   showExerciseEditor(
                     context,
                     existing: existing,
+                    initialName: name,
                   ).then((e) => saved = e),
                 ),
                 child: const Text('Open'),
@@ -576,29 +579,29 @@ void main() {
         await _log(e, [40]);
         return e;
       });
-      const reads =
-          'Weights entered so far keep their numbers and now count this way.';
-      const volume = 'Past volume will be recalculated.';
+      const weights =
+          'When you save, you can convert the weights entered so far.';
+      const reps = 'When you save, you can convert the reps entered so far.';
       expect(notices(tester), isEmpty);
       await tap(tester, chip('One end'));
-      expect(notices(tester), ['$reads $volume']);
+      expect(notices(tester), [weights]);
       await tap(tester, chip('Per side'));
       expect(notices(tester), isEmpty);
       await tap(tester, find.text('Reps per side'));
-      expect(notices(tester), [volume]);
+      expect(notices(tester), [reps]);
       await tap(tester, find.text('Reps per side'));
       // So is what another equipment changes along the way.
       await tap(tester, chip('Machine'));
-      expect(notices(tester), ['$reads $volume']);
+      expect(notices(tester), [weights]);
       await tap(tester, chip('Dumbbell'));
-      expect(notices(tester), ['$reads $volume']);
+      expect(notices(tester), [weights]);
       expect(
         tester.widget<ChoiceChip>(chip('Total')).selected,
         isTrue,
         reason: 'logged weights are not made a pair',
       );
       await tap(tester, chip('Each of two'));
-      expect(notices(tester), [reads], reason: 'still counted twice');
+      expect(notices(tester), [weights]);
 
       // Back where it started, there is nothing to discard.
       await tap(tester, chip('Barbell'));
@@ -648,6 +651,233 @@ void main() {
         (TrackingType.distance, DistanceUnit.m),
       );
       expect(e.distanceIn(WeightUnit.kg), DistanceUnit.m);
+      await close(tester);
+    });
+
+    List<String> selected(WidgetTester tester) => [
+      for (final c in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)))
+        if (c.selected) (c.label as Text).data!,
+    ];
+    const filled = 'Filled in from the name. Change what doesn’t fit.';
+    Future<void> type(WidgetTester tester, String name) async {
+      await tester.enterText(find.byType(TextField).first, name);
+      await settle(tester);
+    }
+
+    testWidgets('a name fills in the form until it is changed', (tester) async {
+      final saved = await open(tester, () async => null);
+      expect(find.text(filled), findsNothing);
+      await type(tester, 'Dumbbell bench press');
+      expect(selected(tester), ['Weights', 'Dumbbell', 'Each of two']);
+      expect(find.text('Chest'), findsOneWidget);
+      expect(find.text('Shoulders, Triceps'), findsOneWidget);
+      expect(find.text(filled), findsOneWidget);
+      // Another name starts over.
+      await type(tester, 'Weighted pull-up');
+      expect(selected(tester), ['Bodyweight', 'Weighted', 'None']);
+      expect(find.text('Back'), findsOneWidget);
+      await type(tester, 'Zercher thing');
+      expect(selected(tester), ['Weights', 'None']);
+      expect(find.text(filled), findsNothing);
+
+      // What the user has set stays, the rest still follows.
+      await type(tester, 'Bench press');
+      await tap(tester, chip('Per side'));
+      expect(find.text(filled), findsNothing);
+      await type(tester, 'Cable curl');
+      expect(selected(tester), ['Weights', 'Barbell', 'Per side']);
+      expect(find.text('Biceps'), findsOneWidget);
+      await tap(tester, find.text('Main muscle'));
+      await tap(tester, find.widgetWithText(ListTile, 'Triceps'));
+      await type(tester, 'Plank');
+      expect(selected(tester), ['Weights', 'Barbell', 'Per side']);
+      await tap(tester, find.text('Create'));
+      final e = saved()!;
+      expect(
+        (e.name, e.muscleGroup, e.equipment, e.plateEntry),
+        ('Plank', MuscleGroup.triceps, Equipment.barbell, PlateEntry.oneSide),
+      );
+      await close(tester);
+    });
+
+    testWidgets('a name from the search is read, cut and no change', (
+      tester,
+    ) async {
+      final saved = await open(
+        tester,
+        () async => null,
+        name: 'Pull-up ${'very ' * 12}slow',
+      );
+      expect(find.text(filled), findsOneWidget);
+      await tap(tester, find.byTooltip('Close'));
+      expect(
+        find.text('New exercise'),
+        findsNothing,
+        reason: 'nothing to lose',
+      );
+      await tap(tester, find.text('Open'));
+      await tap(tester, find.text('Create'));
+      expect(saved()?.name.length, lessThanOrEqualTo(60));
+      expect(saved()?.muscleGroup, MuscleGroup.back);
+      await close(tester);
+    });
+
+    testWidgets('a name that is too long for a backup is told', (tester) async {
+      final saved = await open(tester, () async => null, name: 'Pull-up');
+      // Each counts as one character and is stored as several.
+      await type(tester, 'Pull-up ${'🏋️' * 30}');
+      await tap(tester, find.text('Create'));
+      expect(find.text('This name is too long'), findsOneWidget);
+      expect(saved(), isNull);
+      await type(tester, 'Pull-up');
+      await tap(tester, find.text('Create'));
+      expect(saved()?.name, 'Pull-up');
+      await close(tester);
+    });
+
+    testWidgets('an existing exercise doesn’t follow its name', (tester) async {
+      final saved = await open(tester, () => _create(_weights));
+      await type(tester, 'Plank');
+      expect(selected(tester), ['Weights', 'None']);
+      expect(find.text(filled), findsNothing);
+      await tap(tester, find.text('Save'));
+      expect(saved()?.trackingType, _weights);
+      await close(tester);
+    });
+
+    testWidgets('muscles are picked on a body', (tester) async {
+      final saved = await open(tester, () async => null, name: 'Zercher thing');
+      Future<void> tapBody(Offset at) async {
+        final map = find.byType(BodyMap);
+        final scale = tester.getSize(map).height / 218;
+        // The picture starts 2 points from the left.
+        await tester.tapAt(
+          tester.getTopLeft(map) + (at - const Offset(2, 0)) * scale,
+        );
+        await settle(tester);
+      }
+
+      const chest = Offset(42, 48);
+      const back = Offset(148, 60);
+      const quads = Offset(66, 125);
+      await tap(tester, find.text('Main muscle'));
+      await tapBody(quads);
+      expect(find.byType(BodyMap), findsNothing);
+      expect(find.text('Quads'), findsOneWidget);
+
+      await tap(tester, find.text('Also works'));
+      for (final at in [chest, back, quads, chest]) {
+        await tapBody(at);
+      }
+      await tap(tester, find.text('Done'));
+      await tap(tester, find.text('Create'));
+      expect(saved()?.muscleGroup, MuscleGroup.quads);
+      expect(saved()?.secondaryMuscles, [MuscleGroup.back]);
+      await close(tester);
+    });
+
+    Future<Exercise?> Function() bench(List<double?> loads) => () async {
+      final e = await _create(_weights, equipment: Equipment.barbell);
+      await _log(e, loads);
+      return e;
+    };
+    Future<List<(double?, int?)>> stored(WidgetTester tester) async =>
+        (await tester.runAsync(
+          () async => [
+            for (final s in await db.select(db.workoutSets).get())
+              (s.loadKg, s.reps),
+          ],
+        ))!;
+    Finder save() => find.widgetWithText(FilledButton, 'Save').last;
+    const asks = 'What did you enter so far?';
+
+    testWidgets('logged sets are converted when saving', (tester) async {
+      final saved = await open(tester, bench([80, 100]));
+      await tap(tester, chip('Per side'));
+      await tap(tester, save());
+      expect(find.text(asks), findsOneWidget);
+      expect(tester.widget<FilledButton>(save()).onPressed, isNull);
+      expect(find.text('40 kg per side × 10'), findsOneWidget);
+
+      // Backing out changes nothing and keeps the form.
+      await tap(tester, find.byTooltip('Close').last);
+      expect(find.text(asks), findsNothing);
+      expect(find.text('Edit exercise'), findsOneWidget);
+      expect(await stored(tester), [(80, 10), (100, 10)]);
+
+      await tap(tester, save());
+      await tap(tester, find.text('Bar and plates'));
+      await tap(tester, save());
+      expect(saved()?.plateEntry, PlateEntry.oneSide);
+      expect(await stored(tester), [(30, 10), (40, 10)]);
+      await close(tester);
+    });
+
+    testWidgets('logged sets can keep their numbers', (tester) async {
+      final saved = await open(tester, bench([80]));
+      await tap(tester, find.text('Reps per side'));
+      await tap(tester, save());
+      await tap(tester, find.text('Already reps per side'));
+      await tap(tester, save());
+      expect(saved()?.perSide, isTrue);
+      expect(await stored(tester), [(80, 10)]);
+      await close(tester);
+    });
+
+    testWidgets('sets lighter than the bar can only be kept', (tester) async {
+      final saved = await open(tester, bench([15, 40]));
+      await tap(tester, chip('Per side'));
+      await tap(tester, save());
+      expect(
+        find.textContaining('lighter than the 20\u00A0kg bar'),
+        findsOneWidget,
+      );
+      await tap(tester, save());
+      expect(saved()?.plateEntry, PlateEntry.oneSide);
+      expect(await stored(tester), [(15, 10), (40, 10)]);
+      await close(tester);
+    });
+
+    testWidgets('saving asks nothing when the numbers mean the same', (
+      tester,
+    ) async {
+      final saved = await open(tester, bench([80]));
+      await tap(tester, chip('Cable'));
+      expect(notices(tester), isEmpty);
+      await tap(tester, save());
+      expect(find.text(asks), findsNothing);
+      expect(saved()?.equipment, Equipment.cable);
+      await close(tester);
+    });
+
+    testWidgets('an open workout shows its converted sets', (tester) async {
+      tester.view.physicalSize = const Size(411, 890);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      late int id;
+      await tester.runAsync(() async {
+        _open();
+        settings = await SettingsRepository(db).get();
+        final e = (await bench([100])())!;
+        id = await workouts.start();
+        await workouts.addExercise(id, e.id, position: 0, sets: 2);
+      });
+      await tester.pumpWidget(app(WorkoutScreen(workoutId: id)));
+      await settle(tester);
+      // Typed and not stored yet when the editor opens.
+      await tester.enterText(find.byType(TextField).first, '80');
+      await tester.tap(find.byTooltip('Exercise options'));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Edit exercise'));
+      await tap(tester, chip('Per side'));
+      await tap(tester, save());
+      expect(find.textContaining('2 logged sets'), findsOneWidget);
+      await tap(tester, find.text('Bar and plates'));
+      await tap(tester, save());
+      expect(find.text('KG / SIDE'), findsOneWidget);
+      final load = tester.widget<TextField>(find.byType(TextField).first);
+      expect(load.controller!.text, '30');
+      expect(await stored(tester), [(40, 10), (30, null), (null, null)]);
       await close(tester);
     });
 

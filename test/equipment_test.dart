@@ -139,7 +139,7 @@ void main() {
       expect(loadingOf(machine, s, custom), (barKg: null, stepKg: 2.5));
 
       expect(exerciseSubtitle(onTrap, custom), 'Trap bar');
-      expect(exerciseSubtitle(onTrap), 'Other');
+      expect(exerciseSubtitle(onTrap), 'Weights');
       expect(exerciseSubtitle(sz), 'EZ bar');
       List<String> find(String q) => [
         for (final e in rankExercises(
@@ -308,7 +308,7 @@ void main() {
       ),
     );
     await tap(find.text('Open'));
-    await tester.enterText(find.byType(TextField).first, 'Deadlift');
+    await tester.enterText(find.byType(TextField).first, 'Zercher thing');
     await tap(find.text('Main muscle'));
     await tap(find.widgetWithText(ListTile, 'Back'));
 
@@ -345,7 +345,7 @@ void main() {
     ))!;
     expect(
       (e.name, e.equipment, e.customEquipmentId),
-      ('Deadlift', Equipment.other, q.id),
+      ('Zercher thing', Equipment.other, q.id),
     );
     expect((q.name, q.barWeightKg), ('Trap bar', 25));
 

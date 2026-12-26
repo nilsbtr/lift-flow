@@ -536,7 +536,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tester.enterText(find.byType(TextField).first, 'Leg press');
+      await tester.enterText(find.byType(TextField).first, 'Zercher thing');
       await tap(find.text('Main muscle'));
       await tap(find.widgetWithText(ListTile, 'Quads'));
 

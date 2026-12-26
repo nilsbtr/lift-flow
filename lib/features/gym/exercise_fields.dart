@@ -4,9 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database.dart';
-import '../../domain/equipment.dart';
 import '../../domain/logged_sets.dart';
 import '../../domain/muscles.dart';
+import '../../domain/set_rewrite.dart';
 import '../../providers.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/tokens.dart';
@@ -48,6 +48,7 @@ class MuscleFields extends StatelessWidget {
     final g = await pickMainMuscle(
       context,
       selected: draft.group,
+      help: draft.secondary,
       current: [?current],
     );
     if (g != null) onChanged(draft.copyWith(group: g));
@@ -115,9 +116,6 @@ class MuscleFields extends StatelessWidget {
   }
 }
 
-/// The notice under a choice that changes how logged sets are read.
-String _countsAnew(String what) => 'Past $what will be recalculated.';
-
 /// What a set of the exercise records, and whether a weight comes on top.
 class TypeFields extends ConsumerWidget {
   const TypeFields({
@@ -169,7 +167,7 @@ class TypeFields extends ConsumerWidget {
         if (logged != null && !TrackingType.values.every(fits))
           const HintText('The other types don’t fit your logged sets.'),
         if ((logged?.any ?? false) && type != saved.type)
-          HintText(_countsAnew('volume'), notice: true),
+          const HintText('Past volume will be recalculated.', notice: true),
         Reveal(child: type.hasLoadMode ? _load(context, ref) : null),
       ],
     );
@@ -273,11 +271,15 @@ class EquipmentFields extends ConsumerWidget {
     required this.onChanged,
     required this.saved,
     required this.logged,
+    required this.rewrite,
   });
   final ExerciseDraft draft;
   final ValueChanged<ExerciseDraft> onChanged;
   final ExerciseDraft saved;
   final LoggedSets? logged;
+
+  /// What saving would offer to do with the numbers entered so far.
+  final SetRewrite? rewrite;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -357,35 +359,22 @@ class EquipmentFields extends ConsumerWidget {
         ],
         // Without a choice of what the weight counts, there is no better place.
         if (!draft.asksPair && !draft.asksEntry(own))
-          ?_weightNotice(saved, draft, logged, custom),
+          ?_weightNotice(rewrite, logged),
       ],
     );
   }
 }
 
-/// Says that weights entered so far will count differently, if they will.
-Widget? _weightNotice(
-  ExerciseDraft saved,
-  ExerciseDraft draft,
-  LoggedSets? logged,
-  CustomEquipmentById custom,
-) {
-  final old = saved.fitted(custom[saved.customId]);
-  final now = draft.fitted(custom[draft.customId]);
-  if (!(logged?.hasWeights ?? false) ||
-      old.entry == now.entry && old.perDumbbell == now.perDumbbell) {
-    return null;
-  }
-  final volume =
-      logged!.added && now.type.hasReps && old.doubleLoad != now.doubleLoad;
-  return HintText(
-    [
-      'Weights entered so far keep their numbers and now count this way.',
-      if (volume) _countsAnew('volume'),
-    ].join(' '),
-    notice: true,
-  );
-}
+/// Says that saving asks about the weights entered so far, if it will.
+Widget? _weightNotice(SetRewrite? rewrite, LoggedSets? logged) =>
+    (rewrite?.changesLoad ?? false) && (logged?.hasWeights ?? false)
+    ? _converts('weights')
+    : null;
+
+Widget _converts(String what) => HintText(
+  'When you save, you can convert the $what entered so far.',
+  notice: true,
+);
 
 /// What the entered weight, reps and time stand for.
 class LoggingFields extends ConsumerWidget {
@@ -393,13 +382,13 @@ class LoggingFields extends ConsumerWidget {
     super.key,
     required this.draft,
     required this.onChanged,
-    required this.saved,
     required this.logged,
+    required this.rewrite,
   });
   final ExerciseDraft draft;
   final ValueChanged<ExerciseDraft> onChanged;
-  final ExerciseDraft saved;
   final LoggedSets? logged;
+  final SetRewrite? rewrite;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -453,7 +442,7 @@ class LoggingFields extends ConsumerWidget {
                       : 'Enter the weight of one.',
                 ),
               ],
-              ?_weightNotice(saved, draft, logged, custom),
+              ?_weightNotice(rewrite, logged),
             ],
           ),
         if (type != TrackingType.distance) ...[
@@ -486,15 +475,8 @@ class LoggingFields extends ConsumerWidget {
                 'Volume counts all plates for each side. If each arm has its '
                     'own plates, choose One end.',
             }),
-          if ((logged?.any ?? false) &&
-              saved.perSide != draft.perSide &&
-              type != TrackingType.reps)
-            HintText(
-              _countsAnew(
-                type == TrackingType.duration ? 'total time' : 'volume',
-              ),
-              notice: true,
-            ),
+          if ((rewrite?.changesCount ?? false) && (logged?.any ?? false))
+            _converts(type.hasReps ? 'reps' : 'times'),
         ],
       ],
     );

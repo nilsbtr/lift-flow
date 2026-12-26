@@ -39,7 +39,7 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField).first, 'Squat');
+    await tester.enterText(find.byType(TextField).first, 'Zercher thing');
     expect(find.text('Pick the main muscle'), findsNothing);
     // Only the default type and equipment are preselected.
     expect(
