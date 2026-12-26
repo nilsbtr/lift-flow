@@ -190,6 +190,83 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final dark in [false, true]) {
+    testWidgets('the header changes color while scrolled '
+        '(${dark ? 'dark' : 'light'})', (tester) async {
+      narrow(tester);
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final settings = (await tester.runAsync(
+        () => SettingsRepository(db).get(),
+      ))!;
+      final now = DateTime.now();
+      final theme = dark ? AppTheme.dark() : AppTheme.light();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            initialSettingsProvider.overrideWithValue(settings),
+            historyProvider.overrideWith(
+              (ref) => Stream.value([
+                for (var i = 0; i < 20; i++)
+                  workout(20 - i, now.subtract(Duration(days: 9 * i)), 'Push'),
+              ]),
+            ),
+            templatesProvider.overrideWith((ref) => Stream.value(const [])),
+            workoutContentProvider.overrideWith((ref) => const {}),
+          ],
+          child: MaterialApp(theme: theme, home: const HistoryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final page = theme.scaffoldBackgroundColor;
+      final scrolled = theme.navigationBarTheme.backgroundColor!;
+      expect(scrolled, isNot(page));
+      // The bar and the filters below it are one surface.
+      void expectHeader(Color color) {
+        for (final part in [find.text('History'), find.text('Template')]) {
+          final materials = tester.widgetList<Material>(
+            find.ancestor(of: part, matching: find.byType(Material)),
+          );
+          expect(
+            materials
+                .map((m) => m.color)
+                .firstWhere((c) => c == page || c == scrolled),
+            color,
+          );
+        }
+      }
+
+      expectHeader(page);
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expectHeader(scrolled);
+
+      // No results: nothing is hidden behind it.
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await tester.pumpAndSettle();
+      expectHeader(page);
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      expectHeader(page);
+
+      // The calendar opens at its end, below the older months.
+      await tester.tap(find.byTooltip('Show calendar'));
+      await tester.pumpAndSettle();
+      expectHeader(scrolled);
+      await tester.drag(find.byType(ListView), const Offset(0, 9000));
+      await tester.pumpAndSettle();
+      expectHeader(page);
+      await tester.tap(find.byTooltip('Show list'));
+      await tester.pumpAndSettle();
+      expectHeader(page);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('times field shows and edits a past workout at 320 dp', (
     tester,
   ) async {
